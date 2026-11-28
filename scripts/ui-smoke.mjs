@@ -1,0 +1,248 @@
+// UI smoke test for the verification console.
+//
+// Drives a real headless Chromium (Edge or Chrome) over the DevTools protocol and
+// exercises the browser-side features that unit tests cannot reach: double-click
+// editing, Escape/Delete handling, CSV export, and restoring the workbook from
+// localStorage after a reload.
+//
+// Usage: node scripts/ui-smoke.mjs
+//
+// Skips (exit 0) when no Chromium-based browser is installed, so CI on a bare
+// runner does not fail for a missing dependency.
+
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const candidates = [
+  process.env.MSEDGE,
+  process.env.CHROME,
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium-browser",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+].filter(Boolean);
+
+const browserPath = candidates.find((p) => existsSync(p));
+if (!browserPath) {
+  console.log("SKIP: no Chromium-based browser found (set MSEDGE or CHROME to point at one)");
+  process.exit(0);
+}
+
+const httpPort = 9411;
+const debugPort = 9412;
+const profile = mkdtempSync(join(tmpdir(), "cutoff-ui-"));
+const downloads = mkdtempSync(join(tmpdir(), "cutoff-dl-"));
+
+let failures = 0;
+function check(name, ok, detail = "") {
+  if (ok) {
+    console.log(`  ok   ${name}`);
+  } else {
+    failures++;
+    console.log(`  FAIL ${name}${detail ? ` — ${detail}` : ""}`);
+  }
+}
+
+class Cdp {
+  constructor(ws) {
+    this.ws = ws;
+    this.seq = 0;
+    this.pending = new Map();
+    this.events = new Map();
+    ws.addEventListener("message", (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(`${msg.error.message} (${msg.error.code})`));
+        else resolve(msg.result);
+      } else if (msg.method) {
+        const waiters = this.events.get(msg.method);
+        if (waiters) waiters.forEach((fn) => fn(msg.params));
+      }
+    });
+  }
+  send(method, params = {}) {
+    const id = ++this.seq;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+  }
+  on(method, fn) {
+    if (!this.events.has(method)) this.events.set(method, []);
+    this.events.get(method).push(fn);
+  }
+}
+
+async function main() {
+  const server = spawn(process.execPath, [join(root, "scripts", "serve.mjs"), String(httpPort)], {
+    stdio: "ignore",
+  });
+  await sleep(900);
+
+  const browser = spawn(
+    browserPath,
+    [
+      "--headless=new",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${profile}`,
+      "about:blank",
+    ],
+    { stdio: "ignore" },
+  );
+
+  let wsUrl = null;
+  for (let i = 0; i < 60 && !wsUrl; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+      const list = await res.json();
+      const page = list.find((t) => t.type === "page");
+      if (page && page.webSocketDebuggerUrl) wsUrl = page.webSocketDebuggerUrl;
+    } catch {
+      /* browser still starting */
+    }
+    if (!wsUrl) await sleep(250);
+  }
+  if (!wsUrl) throw new Error("could not reach the DevTools endpoint");
+
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, { once: true });
+    ws.addEventListener("error", reject, { once: true });
+  });
+  const cdp = new Cdp(ws);
+
+  const navigation = [];
+  cdp.on("Page.loadEventFired", () => navigation.splice(0).forEach((fn) => fn()));
+  const waitForLoad = () => new Promise((resolve) => navigation.push(resolve));
+
+  await cdp.send("Page.enable");
+  await cdp.send("Runtime.enable");
+  await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+
+  const evaluate = async (expression) => {
+    const out = await cdp.send("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    if (out.exceptionDetails) throw new Error(out.exceptionDetails.text || "evaluate failed");
+    return out.result.value;
+  };
+  const text = (sel) => evaluate(`document.querySelector(${JSON.stringify(sel)}).textContent`);
+  const exists = (sel) => evaluate(`Boolean(document.querySelector(${JSON.stringify(sel)}))`);
+  const dblclick = (sel) =>
+    evaluate(
+      `document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent("dblclick",{bubbles:true}))`,
+    );
+  const key = (target, k) =>
+    evaluate(
+      `document.querySelector(${JSON.stringify(target)}).dispatchEvent(new KeyboardEvent("keydown",{key:${JSON.stringify(k)},bubbles:true}))`,
+    );
+
+  const B2 = 'td[data-c="1"][data-r="1"]';
+  const C2 = 'td[data-c="2"][data-r="1"]';
+  const D2 = 'td[data-c="3"][data-r="1"]';
+
+  console.log("ui smoke test");
+
+  // --- load the invoice scenario -------------------------------------------
+  navigation.length = 0;
+  const loaded = waitForLoad();
+  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/?demo=invoice` });
+  await loaded;
+  await sleep(600);
+  check("invoice loads", (await text(B2)) === "12", `B2=${await text(B2)}`);
+
+  // --- double-click editing ------------------------------------------------
+  await dblclick(B2);
+  await sleep(150);
+  check("double-click opens an inline editor", await exists("td.editing input"));
+  await evaluate(`document.querySelector("td.editing input").value = "40"`);
+  await key("td.editing input", "Enter");
+  await sleep(300);
+  check("Enter commits the edit", (await text(B2)) === "40", `B2=${await text(B2)}`);
+  check("dependent cell recomputed", Number(await text(D2)) === 796, `D2=${await text(D2)}`);
+
+  // --- Escape reverts ------------------------------------------------------
+  const beforeEsc = await text(C2);
+  await dblclick(C2);
+  await sleep(120);
+  await evaluate(`document.querySelector("td.editing input").value = "1"`);
+  await key("td.editing input", "Escape");
+  await sleep(250);
+  check("Escape leaves the cell untouched", (await text(C2)) === beforeEsc, `C2=${await text(C2)}`);
+
+  // --- Delete clears -------------------------------------------------------
+  await evaluate(`document.querySelector(${JSON.stringify(C2)}).click()`);
+  await sleep(100);
+  await evaluate(
+    `document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"Delete",bubbles:true}))`,
+  );
+  await sleep(300);
+  check("Delete clears the selected cell", (await text(C2)) === "");
+  await dblclick(C2);
+  await sleep(120);
+  await evaluate(`document.querySelector("td.editing input").value = "19.9"`);
+  await key("td.editing input", "Enter");
+  await sleep(300);
+  check("value can be typed back", Number(await text(D2)) === 796, `D2=${await text(D2)}`);
+
+  // --- CSV export ----------------------------------------------------------
+  await evaluate(`document.getElementById("export").click()`);
+  await sleep(900);
+  const csvFiles = readdirSync(downloads).filter((f) => f.endsWith(".csv"));
+  check("CSV file downloaded", csvFiles.length > 0, `dir=${readdirSync(downloads).join(",")}`);
+  if (csvFiles.length) {
+    const csv = readFileSync(join(downloads, csvFiles[0]), "utf8");
+    check("CSV contains headers", csv.includes("SKU") && csv.includes("AMOUNT"));
+    check("CSV contains the edited value", /(^|,)40(,|$)/m.test(csv));
+  }
+
+  // --- persistence across reload ------------------------------------------
+  await sleep(400);
+  navigation.length = 0;
+  const reloaded = waitForLoad();
+  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/` });
+  await reloaded;
+  await sleep(900);
+  check("workbook restored after reload", (await text(B2)) === "40", `B2=${await text(B2)}`);
+  check("restore is announced", (await text("#persist-note")).includes("已存到本地"));
+
+  // --- reset ---------------------------------------------------------------
+  await evaluate(`document.getElementById("reset").click()`);
+  await sleep(700);
+  check("reset brings the demo back", (await text(B2)) === "12", `B2=${await text(B2)}`);
+
+  ws.close();
+  browser.kill();
+  server.kill();
+}
+
+try {
+  await main();
+} catch (err) {
+  failures++;
+  console.error(`ui smoke test crashed: ${err.message}`);
+}
+
+for (const dir of [profile, downloads]) {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* windows may still hold the profile open */
+  }
+}
+
+console.log(failures === 0 ? "ui smoke test: PASS" : `ui smoke test: ${failures} failure(s)`);
+process.exit(failures === 0 ? 0 : 1);

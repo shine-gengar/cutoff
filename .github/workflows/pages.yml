@@ -11,6 +11,10 @@ on:
 
 permissions:
   contents: read
+  # deploy-pages has to list the artifact this run uploaded, which needs the
+  # actions scope. Without it the deploy step reports "No artifacts named
+  # github-pages were found for this workflow run".
+  actions: read
   pages: write
   id-token: write
 
