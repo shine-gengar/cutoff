@@ -1,0 +1,291 @@
+// Browser-facing protocol.
+//
+// The page talks to the engine through one string-in/string-out function so the
+// binding surface stays tiny: no JS objects, no shared memory, no callbacks into
+// MoonBit. Every response is JSON built by hand from values the engine actually
+// produced, which is what lets the UI claim "these numbers are measured".
+
+///|
+/// The engine instance the browser talks to. A one element array keeps the
+/// module free of global mutable state while still allowing `new` to swap the
+/// sheet out.
+let state_cell : Array[Sheet] = [new_sheet(12, 14)]
+
+///|
+fn current() -> Sheet {
+  state_cell[0]
+}
+
+///|
+fn split_tab(s : String) -> Array[String] {
+  let out : Array[String] = []
+  let n = s.length()
+  let mut start = 0
+  let mut i = 0
+  while i < n {
+    if ch_at(s, i) == '\t' {
+      out.push(s[start:i].to_owned())
+      start = i + 1
+    }
+    i = i + 1
+  }
+  out.push(s[start:n].to_owned())
+  out
+}
+
+///|
+fn field_int(fields : Array[String], i : Int32, fallback : Int32) -> Int32 {
+  if i >= fields.length() {
+    return fallback
+  }
+  match parse_num(fields[i]) {
+    Some(v) => v.to_int()
+    None => fallback
+  }
+}
+
+///|
+fn field_text(fields : Array[String], i : Int32) -> String {
+  if i >= fields.length() {
+    ""
+  } else {
+    fields[i]
+  }
+}
+
+///|
+fn err_json(msg : String) -> String {
+  jobj([jpair("kind", jstr("error")), jpair("msg", jstr(msg))])
+}
+
+///|
+fn in_trace(report : RecalcReport, cell : Int32) -> Bool {
+  for i in 0..<report.trace.length() {
+    if report.trace[i].cell == cell {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn cell_json(sheet : Sheet, idx : Int32) -> String {
+  jobj([
+    jpair("cell", jstr(cell_name(idx % sheet.cols, idx / sheet.cols))),
+    jpair("v", value_json(sheet.values[idx])),
+  ])
+}
+
+///|
+/// Serialises one recalculation. `values` carries only cells whose value changed,
+/// `nodes` carries the sweep's own trace (so the dependency view is drawn from
+/// engine output rather than from guesses), and `edges` is restricted to cells
+/// present in the trace to keep the payload small on big sheets.
+pub fn report_json(sheet : Sheet, report : RecalcReport) -> String {
+  let values : Array[String] = []
+  for i in 0..<report.changed_cells.length() {
+    values.push(cell_json(sheet, report.changed_cells[i]))
+  }
+  let nodes : Array[String] = []
+  for i in 0..<report.trace.length() {
+    let e = report.trace[i]
+    nodes.push(
+      jobj([
+        jpair("cell", jstr(cell_name(e.cell % sheet.cols, e.cell / sheet.cols))),
+        jpair("why", jstr(trace_why_name(e.why))),
+      ]),
+    )
+  }
+  let edges : Array[String] = []
+  for i in 0..<report.trace.length() {
+    let node = report.trace[i].cell
+    let precs = precedent_list(sheet, node)
+    for k in 0..<precs.length() {
+      if in_trace(report, precs[k]) {
+        edges.push(
+          jarr([
+            jstr(cell_name(precs[k] % sheet.cols, precs[k] / sheet.cols)),
+            jstr(cell_name(node % sheet.cols, node / sheet.cols)),
+          ]),
+        )
+      }
+    }
+  }
+  let parse = if report.parse_msg.length() > 0 {
+    jobj([
+      jpair("msg", jstr(report.parse_msg)),
+      jpair("pos", jint(report.parse_pos)),
+    ])
+  } else {
+    "null"
+  }
+  jobj([
+    jpair("kind", jstr("report")),
+    jpair("visited", jint(report.visited)),
+    jpair("recomputed", jint(report.recomputed)),
+    jpair("skipped", jint(report.skipped)),
+    jpair("changed", jint(report.changed)),
+    jpair("cycles", jint(report.cycles)),
+    jpair("gen", jint(report.gen)),
+    jpair("full", jbool(report.full)),
+    jpair("total_recomputes", jint(sheet.total_recomputes)),
+    jpair("parse", parse),
+    jpair("values", jarr(values)),
+    jpair("nodes", jarr(nodes)),
+    jpair("edges", jarr(edges)),
+  ])
+}
+
+///|
+fn cells_json(sheet : Sheet, limit : Int32) -> String {
+  let out : Array[String] = []
+  let mut i = 0
+  while i < sheet.n && out.length() < limit {
+    if sheet.texts[i].length() > 0 {
+      out.push(
+        jobj([
+          jpair("cell", jstr(cell_name(i % sheet.cols, i / sheet.cols))),
+          jpair("text", jstr(sheet.texts[i])),
+          jpair("v", value_json(sheet.values[i])),
+        ]),
+      )
+    }
+    i = i + 1
+  }
+  jarr(out)
+}
+
+///|
+fn demo_json(name : String) -> String {
+  let spec = demo_rows(name)
+  let cols = spec.0
+  let rows = spec.1
+  let sheet = new_sheet(cols, rows)
+  ignore(load_cells(sheet, spec.2))
+  let report = recompute_all(sheet)
+  state_cell[0] = sheet
+  jobj([
+    jpair("kind", jstr("demo")),
+    jpair("cols", jint(cols)),
+    jpair("rows", jint(rows)),
+    jpair("cells", cells_json(sheet, 20000)),
+    jpair("report", report_json(sheet, report)),
+  ])
+}
+
+///|
+fn provenance_json(sheet : Sheet, col : Int32, row : Int32) -> String {
+  let chain = provenance(sheet, col, row, 6)
+  let items : Array[String] = []
+  for i in 0..<chain.length() {
+    let from = chain[i].0
+    let level = chain[i].1
+    let to = chain[i].2
+    items.push(
+      jobj([
+        jpair("from", jstr(cell_name(from % sheet.cols, from / sheet.cols))),
+        jpair("to", jstr(cell_name(to % sheet.cols, to / sheet.cols))),
+        jpair("level", jint(level)),
+      ]),
+    )
+  }
+  jobj([
+    jpair("kind", jstr("prov")),
+    jpair("cell", jstr(cell_name(col, row))),
+    jpair("v", value_json(value_at(sheet, col, row))),
+    jpair("text", jstr(text_at(sheet, col, row))),
+    jpair("chain", jarr(items)),
+  ])
+}
+
+///|
+fn handle(fields : Array[String]) -> String {
+  let cmd = fields[0]
+  if cmd == "new" {
+    let cols = field_int(fields, 1, 12)
+    let rows = field_int(fields, 2, 14)
+    let safe_cols = if cols < 1 { 1 } else if cols > 512 { 512 } else { cols }
+    let safe_rows = if rows < 1 { 1 } else if rows > 512 { 512 } else { rows }
+    state_cell[0] = new_sheet(safe_cols, safe_rows)
+    jobj([
+      jpair("kind", jstr("new")),
+      jpair("cols", jint(safe_cols)),
+      jpair("rows", jint(safe_rows)),
+    ])
+  } else if cmd == "set" {
+    let sheet = current()
+    let report = set_cell(
+      sheet,
+      field_int(fields, 1, 0),
+      field_int(fields, 2, 0),
+      field_text(fields, 3),
+    )
+    report_json(sheet, report)
+  } else if cmd == "get" {
+    let sheet = current()
+    let col = field_int(fields, 1, 0)
+    let row = field_int(fields, 2, 0)
+    jobj([
+      jpair("kind", jstr("value")),
+      jpair("cell", jstr(cell_name(col, row))),
+      jpair("v", value_json(value_at(sheet, col, row))),
+    ])
+  } else if cmd == "full" {
+    let sheet = current()
+    let report = recompute_all(sheet)
+    report_json(sheet, report)
+  } else if cmd == "cells" {
+    let sheet = current()
+    jobj([
+      jpair("kind", jstr("cells")),
+      jpair("cols", jint(sheet.cols)),
+      jpair("rows", jint(sheet.rows)),
+      jpair("cells", cells_json(sheet, 20000)),
+    ])
+  } else if cmd == "prov" {
+    let sheet = current()
+    provenance_json(sheet, field_int(fields, 1, 0), field_int(fields, 2, 0))
+  } else if cmd == "demo" {
+    demo_json(field_text(fields, 1))
+  } else if cmd == "ping" {
+    jobj([jpair("kind", jstr("pong")), jpair("gen", jint(current().gen))])
+  } else {
+    err_json("unknown command")
+  }
+}
+
+///|
+/// Single entry point used by the browser. Fields are tab separated; the first
+/// field is the command. Returns JSON on both success and failure so the UI never
+/// has to distinguish an exception from a result.
+#export_name("cutoff_api")
+pub fn api(input : String) -> String {
+  let fields = split_tab(input)
+  if fields.length() == 0 {
+    return err_json("empty request")
+  }
+  handle(fields)
+}
+
+///|
+/// Version string surfaced in the UI footer.
+#export_name("cutoff_version")
+pub fn version() -> String {
+  "0.1.0"
+}
+
+///|
+test "api roundtrip" {
+  let out = api("new\t4\t4")
+  assert_true(out.length() > 0)
+  ignore(api("set\t0\t0\t3"))
+  ignore(api("set\t0\t1\t=A1*2"))
+  let got = api("get\t0\t1")
+  assert_true(
+    got == "{\"kind\":\"value\",\"cell\":\"A2\",\"v\":{\"t\":\"num\",\"v\":6}}",
+  )
+  let report = api("set\t0\t0\t4")
+  assert_true(report.length() > 10)
+  let cells = api("cells")
+  assert_true(cells.length() > 10)
+}

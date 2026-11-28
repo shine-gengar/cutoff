@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cutoff · 增量计算表格引擎</title>
+    <meta
+      name="description"
+      content="MoonBit 增量计算引擎：依赖图、区间依赖索引、early cutoff，以及一个只展示引擎真实输出的可视化验证台。"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">◧</span>
+        <div>
+          <h1>Cutoff</h1>
+          <p>MoonBit 增量计算引擎 · 可视化验证台</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span class="badge" id="engine-badge">MoonBit → ESM</span>
+        <span class="badge ghost" id="version-badge">v—</span>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <div class="group">
+        <span class="label">场景</span>
+        <button class="btn active" data-demo="invoice">发票</button>
+        <button class="btn" data-demo="chain">Cutoff 链</button>
+        <button class="btn" data-demo="grid">10 万格</button>
+      </div>
+      <div class="group">
+        <span class="label">对照</span>
+        <button class="btn" id="compare">全量重算 vs 增量</button>
+        <button class="btn accent" id="autoplay">自动演示</button>
+      </div>
+      <div class="group">
+        <span class="label">错误注入</span>
+        <button class="btn danger" data-inject="cycle">循环引用</button>
+        <button class="btn danger" data-inject="ref">#REF!</button>
+        <button class="btn danger" data-inject="div0">除零</button>
+        <button class="btn danger" data-inject="parse">语法错误</button>
+      </div>
+    </section>
+
+    <main>
+      <section class="panel grid-panel">
+        <div class="panel-head">
+          <h2>
+            工作簿
+            <span class="meta" id="sheet-meta"></span>
+          </h2>
+          <div class="formula-bar">
+            <span class="addr" id="cell-addr">A1</span>
+            <input
+              id="formula-input"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="输入数值、文本，或 =SUM(A2:A6) 这样的公式"
+            />
+            <button class="btn tiny" id="commit">提交</button>
+          </div>
+        </div>
+        <div class="grid-scroll" id="grid-scroll">
+          <table id="grid"></table>
+        </div>
+        <p class="hint">
+          点击单元格选中，公式栏输入后按 <kbd>Enter</kbd> 提交；<kbd>↑</kbd
+          ><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动。表格数值全部由 MoonBit
+          引擎计算后回传。
+        </p>
+      </section>
+
+      <aside class="side">
+        <section class="panel">
+          <h2>本次重算 <span class="meta" id="gen"></span></h2>
+          <div class="counters" id="counters"></div>
+          <div class="bar" id="bar" aria-hidden="true"></div>
+          <div class="timing" id="timing"></div>
+        </section>
+
+        <section class="panel">
+          <h2>传播子图</h2>
+          <svg id="graph" viewBox="0 0 340 230" role="img" aria-label="本次重算的依赖子图"></svg>
+          <p class="legend">
+            <span class="dot root"></span>触发
+            <span class="dot input"></span>输入变化
+            <span class="dot cutoff"></span>cutoff 跳过
+            <span class="dot cycle"></span>环
+          </p>
+        </section>
+
+        <section class="panel">
+          <h2>溯源 <span class="meta" id="prov-cell"></span></h2>
+          <div class="prov" id="prov"></div>
+        </section>
+
+        <section class="panel">
+          <h2>日志</h2>
+          <ol class="log" id="log"></ol>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>引擎：<code>cutoff-labs/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span>
+      <span id="footnote">所有计数与耗时均来自本次调用，无预置数据。</span>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

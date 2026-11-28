@@ -1,0 +1,46 @@
+name = "ci"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  check:
+    name: check (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: toolchain versions
+        run: moon version --all
+
+      - name: check (warnings are errors)
+        run: moon check --deny-warn
+
+      - name: formatting is canonical
+        run: |
+          moon fmt
+          git diff --exit-code
+
+      - name: unit + differential tests
+        run: moon test
+
+      - name: tests on the JS backend
+        run: moon test --target js
+
+      - name: browser artifact builds
+        run: moon build --target js --release
+
+      - name: benchmark harness runs
+        run: |
+          node scripts/build-web.mjs
+          node scripts/bench.mjs

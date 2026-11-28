@@ -1,0 +1,292 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "cutoff-labs/cutoff/cutoff"
+
+// Values
+pub fn api(String) -> String
+
+pub fn ast_text(Ast) -> String
+
+pub fn bin_op_text(BinOp) -> String
+
+pub fn cell_index(Int32, Int32, Int32, Int32) -> Int32?
+
+pub fn cell_name(Int32, Int32) -> String
+
+pub fn ch_at(String, Int32) -> Char
+
+pub fn col_of_letters(String) -> Int32?
+
+pub fn collect_refs(Ast, Array[(Int32, Int32)], Array[(Int32, Int32, Int32, Int32)]) -> Unit
+
+pub fn demo_chain_rows() -> Array[(Int32, Int32, String)]
+
+pub fn demo_grid_rows(Int32, Int32) -> Array[(Int32, Int32, String)]
+
+pub fn demo_invoice_rows() -> Array[(Int32, Int32, String)]
+
+pub fn demo_rows(String) -> (Int32, Int32, Array[(Int32, Int32, String)])
+
+pub fn digit_value(Char) -> Int32
+
+pub fn err_code(ErrKind) -> String
+
+pub fn err_eq(ErrKind, ErrKind) -> Bool
+
+pub fn err_name(ErrKind) -> String
+
+pub fn error_of(Value) -> ErrKind?
+
+pub fn eval_ast(Ast, Array[Value], Int32) -> Value
+
+pub fn floor_double(Double) -> Double
+
+pub fn fmt_num(Double) -> String
+
+pub fn gen_corpus(Int32, Int32, Int32, Int32) -> (Array[String], Array[(Int32, Int32, String)])
+
+pub fn gen_formula(Rng, Int32, Int32) -> String
+
+pub fn idx_of(Sheet, Int32, Int32) -> Int32?
+
+pub fn install_cell(Sheet, Int32, Int32, String) -> String
+
+pub fn is_alnum(Char) -> Bool
+
+pub fn is_alpha(Char) -> Bool
+
+pub fn is_digit(Char) -> Bool
+
+pub fn is_error(Value) -> Bool
+
+pub fn is_false_word(String) -> Bool
+
+pub fn is_space(Char) -> Bool
+
+pub fn is_true_word(String) -> Bool
+
+pub fn jarr(Array[String]) -> String
+
+pub fn jbool(Bool) -> String
+
+pub fn jint(Int32) -> String
+
+pub fn jobj(Array[String]) -> String
+
+pub fn jpair(String, String) -> String
+
+pub fn jquote(String) -> String
+
+pub fn json_escape(String) -> String
+
+pub fn jstr(String) -> String
+
+pub fn letter_value(Char) -> Int32
+
+pub fn letters_of_col(Int32) -> String
+
+pub fn load_cells(Sheet, Array[(Int32, Int32, String)]) -> Int32
+
+pub fn new_rng(Int32) -> Rng
+
+pub fn new_sheet(Int32, Int32) -> Sheet
+
+pub fn oracle_of_texts(Int32, Int32, Array[String]) -> Array[Value]
+
+pub fn oracle_values(Int32, Int32, Array[Ast?]) -> Array[Value]
+
+pub fn parse_cell_name(String) -> (Int32, Int32)?
+
+pub fn parse_cell_text(String) -> Result[Ast, ParseError]
+
+pub fn parse_error_msg(ParseError) -> String
+
+pub fn parse_error_pos(ParseError) -> Int32
+
+pub fn parse_formula(String) -> Result[Ast, ParseError]
+
+pub fn parse_num(String) -> Double?
+
+pub fn parse_ok(String) -> Ast?
+
+pub fn provenance(Sheet, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
+
+pub fn read_cell(Array[Value], Int32, Int32, Int32) -> Value
+
+pub fn recompute_all(Sheet) -> RecalcReport
+
+pub fn report_json(Sheet, RecalcReport) -> String
+
+pub fn rng_next(Rng) -> Int32
+
+pub fn rng_range(Rng, Int32) -> Int32
+
+pub fn rows_of(Array[Value], Int32) -> Int32
+
+pub fn set_cell(Sheet, Int32, Int32, String) -> RecalcReport
+
+pub fn text_at(Sheet, Int32, Int32) -> String
+
+pub fn to_bool(Value) -> Result[Bool, ErrKind]
+
+pub fn to_num(Value) -> Result[Double, ErrKind]
+
+pub fn to_text(Value) -> String
+
+pub fn tok_desc(Tok) -> String
+
+pub fn tokenize(String) -> Array[Token]
+
+pub fn trace_why_name(TraceWhy) -> String
+
+pub fn upper_of(Char) -> Char
+
+pub fn upper_string(String) -> String
+
+pub fn value_at(Sheet, Int32, Int32) -> Value
+
+pub fn value_eq(Value, Value) -> Bool
+
+pub fn value_json(Value) -> String
+
+pub fn version() -> String
+
+// Errors
+
+// Types and methods
+pub enum Ast {
+  ALit(Value)
+  ARef(Int32, Int32)
+  ARange(Int32, Int32, Int32, Int32)
+  AUnary(UnOp, Ast)
+  ABinary(BinOp, Ast, Ast)
+  ACall(String, Array[Ast])
+}
+
+pub enum BinOp {
+  BAdd
+  BSub
+  BMul
+  BDiv
+  BPow
+  BEq
+  BNe
+  BLt
+  BLe
+  BGt
+  BGe
+}
+
+pub enum ErrKind {
+  EParse
+  ERef
+  ECycle
+  EDiv0
+  EName
+  EType
+  EValue
+}
+
+pub struct ParseError {
+  pos : Int32
+  msg : String
+}
+
+pub struct RangeDep {
+  target : Int32
+  c1 : Int32
+  r1 : Int32
+  c2 : Int32
+  r2 : Int32
+}
+
+pub struct RecalcReport {
+  mut visited : Int32
+  mut recomputed : Int32
+  mut skipped : Int32
+  mut changed : Int32
+  mut cycles : Int32
+  trace : Array[TraceEntry]
+  changed_cells : Array[Int32]
+  parse_msg : String
+  parse_pos : Int32
+  gen : Int32
+  full : Bool
+}
+
+pub struct Rng {
+  mut s : Int32
+}
+
+pub struct Sheet {
+  cols : Int32
+  rows : Int32
+  n : Int32
+  values : Array[Value]
+  formulas : Array[Ast?]
+  texts : Array[String]
+  fwd : Array[Array[Int32]?]
+  bwd : Array[Array[Int32]?]
+  mut ranges : Array[RangeDep]
+  mut range_by_col : Array[Array[Int32]]
+  seen : Array[Int32]
+  state : Array[Int32]
+  changed_gen : Array[Int32]
+  in_cycle : Array[Bool]
+  root_gen : Array[Int32]
+  mut gen : Int32
+  mut total_recomputes : Int32
+}
+
+pub enum Tok {
+  TNum(Double)
+  TStr(String)
+  TName(String)
+  TPlus
+  TMinus
+  TStar
+  TSlash
+  TCaret
+  TLParen
+  TRParen
+  TComma
+  TColon
+  TEq
+  TNe
+  TLt
+  TLe
+  TGt
+  TGe
+  TEOF
+  TBad(String)
+}
+
+type Token
+
+pub struct TraceEntry {
+  cell : Int32
+  why : TraceWhy
+}
+
+pub enum TraceWhy {
+  TRoot
+  TInput
+  TCutoff
+  TCycle
+}
+
+pub enum UnOp {
+  UPlus
+  UMinus
+}
+
+pub enum Value {
+  VBlank
+  VNum(Double)
+  VStr(String)
+  VBool(Bool)
+  VErr(ErrKind)
+}
+
+// Type aliases
+
+// Traits

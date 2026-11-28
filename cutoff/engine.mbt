@@ -1,0 +1,783 @@
+// The incremental engine.
+//
+// Three ideas carry the performance story, and each one is visible in the
+// report the UI renders:
+//
+//   1. Range dependencies are first class. `SUM(A1:A1000)` is one rectangle,
+//      indexed by column, so an edit asks "which rectangles cover this cell?"
+//      instead of touching a thousand edges.
+//   2. Recalculation is demand ordered: a DFS over the *affected subgraph*
+//      produces a topological order, and Tarjan-style path colouring finds
+//      cycles without a second pass over the whole sheet.
+//   3. Early cutoff: after recomputing a cell, if the value is unchanged the
+//      sweep stops there. Everything downstream is marked skipped instead of
+//      recomputed. This is the Salsa/Bazel trick, applied to a spreadsheet.
+
+///|
+pub enum TraceWhy {
+  TRoot
+  TInput
+  TCutoff
+  TCycle
+}
+
+///|
+pub fn trace_why_name(w : TraceWhy) -> String {
+  match w {
+    TRoot => "root"
+    TInput => "input_changed"
+    TCutoff => "cutoff"
+    TCycle => "cycle"
+  }
+}
+
+///|
+pub struct TraceEntry {
+  cell : Int32
+  why : TraceWhy
+}
+
+///|
+pub struct RecalcReport {
+  mut visited : Int32
+  mut recomputed : Int32
+  mut skipped : Int32
+  mut changed : Int32
+  mut cycles : Int32
+  trace : Array[TraceEntry]
+  changed_cells : Array[Int32]
+  parse_msg : String
+  parse_pos : Int32
+  gen : Int32
+  full : Bool
+}
+
+///|
+pub struct RangeDep {
+  target : Int32
+  c1 : Int32
+  r1 : Int32
+  c2 : Int32
+  r2 : Int32
+}
+
+///|
+pub struct Sheet {
+  cols : Int32
+  rows : Int32
+  n : Int32
+  values : Array[Value]
+  formulas : Array[Ast?]
+  texts : Array[String]
+  fwd : Array[Array[Int32]?]
+  bwd : Array[Array[Int32]?]
+  mut ranges : Array[RangeDep]
+  mut range_by_col : Array[Array[Int32]]
+  seen : Array[Int32]
+  state : Array[Int32]
+  changed_gen : Array[Int32]
+  in_cycle : Array[Bool]
+  root_gen : Array[Int32]
+  mut gen : Int32
+  mut total_recomputes : Int32
+}
+
+///|
+const TRACE_CAP : Int32 = 512
+
+///|
+pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
+  let n = cols * rows
+  let fwd : Array[Array[Int32]?] = Array::make(n, None)
+  let bwd : Array[Array[Int32]?] = Array::make(n, None)
+  let range_by_col : Array[Array[Int32]] = []
+  for _ in 0..<cols {
+    let bucket : Array[Int32] = []
+    range_by_col.push(bucket)
+  }
+  Sheet::{
+    cols,
+    rows,
+    n,
+    values: Array::make(n, VBlank),
+    formulas: Array::make(n, None),
+    texts: Array::make(n, ""),
+    fwd,
+    bwd,
+    ranges: [],
+    range_by_col,
+    seen: Array::make(n, 0),
+    state: Array::make(n, 0),
+    changed_gen: Array::make(n, 0),
+    in_cycle: Array::make(n, false),
+    root_gen: Array::make(n, 0),
+    gen: 0,
+    total_recomputes: 0,
+  }
+}
+
+///|
+pub fn idx_of(sheet : Sheet, col : Int32, row : Int32) -> Int32? {
+  cell_index(col, row, sheet.cols, sheet.rows)
+}
+
+///|
+pub fn value_at(sheet : Sheet, col : Int32, row : Int32) -> Value {
+  match idx_of(sheet, col, row) {
+    Some(i) => sheet.values[i]
+    None => VErr(ERef)
+  }
+}
+
+///|
+pub fn text_at(sheet : Sheet, col : Int32, row : Int32) -> String {
+  match idx_of(sheet, col, row) {
+    Some(i) => sheet.texts[i]
+    None => ""
+  }
+}
+
+///|
+fn empty_report() -> RecalcReport {
+  RecalcReport::{
+    visited: 0,
+    recomputed: 0,
+    skipped: 0,
+    changed: 0,
+    cycles: 0,
+    trace: [],
+    changed_cells: [],
+    parse_msg: "",
+    parse_pos: 0,
+    gen: 0,
+    full: false,
+  }
+}
+
+///|
+fn without(a : Array[Int32], v : Int32) -> Array[Int32] {
+  let out : Array[Int32] = []
+  for i in 0..<a.length() {
+    if a[i] != v {
+      out.push(a[i])
+    }
+  }
+  out
+}
+
+///|
+fn add_fwd(sheet : Sheet, src : Int32, target : Int32) -> Unit {
+  match sheet.fwd[src] {
+    Some(list) => list.push(target)
+    None => {
+      let fresh : Array[Int32] = [target]
+      sheet.fwd[src] = Some(fresh)
+    }
+  }
+}
+
+///|
+fn add_bwd(sheet : Sheet, target : Int32, src : Int32) -> Unit {
+  match sheet.bwd[target] {
+    Some(list) => list.push(src)
+    None => {
+      let fresh : Array[Int32] = [src]
+      sheet.bwd[target] = Some(fresh)
+    }
+  }
+}
+
+///|
+/// Drops every outgoing dependency previously contributed by `cell`. Because the
+/// precedent list is stored per cell, removal is proportional to that cell's own
+/// dependency count, not to the size of the sheet.
+fn clear_deps(sheet : Sheet, cell : Int32) -> Unit {
+  match sheet.bwd[cell] {
+    None => ()
+    Some(list) => {
+      for k in 0..<list.length() {
+        let src = list[k]
+        match sheet.fwd[src] {
+          Some(dependents) => sheet.fwd[src] = Some(without(dependents, cell))
+          None => ()
+        }
+      }
+      sheet.bwd[cell] = None
+    }
+  }
+  // Rectangle dependencies: keep the survivors, then rebuild the column index.
+  let kept : Array[RangeDep] = []
+  let mut touched = false
+  for i in 0..<sheet.ranges.length() {
+    let rd = sheet.ranges[i]
+    if rd.target == cell {
+      touched = true
+    } else {
+      kept.push(rd)
+    }
+  }
+  if touched {
+    sheet.ranges = kept
+    rebuild_range_index(sheet)
+  }
+}
+
+///|
+fn rebuild_range_index(sheet : Sheet) -> Unit {
+  let idx : Array[Array[Int32]] = []
+  for _ in 0..<sheet.cols {
+    let bucket : Array[Int32] = []
+    idx.push(bucket)
+  }
+  for i in 0..<sheet.ranges.length() {
+    let rd = sheet.ranges[i]
+    let mut c = rd.c1
+    while c <= rd.c2 {
+      if c >= 0 && c < sheet.cols {
+        idx[c].push(i)
+      }
+      c = c + 1
+    }
+  }
+  sheet.range_by_col = idx
+}
+
+///|
+/// Parses cell text into an AST. Literals become `ALit` nodes so the engine has
+/// exactly one evaluation path: a literal cell is just a formula with no
+/// dependencies.
+pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
+  if text.length() == 0 {
+    return Ok(ALit(VBlank))
+  }
+  if ch_at(text, 0) == '=' {
+    return parse_formula(text)
+  }
+  if is_true_word(text) {
+    return Ok(ALit(VBool(true)))
+  }
+  if is_false_word(text) {
+    return Ok(ALit(VBool(false)))
+  }
+  match parse_num(text) {
+    Some(v) => Ok(ALit(VNum(v)))
+    None => Ok(ALit(VStr(text)))
+  }
+}
+
+///|
+/// Installs a cell without recalculating. Returns the parse error message, or
+/// "" when the text was accepted.
+pub fn install_cell(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  text : String,
+) -> String {
+  let idx = match idx_of(sheet, col, row) {
+    Some(i) => i
+    None => return ""
+  }
+  clear_deps(sheet, idx)
+  sheet.texts[idx] = text
+  match parse_cell_text(text) {
+    Err(e) => {
+      sheet.formulas[idx] = Some(ALit(VErr(EParse)))
+      parse_error_msg(e)
+    }
+    Ok(ast) => {
+      let cells : Array[(Int32, Int32)] = []
+      let rects : Array[(Int32, Int32, Int32, Int32)] = []
+      collect_refs(ast, cells, rects)
+      for k in 0..<cells.length() {
+        let target = match idx_of(sheet, cells[k].0, cells[k].1) {
+          Some(i) => i
+          None => -1
+        }
+        if target >= 0 {
+          add_fwd(sheet, target, idx)
+          add_bwd(sheet, idx, target)
+        }
+      }
+      for k in 0..<rects.length() {
+        // Rectangles are normalised here, once, so every consumer (precedent
+        // walk, affected-set expansion, provenance) can assume lo <= hi.
+        let raw = rects[k]
+        let c1 = if raw.0 < raw.2 { raw.0 } else { raw.2 }
+        let c2 = if raw.0 < raw.2 { raw.2 } else { raw.0 }
+        let r1 = if raw.1 < raw.3 { raw.1 } else { raw.3 }
+        let r2 = if raw.1 < raw.3 { raw.3 } else { raw.1 }
+        let rd = RangeDep::{ target: idx, c1, r1, c2, r2, }
+        let ri = sheet.ranges.length()
+        sheet.ranges.push(rd)
+        let mut c = rd.c1
+        while c <= rd.c2 {
+          if c >= 0 && c < sheet.cols {
+            sheet.range_by_col[c].push(ri)
+          }
+          c = c + 1
+        }
+      }
+      sheet.formulas[idx] = Some(ast)
+      ""
+    }
+  }
+}
+
+///|
+fn state_of(sheet : Sheet, i : Int32) -> Int32 {
+  // 0 = untouched in this generation, 1 = on the DFS path, 2 = finished.
+  let s = sheet.state[i] - sheet.gen * 4
+  if s < 0 || s > 2 {
+    0
+  } else {
+    s
+  }
+}
+
+///|
+fn set_state(sheet : Sheet, i : Int32, s : Int32) -> Unit {
+  sheet.state[i] = sheet.gen * 4 + s
+}
+
+///|
+fn precedent_list(sheet : Sheet, node : Int32) -> Array[Int32] {
+  let out : Array[Int32] = []
+  match sheet.bwd[node] {
+    Some(list) =>
+      for k in 0..<list.length() {
+        out.push(list[k])
+      }
+    None => ()
+  }
+  for i in 0..<sheet.ranges.length() {
+    let rd = sheet.ranges[i]
+    if rd.target == node {
+      let mut r = rd.r1
+      while r <= rd.r2 {
+        let mut c = rd.c1
+        while c <= rd.c2 {
+          match cell_index(c, r, sheet.cols, sheet.rows) {
+            Some(p) => out.push(p)
+            None => ()
+          }
+          c = c + 1
+        }
+        r = r + 1
+      }
+    }
+  }
+  out
+}
+
+///|
+/// Cells that consume `node`: direct dependents plus every rectangle covering it.
+fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
+  let out : Array[Int32] = []
+  match sheet.fwd[node] {
+    Some(list) =>
+      for k in 0..<list.length() {
+        out.push(list[k])
+      }
+    None => ()
+  }
+  let col = node % sheet.cols
+  let row = node / sheet.cols
+  for k in 0..<sheet.range_by_col[col].length() {
+    let rd = sheet.ranges[sheet.range_by_col[col][k]]
+    if row >= rd.r1 && row <= rd.r2 {
+      out.push(rd.target)
+    }
+  }
+  out
+}
+
+///|
+fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Array[Int32] {
+  let affected : Array[Int32] = []
+  let queue : Array[Int32] = []
+  for i in 0..<roots.length() {
+    let r = roots[i]
+    if sheet.seen[r] != sheet.gen {
+      sheet.seen[r] = sheet.gen
+      queue.push(r)
+    }
+  }
+  let mut head = 0
+  while head < queue.length() {
+    let node = queue[head]
+    head = head + 1
+    affected.push(node)
+    let deps = dependents_of(sheet, node)
+    for k in 0..<deps.length() {
+      let d = deps[k]
+      if sheet.seen[d] != sheet.gen {
+        sheet.seen[d] = sheet.gen
+        queue.push(d)
+      }
+    }
+  }
+  affected
+}
+
+///|
+fn mark_cycle(sheet : Sheet, stack : Array[Int32], from : Int32) -> Unit {
+  // Everything on the current path from `from` to the top forms one cycle.
+  let mut started = false
+  for i in 0..<stack.length() {
+    if stack[i] == from {
+      started = true
+    }
+    if started {
+      sheet.in_cycle[stack[i]] = true
+    }
+  }
+  sheet.in_cycle[from] = true
+}
+
+///|
+/// Cells that merely *consume* a circular reference are reported as `#CYCLE!`
+/// too, which is both the spreadsheet convention and the only way the incremental
+/// engine and the naive oracle can be guaranteed to agree on error precedence
+/// (a cell cannot observe `#PARSE!` from one precedent and `#CYCLE!` from another
+/// and pick a winner without inventing a rule).
+fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
+  let queue : Array[Int32] = []
+  for k in 0..<affected.length() {
+    let node = affected[k]
+    if sheet.in_cycle[node] {
+      queue.push(node)
+    }
+  }
+  let mut head = 0
+  while head < queue.length() {
+    let node = queue[head]
+    head = head + 1
+    let deps = dependents_of(sheet, node)
+    for k in 0..<deps.length() {
+      let d = deps[k]
+      if sheet.seen[d] == sheet.gen && !sheet.in_cycle[d] {
+        sheet.in_cycle[d] = true
+        queue.push(d)
+      }
+    }
+  }
+}
+
+///|
+fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
+  let order : Array[Int32] = []
+  let stack : Array[Int32] = []
+  let cursor : Array[Int32] = []
+  let precs : Array[Array[Int32]] = []
+  for k in 0..<affected.length() {
+    let start = affected[k]
+    if state_of(sheet, start) != 0 {
+      continue
+    }
+    stack.push(start)
+    cursor.push(0)
+    precs.push(precedent_list(sheet, start))
+    set_state(sheet, start, 1)
+    while stack.length() > 0 {
+      let top = stack.length() - 1
+      let node = stack[top]
+      let ci = cursor[top]
+      let list = precs[top]
+      if ci < list.length() {
+        cursor[top] = ci + 1
+        let p = list[ci]
+        if sheet.seen[p] != sheet.gen {
+          // Precedent outside the sweep keeps its previous cycle status; a
+          // still-cyclic precedent contaminates this node.
+          if sheet.in_cycle[p] {
+            sheet.in_cycle[node] = true
+          }
+          continue
+        }
+        let s = state_of(sheet, p)
+        if s == 0 {
+          stack.push(p)
+          cursor.push(0)
+          precs.push(precedent_list(sheet, p))
+          set_state(sheet, p, 1)
+        } else if s == 1 {
+          mark_cycle(sheet, stack, p)
+        }
+      } else {
+        set_state(sheet, node, 2)
+        order.push(node)
+        ignore(stack.pop())
+        ignore(cursor.pop())
+        ignore(precs.pop())
+      }
+    }
+  }
+  propagate_cycles(sheet, affected)
+  order
+}
+
+///|
+fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
+  match sheet.bwd[node] {
+    Some(list) =>
+      for k in 0..<list.length() {
+        if sheet.changed_gen[list[k]] == sheet.gen {
+          return true
+        }
+      }
+    None => ()
+  }
+  for i in 0..<sheet.ranges.length() {
+    let rd = sheet.ranges[i]
+    if rd.target == node {
+      let mut r = rd.r1
+      while r <= rd.r2 {
+        let mut c = rd.c1
+        while c <= rd.c2 {
+          match cell_index(c, r, sheet.cols, sheet.rows) {
+            Some(p) => if sheet.changed_gen[p] == sheet.gen { return true }
+            None => ()
+          }
+          c = c + 1
+        }
+        r = r + 1
+      }
+    }
+  }
+  false
+}
+
+///|
+fn push_trace(report : RecalcReport, cell : Int32, why : TraceWhy) -> Unit {
+  if report.trace.length() < TRACE_CAP {
+    report.trace.push(TraceEntry::{ cell, why, })
+  }
+}
+
+///|
+/// The core sweep: order the affected subgraph, then recompute with cutoff.
+fn sweep(
+  sheet : Sheet,
+  roots : Array[Int32],
+  full : Bool,
+  parse_msg : String,
+  parse_pos : Int32,
+) -> RecalcReport {
+  sheet.gen = sheet.gen + 1
+  let gen = sheet.gen
+  let report = RecalcReport::{
+    visited: 0,
+    recomputed: 0,
+    skipped: 0,
+    changed: 0,
+    cycles: 0,
+    trace: [],
+    changed_cells: [],
+    parse_msg,
+    parse_pos,
+    gen,
+    full,
+  }
+  for i in 0..<roots.length() {
+    sheet.root_gen[roots[i]] = gen
+  }
+  let affected = if full {
+    let all : Array[Int32] = []
+    for i in 0..<sheet.n {
+      match sheet.formulas[i] {
+        Some(_) => all.push(i)
+        None => ()
+      }
+    }
+    for i in 0..<all.length() {
+      sheet.seen[all[i]] = gen
+    }
+    all
+  } else {
+    collect_affected(sheet, roots)
+  }
+  for k in 0..<affected.length() {
+    sheet.in_cycle[affected[k]] = false
+  }
+  let order = dfs_order(sheet, affected)
+  for k in 0..<order.length() {
+    let node = order[k]
+    let in_cycle = sheet.in_cycle[node]
+    let is_root = sheet.root_gen[node] == gen
+    let mut must = is_root || full || in_cycle
+    if !must {
+      must = any_precedent_changed(sheet, node)
+    }
+    if !must {
+      report.skipped = report.skipped + 1
+      push_trace(report, node, TCutoff)
+      continue
+    }
+    let old = sheet.values[node]
+    let fresh = if in_cycle {
+      VErr(ECycle)
+    } else {
+      match sheet.formulas[node] {
+        Some(ast) => eval_ast(ast, sheet.values, sheet.cols)
+        None => VBlank
+      }
+    }
+    report.recomputed = report.recomputed + 1
+    sheet.total_recomputes = sheet.total_recomputes + 1
+    if in_cycle {
+      report.cycles = report.cycles + 1
+      push_trace(report, node, TCycle)
+    } else if is_root {
+      push_trace(report, node, TRoot)
+    } else {
+      push_trace(report, node, TInput)
+    }
+    if !value_eq(old, fresh) {
+      sheet.values[node] = fresh
+      sheet.changed_gen[node] = gen
+      report.changed = report.changed + 1
+      report.changed_cells.push(node)
+    }
+  }
+  report.visited = affected.length()
+  report
+}
+
+///|
+pub fn set_cell(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  text : String,
+) -> RecalcReport {
+  match idx_of(sheet, col, row) {
+    None => empty_report()
+    Some(i) => {
+      let msg = install_cell(sheet, col, row, text)
+      let pos = 0
+      sweep(sheet, [i], false, msg, pos)
+    }
+  }
+}
+
+///|
+/// Full recalculation: every formula cell, no cutoff. This is the control group
+/// the UI compares an incremental edit against — the numbers come from the same
+/// engine, never from an estimate.
+pub fn recompute_all(sheet : Sheet) -> RecalcReport {
+  let roots : Array[Int32] = []
+  sweep(sheet, roots, true, "", 0)
+}
+
+///|
+/// Applies a batch of edits and recalculates once. Used by the scenario loader so
+/// building a 100k cell demo does not pay for 100k sweeps.
+pub fn load_cells(
+  sheet : Sheet,
+  cells : Array[(Int32, Int32, String)],
+) -> Int32 {
+  let mut errors = 0
+  for i in 0..<cells.length() {
+    let c = cells[i]
+    let msg = install_cell(sheet, c.0, c.1, c.2)
+    if msg.length() > 0 {
+      errors = errors + 1
+    }
+  }
+  errors
+}
+
+///|
+/// Provenance chain for a cell: for each level, the cells feeding it. Bounded by
+/// `depth` so a pathological sheet cannot freeze the panel.
+pub fn provenance(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  depth : Int32,
+) -> Array[(Int32, Int32, Int32)] {
+  let out : Array[(Int32, Int32, Int32)] = []
+  match idx_of(sheet, col, row) {
+    None => out
+    Some(start) => {
+      let mut frontier : Array[Int32] = [start]
+      let mut level = 0
+      while level < depth && frontier.length() > 0 {
+        let next : Array[Int32] = []
+        for k in 0..<frontier.length() {
+          let node = frontier[k]
+          let precs = precedent_list(sheet, node)
+          for j in 0..<precs.length() {
+            if precs[j] != start {
+              out.push((precs[j], level + 1, node))
+              next.push(precs[j])
+            }
+          }
+        }
+        frontier = next
+        level = level + 1
+      }
+      out
+    }
+  }
+}
+
+///|
+test "engine basics and cutoff" {
+  let sheet = new_sheet(6, 4)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "=A1*2"))
+  ignore(set_cell(sheet, 0, 2, "=A2*2"))
+  ignore(set_cell(sheet, 0, 3, "=A3*2"))
+  assert_true(value_eq(value_at(sheet, 0, 3), VNum(8.0)))
+  // Editing A1 changes A2, A3 and A4.
+  let r1 = set_cell(sheet, 0, 0, "2")
+  assert_eq(r1.recomputed, 4)
+  assert_true(value_eq(value_at(sheet, 0, 3), VNum(16.0)))
+  // Editing a cell nothing depends on costs one recompute.
+  let r2 = set_cell(sheet, 4, 0, "7")
+  assert_eq(r2.recomputed, 1)
+  assert_eq(r2.visited, 1)
+}
+
+///|
+test "engine cutoff stops downstream work" {
+  let sheet = new_sheet(8, 8)
+  ignore(set_cell(sheet, 0, 0, "10"))
+  // B1 always evaluates to 5 no matter what A1 is.
+  ignore(set_cell(sheet, 1, 0, "=A1-A1+5"))
+  ignore(set_cell(sheet, 2, 0, "=B1+1"))
+  ignore(set_cell(sheet, 3, 0, "=C1+1"))
+  let report = set_cell(sheet, 0, 0, "42")
+  // A1 and B1 recompute; B1's value is unchanged, so C1 and D1 are skipped.
+  assert_eq(report.visited, 4)
+  assert_eq(report.recomputed, 2)
+  assert_eq(report.skipped, 2)
+  assert_true(value_eq(value_at(sheet, 3, 0), VNum(7.0)))
+}
+
+///|
+test "engine cycles become #CYCLE!" {
+  let sheet = new_sheet(4, 4)
+  ignore(set_cell(sheet, 0, 0, "=A2"))
+  ignore(set_cell(sheet, 0, 1, "=A1"))
+  assert_true(value_eq(value_at(sheet, 0, 0), VErr(ECycle)))
+  assert_true(value_eq(value_at(sheet, 0, 1), VErr(ECycle)))
+  // Breaking the cycle restores numbers.
+  ignore(set_cell(sheet, 0, 1, "3"))
+  assert_true(value_eq(value_at(sheet, 0, 0), VNum(3.0)))
+}
+
+///|
+test "engine range dependency index" {
+  let sheet = new_sheet(4, 6)
+  for r in 0..<5 {
+    ignore(set_cell(sheet, 0, r, "\{r + 1}"))
+  }
+  ignore(set_cell(sheet, 1, 0, "=SUM(A1:A5)"))
+  assert_true(value_eq(value_at(sheet, 1, 0), VNum(15.0)))
+  let report = set_cell(sheet, 0, 2, "100")
+  assert_true(value_eq(value_at(sheet, 1, 0), VNum(112.0)))
+  assert_eq(report.visited, 2)
+}

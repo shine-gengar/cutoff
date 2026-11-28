@@ -1,0 +1,521 @@
+// Evaluation. Both the incremental engine and the naive oracle call into this
+// file, so the two implementations cannot disagree about what a formula means —
+// they can only disagree about *when* it is recomputed, which is exactly what
+// the differential test measures.
+
+///|
+pub fn rows_of(values : Array[Value], cols : Int32) -> Int32 {
+  if cols <= 0 {
+    0
+  } else {
+    values.length() / cols
+  }
+}
+
+///|
+pub fn cell_index(
+  col : Int32,
+  row : Int32,
+  cols : Int32,
+  rows : Int32,
+) -> Int32? {
+  if col < 0 || row < 0 || col >= cols || row >= rows {
+    None
+  } else {
+    Some(row * cols + col)
+  }
+}
+
+///|
+pub fn read_cell(
+  values : Array[Value],
+  cols : Int32,
+  col : Int32,
+  row : Int32,
+) -> Value {
+  let rows = rows_of(values, cols)
+  match cell_index(col, row, cols, rows) {
+    Some(i) => values[i]
+    None => VErr(ERef)
+  }
+}
+
+///|
+fn op_is_cmp(op : BinOp) -> Bool {
+  match op {
+    BEq => true
+    BNe => true
+    BLt => true
+    BLe => true
+    BGt => true
+    BGe => true
+    _ => false
+  }
+}
+
+///|
+fn str_cmp(a : String, b : String) -> Int32 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  let mut i = 0
+  while i < n {
+    let ca = ch_at(a, i)
+    let cb = ch_at(b, i)
+    if ca < cb {
+      return -1
+    }
+    if ca > cb {
+      return 1
+    }
+    i = i + 1
+  }
+  if a.length() < b.length() {
+    -1
+  } else if a.length() > b.length() {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+fn cmp_num(op : BinOp, x : Double, y : Double) -> Value {
+  match op {
+    BEq => VBool(x == y)
+    BNe => VBool(x != y)
+    BLt => VBool(x < y)
+    BLe => VBool(x <= y)
+    BGt => VBool(x > y)
+    BGe => VBool(x >= y)
+    _ => VErr(EType)
+  }
+}
+
+///|
+fn cmp_int(op : BinOp, x : Int32, y : Int32) -> Value {
+  match op {
+    BEq => VBool(x == y)
+    BNe => VBool(x != y)
+    BLt => VBool(x < y)
+    BLe => VBool(x <= y)
+    BGt => VBool(x > y)
+    BGe => VBool(x >= y)
+    _ => VErr(EType)
+  }
+}
+
+///|
+fn cmp_bool(op : BinOp, x : Bool, y : Bool) -> Value {
+  match op {
+    BEq => VBool(x == y)
+    BNe => VBool(x != y)
+    _ => VErr(EType)
+  }
+}
+
+///|
+fn cmp_values(op : BinOp, a : Value, b : Value) -> Value {
+  match (a, b) {
+    (VErr(e), _) => VErr(e)
+    (_, VErr(e)) => VErr(e)
+    (VNum(x), VNum(y)) => cmp_num(op, x, y)
+    (VNum(x), VBlank) => cmp_num(op, x, 0.0)
+    (VBlank, VNum(y)) => cmp_num(op, 0.0, y)
+    (VBlank, VBlank) => cmp_num(op, 0.0, 0.0)
+    (VStr(x), VStr(y)) => cmp_int(op, str_cmp(x, y), 0)
+    (VStr(x), VBlank) => cmp_int(op, str_cmp(x, ""), 0)
+    (VBlank, VStr(y)) => cmp_int(op, str_cmp("", y), 0)
+    (VBool(x), VBool(y)) => cmp_bool(op, x, y)
+    _ => VErr(EType)
+  }
+}
+
+///|
+fn pow_value(a : Double, b : Double) -> Value {
+  let ei = b.to_int()
+  if ei.to_double() != b {
+    return VErr(EValue)
+  }
+  if ei > 64 || ei < -64 {
+    return VErr(EValue)
+  }
+  let n = if ei < 0 { 0 - ei } else { ei }
+  let mut acc = 1.0
+  let mut i = 0
+  while i < n {
+    acc = acc * a
+    i = i + 1
+  }
+  if ei < 0 {
+    if acc == 0.0 {
+      VErr(EDiv0)
+    } else {
+      VNum(1.0 / acc)
+    }
+  } else {
+    VNum(acc)
+  }
+}
+
+///|
+fn arith(op : BinOp, va : Value, vb : Value) -> Value {
+  match (to_num(va), to_num(vb)) {
+    (Err(e), _) => VErr(e)
+    (_, Err(e)) => VErr(e)
+    (Ok(x), Ok(y)) =>
+      match op {
+        BAdd => VNum(x + y)
+        BSub => VNum(x - y)
+        BMul => VNum(x * y)
+        BDiv => if y == 0.0 { VErr(EDiv0) } else { VNum(x / y) }
+        _ => pow_value(x, y)
+      }
+  }
+}
+
+///|
+/// Expands every argument into a flat value list. Ranges are the only node that
+/// produces more than one value; a range used as a scalar has already been
+/// rejected by the parser.
+fn collect_values(
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Array[Value] {
+  let out : Array[Value] = []
+  let rows = rows_of(values, cols)
+  for k in 0..<args.length() {
+    match args[k] {
+      ARange(c1, r1, c2, r2) => {
+        let lo_c = if c1 < c2 { c1 } else { c2 }
+        let hi_c = if c1 < c2 { c2 } else { c1 }
+        let lo_r = if r1 < r2 { r1 } else { r2 }
+        let hi_r = if r1 < r2 { r2 } else { r1 }
+        let mut r = lo_r
+        while r <= hi_r {
+          let mut c = lo_c
+          while c <= hi_c {
+            match cell_index(c, r, cols, rows) {
+              Some(i) => out.push(values[i])
+              None => out.push(VErr(ERef))
+            }
+            c = c + 1
+          }
+          r = r + 1
+        }
+      }
+      other => out.push(eval_ast(other, values, cols))
+    }
+  }
+  out
+}
+
+///|
+priv struct Acc {
+  mut sum : Double
+  mut count : Int32
+  mut nonblank : Int32
+  mut minv : Double
+  mut maxv : Double
+  mut has : Bool
+  mut first_err : ErrKind?
+}
+
+///|
+fn acc_feed(a : Acc, v : Value) -> Unit {
+  match v {
+    VNum(x) => {
+      a.sum = a.sum + x
+      a.count = a.count + 1
+      a.nonblank = a.nonblank + 1
+      if a.has {
+        if x < a.minv {
+          a.minv = x
+        }
+        if x > a.maxv {
+          a.maxv = x
+        }
+      } else {
+        a.minv = x
+        a.maxv = x
+        a.has = true
+      }
+    }
+    VBlank => ()
+    VErr(e) =>
+      match a.first_err {
+        Some(_) => ()
+        None => a.first_err = Some(e)
+      }
+    _ => a.nonblank = a.nonblank + 1
+  }
+}
+
+///|
+fn is_agg_name(name : String) -> Bool {
+  if name == "SUM" {
+    return true
+  }
+  if name == "AVERAGE" {
+    return true
+  }
+  if name == "AVG" {
+    return true
+  }
+  if name == "MIN" {
+    return true
+  }
+  if name == "MAX" {
+    return true
+  }
+  if name == "COUNT" {
+    return true
+  }
+  if name == "COUNTA" {
+    return true
+  }
+  false
+}
+
+///|
+fn aggregate(name : String, picked : Array[Value]) -> Value {
+  let acc = Acc::{
+    sum: 0.0,
+    count: 0,
+    nonblank: 0,
+    minv: 0.0,
+    maxv: 0.0,
+    has: false,
+    first_err: None,
+  }
+  for i in 0..<picked.length() {
+    acc_feed(acc, picked[i])
+  }
+  match acc.first_err {
+    Some(e) => VErr(e)
+    None =>
+      if name == "SUM" {
+        VNum(acc.sum)
+      } else if name == "AVERAGE" || name == "AVG" {
+        if acc.count == 0 {
+          VErr(EDiv0)
+        } else {
+          VNum(acc.sum / acc.count.to_double())
+        }
+      } else if name == "MIN" {
+        VNum(acc.minv)
+      } else if name == "MAX" {
+        VNum(acc.maxv)
+      } else if name == "COUNT" {
+        VNum(acc.count.to_double())
+      } else {
+        VNum(acc.nonblank.to_double())
+      }
+  }
+}
+
+///|
+fn bool_fold(name : String, picked : Array[Value]) -> Value {
+  let is_and = name == "AND"
+  let mut acc = is_and
+  for i in 0..<picked.length() {
+    match to_bool(picked[i]) {
+      Err(e) => return VErr(e)
+      Ok(b) => if is_and { acc = acc && b } else { acc = acc || b }
+    }
+  }
+  VBool(acc)
+}
+
+///|
+fn round_to(x : Double, digits : Int32) -> Double {
+  let n = if digits < 0 { 0 - digits } else { digits }
+  let mut scale = 1.0
+  let mut i = 0
+  while i < n {
+    scale = scale * 10.0
+    i = i + 1
+  }
+  let scaled = x * scale
+  let rounded = if scaled >= 0.0 {
+    (scaled + 0.5).to_int()
+  } else {
+    0 - (0.0 - scaled + 0.5).to_int()
+  }
+  let out = rounded.to_double() / scale
+  if digits < 0 {
+    out * scale
+  } else {
+    out
+  }
+}
+
+///|
+fn eval_if(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() < 2 {
+    return VErr(EValue)
+  }
+  match to_bool(eval_ast(args[0], values, cols)) {
+    Err(e) => VErr(e)
+    Ok(cond) =>
+      if cond {
+        eval_ast(args[1], values, cols)
+      } else if args.length() >= 3 {
+        eval_ast(args[2], values, cols)
+      } else {
+        VBlank
+      }
+  }
+}
+
+///|
+fn eval_call(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  if name == "IF" {
+    return eval_if(args, values, cols)
+  }
+  if is_agg_name(name) {
+    return aggregate(name, collect_values(args, values, cols))
+  }
+  if name == "AND" || name == "OR" {
+    return bool_fold(name, collect_values(args, values, cols))
+  }
+  if name == "NOT" {
+    if args.length() != 1 {
+      return VErr(EValue)
+    }
+    match to_bool(eval_ast(args[0], values, cols)) {
+      Err(e) => VErr(e)
+      Ok(b) => VBool(!b)
+    }
+  } else if name == "ABS" || name == "INT" || name == "LEN" {
+    if args.length() != 1 {
+      return VErr(EValue)
+    }
+    let v = eval_ast(args[0], values, cols)
+    if name == "LEN" {
+      VNum(to_text(v).length().to_double())
+    } else {
+      match to_num(v) {
+        Err(e) => VErr(e)
+        Ok(x) =>
+          if name == "ABS" {
+            VNum(if x < 0.0 { 0.0 - x } else { x })
+          } else {
+            VNum(floor_double(x))
+          }
+      }
+    }
+  } else if name == "ROUND" {
+    if args.length() < 1 || args.length() > 2 {
+      return VErr(EValue)
+    }
+    match to_num(eval_ast(args[0], values, cols)) {
+      Err(e) => VErr(e)
+      Ok(x) =>
+        if args.length() == 1 {
+          VNum(round_to(x, 0))
+        } else {
+          match to_num(eval_ast(args[1], values, cols)) {
+            Err(e) => VErr(e)
+            Ok(d) => VNum(round_to(x, d.to_int()))
+          }
+        }
+    }
+  } else if name == "CONCAT" {
+    let picked = collect_values(args, values, cols)
+    let sb = StringBuilder()
+    for i in 0..<picked.length() {
+      match picked[i] {
+        VErr(e) => return VErr(e)
+        other => sb.write_string(to_text(other))
+      }
+    }
+    VStr(sb.to_string())
+  } else {
+    VErr(EName)
+  }
+}
+
+///|
+pub fn floor_double(x : Double) -> Double {
+  let t = x.to_int()
+  if t.to_double() > x {
+    (t - 1).to_double()
+  } else {
+    t.to_double()
+  }
+}
+
+///|
+pub fn eval_ast(ast : Ast, values : Array[Value], cols : Int32) -> Value {
+  match ast {
+    ALit(v) => v
+    ARef(c, r) => read_cell(values, cols, c, r)
+    ARange(_, _, _, _) => VErr(EType)
+    AUnary(op, inner) =>
+      match to_num(eval_ast(inner, values, cols)) {
+        Err(e) => VErr(e)
+        Ok(x) =>
+          match op {
+            UMinus => VNum(0.0 - x)
+            UPlus => VNum(x)
+          }
+      }
+    ABinary(op, a, b) => {
+      let va = eval_ast(a, values, cols)
+      let vb = eval_ast(b, values, cols)
+      if op_is_cmp(op) {
+        cmp_values(op, va, vb)
+      } else {
+        arith(op, va, vb)
+      }
+    }
+    ACall(name, args) => eval_call(name, args, values, cols)
+  }
+}
+
+///|
+fn eval_text(text : String, values : Array[Value], cols : Int32) -> Value {
+  match parse_ok(text) {
+    Some(ast) => eval_ast(ast, values, cols)
+    None => VErr(EParse)
+  }
+}
+
+///|
+test "eval arithmetic and functions" {
+  let cols = 4
+  let values : Array[Value] = [
+    VNum(1.0),
+    VNum(2.0),
+    VNum(3.0),
+    VBlank,
+    VNum(10.0),
+    VBlank,
+    VBlank,
+    VBlank,
+  ]
+  assert_true(value_eq(eval_text("=A1+B1*2", values, cols), VNum(5.0)))
+  assert_true(value_eq(eval_text("=SUM(A1:C2)", values, cols), VNum(16.0)))
+  assert_true(value_eq(eval_text("=AVERAGE(A1:C1)", values, cols), VNum(2.0)))
+  assert_true(value_eq(eval_text("=COUNT(A1:C2)", values, cols), VNum(4.0)))
+  assert_true(
+    value_eq(eval_text("=IF(A1<0,\"neg\",\"pos\")", values, cols), VStr("pos")),
+  )
+  assert_true(value_eq(eval_text("=A1/0", values, cols), VErr(EDiv0)))
+  assert_true(value_eq(eval_text("=B1^3", values, cols), VNum(8.0)))
+  // ROUND inherits IEEE-754 representation: 2.345*100 is slightly below 234.5,
+  // so the corpus uses exactly representable inputs instead of folklore.
+  assert_true(value_eq(eval_text("=ROUND(1.234,2)", values, cols), VNum(1.23)))
+  assert_true(value_eq(eval_text("=ROUND(2.5)", values, cols), VNum(3.0)))
+  assert_true(value_eq(eval_text("=ROUND(-2.5)", values, cols), VNum(-3.0)))
+  assert_true(
+    value_eq(eval_text("=CONCAT(\"a\",A1)", values, cols), VStr("a1")),
+  )
+  assert_true(value_eq(eval_text("=NOPE(1)", values, cols), VErr(EName)))
+  assert_true(value_eq(eval_text("=Z99", values, cols), VErr(ERef)))
+}

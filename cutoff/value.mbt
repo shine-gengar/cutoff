@@ -1,0 +1,166 @@
+// The value domain. Deliberately small: numbers, strings, booleans, blanks and
+// errors. Every propagation rule the engine uses lives here so the incremental
+// path and the naive oracle cannot drift apart.
+
+///|
+pub enum ErrKind {
+  EParse
+  ERef
+  ECycle
+  EDiv0
+  EName
+  EType
+  EValue
+}
+
+///|
+pub fn err_eq(a : ErrKind, b : ErrKind) -> Bool {
+  match (a, b) {
+    (EParse, EParse) => true
+    (ERef, ERef) => true
+    (ECycle, ECycle) => true
+    (EDiv0, EDiv0) => true
+    (EName, EName) => true
+    (EType, EType) => true
+    (EValue, EValue) => true
+    _ => false
+  }
+}
+
+///|
+pub fn err_code(e : ErrKind) -> String {
+  match e {
+    EParse => "#PARSE!"
+    ERef => "#REF!"
+    ECycle => "#CYCLE!"
+    EDiv0 => "#DIV/0!"
+    EName => "#NAME?"
+    EType => "#TYPE!"
+    EValue => "#VALUE!"
+  }
+}
+
+///|
+pub fn err_name(e : ErrKind) -> String {
+  match e {
+    EParse => "parse"
+    ERef => "ref"
+    ECycle => "cycle"
+    EDiv0 => "div0"
+    EName => "name"
+    EType => "type"
+    EValue => "value"
+  }
+}
+
+///|
+pub enum Value {
+  VBlank
+  VNum(Double)
+  VStr(String)
+  VBool(Bool)
+  VErr(ErrKind)
+}
+
+///|
+pub fn value_eq(a : Value, b : Value) -> Bool {
+  match (a, b) {
+    (VBlank, VBlank) => true
+    (VNum(x), VNum(y)) => if x != x { y != y } else { x == y }
+    (VStr(x), VStr(y)) => x == y
+    (VBool(x), VBool(y)) => x == y
+    (VErr(x), VErr(y)) => err_eq(x, y)
+    _ => false
+  }
+}
+
+///|
+pub fn is_error(v : Value) -> Bool {
+  match v {
+    VErr(_) => true
+    _ => false
+  }
+}
+
+///|
+pub fn error_of(v : Value) -> ErrKind? {
+  match v {
+    VErr(e) => Some(e)
+    _ => None
+  }
+}
+
+///|
+/// Numeric coercion used by arithmetic. Blank cells behave like 0, booleans
+/// like 1/0 — the two rules that make spreadsheet demos predictable.
+pub fn to_num(v : Value) -> Result[Double, ErrKind] {
+  match v {
+    VNum(x) => Ok(x)
+    VBlank => Ok(0.0)
+    VBool(b) => Ok(if b { 1.0 } else { 0.0 })
+    VStr(_) => Err(EType)
+    VErr(e) => Err(e)
+  }
+}
+
+///|
+pub fn to_bool(v : Value) -> Result[Bool, ErrKind] {
+  match v {
+    VBool(b) => Ok(b)
+    VBlank => Ok(false)
+    VNum(x) => Ok(x != 0.0)
+    VStr(s) => Ok(s.length() > 0)
+    VErr(e) => Err(e)
+  }
+}
+
+///|
+pub fn to_text(v : Value) -> String {
+  match v {
+    VBlank => ""
+    VNum(x) => fmt_num(x)
+    VStr(s) => s
+    VBool(b) => if b { "TRUE" } else { "FALSE" }
+    VErr(e) => err_code(e)
+  }
+}
+
+///|
+/// JSON has no literal for NaN or infinity, so non-finite numbers are emitted
+/// as null and the UI renders them as NaN.
+fn num_json(x : Double) -> String {
+  if x != x || x > 1.0e308 || x < -1.0e308 {
+    "null"
+  } else {
+    fmt_num(x)
+  }
+}
+
+///|
+pub fn value_json(v : Value) -> String {
+  match v {
+    VBlank => jobj([jpair("t", jstr("blank"))])
+    VNum(x) => jobj([jpair("t", jstr("num")), jpair("v", num_json(x))])
+    VStr(s) => jobj([jpair("t", jstr("str")), jpair("s", jstr(s))])
+    VBool(b) => jobj([jpair("t", jstr("bool")), jpair("v", jbool(b))])
+    VErr(e) =>
+      jobj([
+        jpair("t", jstr("err")),
+        jpair("code", jstr(err_code(e))),
+        jpair("name", jstr(err_name(e))),
+      ])
+  }
+}
+
+///|
+test "value_eq and json" {
+  assert_true(value_eq(VNum(1.0), VNum(1.0)))
+  assert_false(value_eq(VNum(1.0), VNum(2.0)))
+  assert_true(value_eq(VBlank, VBlank))
+  assert_false(value_eq(VBlank, VNum(0.0)))
+  assert_true(value_eq(VErr(ECycle), VErr(ECycle)))
+  assert_false(value_eq(VErr(ECycle), VErr(ERef)))
+  assert_eq(value_json(VNum(2.5)), "{\"t\":\"num\",\"v\":2.5}")
+  assert_eq(to_text(VBlank), "")
+  assert_eq(to_text(VErr(ERef)), "#REF!")
+}
