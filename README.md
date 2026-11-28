@@ -12,10 +12,10 @@
 ## 在线演示
 
 推送到 GitHub 后，`.github/workflows/pages.yml` 会把 `web/` 发布到 GitHub Pages
-（仓库 Settings → Pages → Source 选 **GitHub Actions**），之后可以直接打开：
+（仓库 Settings → Pages → Source 选 **GitHub Actions**）。发布完成后可直接打开：
 
 ```
-https://<你的 GitHub ID>.github.io/<仓库名>/?demo=chain&edit=A1=42
+https://shine-gengar.github.io/cutoff/?demo=chain&edit=A1=42
 ```
 
 也可以换成 `?demo=invoice`、`?demo=grid`。
