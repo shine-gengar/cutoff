@@ -1,0 +1,81 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "cutoff-labs/cutoff/webui"
+
+import {
+  "cutoff-labs/cutoff/cutoff",
+}
+
+// Values
+pub fn boot() -> Unit
+
+pub fn csv_from_sheet(@cutoff.Sheet) -> String
+
+pub fn decode_store(String) -> Stored?
+
+pub fn encode_store(@cutoff.Sheet) -> String
+
+pub fn grouped(Int32) -> String
+
+pub fn html_escape(String) -> String
+
+pub fn parse_csv(String) -> Array[Array[String]]
+
+pub fn refresh_all(App) -> Unit
+
+pub fn render_grid(App) -> Unit
+
+pub fn render_side(App) -> Unit
+
+pub fn render_status(App) -> Unit
+
+pub fn render_toast(App) -> Unit
+
+pub fn shell_html(String) -> String
+
+pub fn sync_formula(App) -> Unit
+
+pub fn sync_hscroll(App) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct App {
+  mut sheet : @cutoff.Sheet
+  mut sel_col : Int32
+  mut sel_row : Int32
+  mut col_offset : Int32
+  mut cw : Int32
+  mut editing : Bool
+  mut edit_col : Int32
+  mut edit_row : Int32
+  mut note : String
+  mut last_ms : Double
+  mut has_cmp : Bool
+  mut cmp_inc_ms : Double
+  mut cmp_full_ms : Double
+  mut cmp_inc_n : Int32
+  mut cmp_full_n : Int32
+  mut report : @cutoff.RecalcReport
+  mut log : Array[String]
+  mut toast_text : String
+  mut toast_on : Bool
+  mut toast_gen : Int32
+  mut save_gen : Int32
+  mut playing : Bool
+}
+
+#external
+pub type Elem
+
+#external
+pub type Event
+
+pub struct Stored {
+  cols : Int32
+  rows : Int32
+  cells : Array[(Int32, Int32, String)]
+}
+
+// Type aliases
+
+// Traits

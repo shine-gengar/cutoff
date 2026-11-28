@@ -1,0 +1,595 @@
+// Rendering. Every panel on the page is a string built here and written into a
+// stable container, so the shell (and the two inputs inside it) survives updates.
+
+///|
+fn visible_cols(a : App) -> Int32 {
+  if a.sheet.cols < VISIBLE_COLS {
+    a.sheet.cols
+  } else {
+    VISIBLE_COLS
+  }
+}
+
+///|
+fn measure_col_width() -> Int32 {
+  let scroll = qs("#grid-scroll")
+  let avail = if absent(scroll) {
+    900.0
+  } else {
+    client_width(scroll) - ROWHEAD_W.to_double()
+  }
+  let raw = (avail / VISIBLE_COLS.to_double()).to_int()
+  if raw < 64 {
+    64
+  } else if raw > 96 {
+    96
+  } else {
+    raw
+  }
+}
+
+///|
+fn value_class(v : @engine.Value) -> String {
+  match v {
+    @engine.VErr(_) => "err"
+    @engine.VStr(_) => "str"
+    @engine.VNum(_) => "num"
+    _ => ""
+  }
+}
+
+///|
+pub fn shell_html(version : String) -> String {
+  let sb = StringBuilder()
+  sb.write_string(
+    "<header class=\"topbar\"><div class=\"brand\"><span class=\"mark\" aria-hidden=\"true\">◧</span><div><h1>Cutoff</h1><p>MoonBit 增量计算引擎 · 可视化验证台</p></div></div><div class=\"badges\"><span class=\"badge\">MoonBit → ESM</span><span class=\"badge ghost\">v\{html_escape(version)}</span></div></header>",
+  )
+  sb.write_string(
+    "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn active\" data-demo=\"invoice\">发票</button><button class=\"btn\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" data-demo=\"grid\">10 万格</button></div>",
+  )
+  sb.write_string(
+    "<div class=\"group\"><span class=\"label\">对照</span><button class=\"btn\" id=\"compare\">全量重算 vs 增量</button><button class=\"btn accent\" id=\"autoplay\">自动演示</button></div>",
+  )
+  sb.write_string(
+    "<div class=\"group\"><span class=\"label\">错误注入</span><button class=\"btn danger\" data-inject=\"cycle\">循环引用</button><button class=\"btn danger\" data-inject=\"ref\">#REF!</button><button class=\"btn danger\" data-inject=\"div0\">除零</button><button class=\"btn danger\" data-inject=\"parse\">语法错误</button></div>",
+  )
+  sb.write_string(
+    "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
+  )
+  sb.write_string(
+    "<main><section class=\"panel grid-panel\"><div class=\"panel-head\"><h2>工作簿 <span class=\"meta\" id=\"sheet-meta\"></span></h2><div class=\"formula-bar\"><span class=\"addr\" id=\"cell-addr\">A1</span><input id=\"formula-input\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"输入数值、文本，或 =SUM(A2:A6) 这样的公式\"><button class=\"btn tiny\" id=\"commit\">提交</button></div></div>",
+  )
+  sb.write_string(
+    "<div class=\"grid-scroll\" id=\"grid-scroll\"><table id=\"grid\"></table></div><div class=\"hscroll hidden\" id=\"hscroll\"><div class=\"hscroll-inner\" id=\"hscroll-inner\"></div></div>",
+  )
+  sb.write_string(
+    "<p class=\"hint\">双击单元格可直接编辑，<kbd>Enter</kbd> 提交、<kbd>Esc</kbd> 取消、<kbd>Tab</kbd> 提交并右移；<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动，<kbd>Del</kbd> 清空。内容自动存到浏览器本地，也可以导出 CSV。<span class=\"persist\" id=\"persist-note\"></span></p></section>",
+  )
+  sb.write_string(
+    "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\"></div></section>",
+  )
+  sb.write_string(
+    "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p></section>",
+  )
+  sb.write_string(
+    "<section class=\"panel\"><h2>溯源 <span class=\"meta\" id=\"prov-cell\"></span></h2><div class=\"prov\" id=\"prov\"></div></section>",
+  )
+  sb.write_string(
+    "<section class=\"panel\"><h2>日志</h2><ol class=\"log\" id=\"log\"></ol></section></aside></main>",
+  )
+  sb.write_string(
+    "<footer class=\"footer\"><span>引擎：<code>cutoff-labs/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span><span>所有计数与耗时均来自本次调用，无预置数据。</span></footer>",
+  )
+  sb.write_string("<div class=\"toast\" id=\"toast\"></div>")
+  sb.to_string()
+}
+
+///|
+pub fn render_grid(a : App) -> Unit {
+  let grid = qs("#grid")
+  if absent(grid) {
+    return
+  }
+  let width = visible_cols(a)
+  let max_first = if a.sheet.cols - width < 0 {
+    0
+  } else {
+    a.sheet.cols - width
+  }
+  let first = if a.col_offset > max_first { max_first } else { a.col_offset }
+  a.col_offset = first
+  a.cw = measure_col_width()
+  let sb = StringBuilder()
+  sb.write_string("<colgroup><col style=\"width:\{ROWHEAD_W}px\">")
+  for i in 0..<width {
+    sb.write_string("<col style=\"width:\{a.cw}px\">")
+    ignore(i)
+  }
+  sb.write_string("</colgroup><thead><tr><th class=\"corner\"></th>")
+  for i in 0..<width {
+    sb.write_string("<th>\{@engine.letters_of_col(first + i)}</th>")
+  }
+  sb.write_string("</tr></thead><tbody>")
+  for r in 0..<a.sheet.rows {
+    sb.write_string("<tr><th>\{r + 1}</th>")
+    for i in 0..<width {
+      let c = first + i
+      let v = @engine.value_at(a.sheet, c, r)
+      let text = @engine.text_at(a.sheet, c, r)
+      let sel = if c == a.sel_col && r == a.sel_row { " sel" } else { "" }
+      sb.write_string(
+        "<td class=\"\{value_class(v)}\{sel}\" data-c=\"\{c}\" data-r=\"\{r}\" title=\"\{html_escape(text)}\">\{html_escape(@engine.to_text(v))}</td>",
+      )
+    }
+    sb.write_string("</tr>")
+  }
+  sb.write_string("</tbody>")
+  set_width(grid, (ROWHEAD_W + width * a.cw).to_double())
+  set_html(grid, sb.to_string())
+  sync_hscroll(a)
+}
+
+///|
+pub fn sync_hscroll(a : App) -> Unit {
+  let bar = qs("#hscroll")
+  if absent(bar) {
+    return
+  }
+  let width = visible_cols(a)
+  let need = a.sheet.cols > width
+  toggle_class(bar, "hidden", !need)
+  if !need {
+    return
+  }
+  let inner = qs("#hscroll-inner")
+  if !absent(inner) {
+    set_width(inner, (ROWHEAD_W + a.sheet.cols * a.cw).to_double())
+  }
+  let want = (a.col_offset * a.cw).to_double()
+  let have = scroll_left(bar)
+  let delta = if have > want { have - want } else { want - have }
+  if delta > 1.0 {
+    set_scroll_left(bar, want)
+  }
+}
+
+///|
+pub fn render_status(a : App) -> Unit {
+  let meta = qs("#sheet-meta")
+  if !absent(meta) {
+    set_html(
+      meta,
+      "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格",
+    )
+  }
+  let note = qs("#persist-note")
+  if !absent(note) {
+    set_html(note, html_escape(a.note))
+  }
+}
+
+///|
+pub fn render_toast(a : App) -> Unit {
+  let box = qs("#toast")
+  if absent(box) {
+    return
+  }
+  set_html(box, html_escape(a.toast_text))
+  toggle_class(box, "show", a.toast_on)
+}
+
+///|
+pub fn sync_formula(a : App) -> Unit {
+  let addr = qs("#cell-addr")
+  if !absent(addr) {
+    set_html(addr, @engine.cell_name(a.sel_col, a.sel_row))
+  }
+  let input = qs("#formula-input")
+  if !absent(input) {
+    if !a.editing {
+      set_value(input, @engine.text_at(a.sheet, a.sel_col, a.sel_row))
+    }
+  }
+}
+
+///|
+fn counter_html(label : String, value : Int32, cls : String) -> String {
+  "<div class=\"counter \{cls}\"><span class=\"k\">\{label}</span><span class=\"v\">\{value}</span></div>"
+}
+
+///|
+pub fn render_side(a : App) -> Unit {
+  let rep = a.report
+  let counters = qs("#counters")
+  if !absent(counters) {
+    let cls4 = if rep.cycles > 0 { "warn" } else { "" }
+    let sb = StringBuilder()
+    sb.write_string(counter_html("重算 recomputed", rep.recomputed, "hot"))
+    sb.write_string(counter_html("跳过 cutoff", rep.skipped, "cool"))
+    sb.write_string(counter_html("受影响 visited", rep.visited, ""))
+    sb.write_string(counter_html("值变化 changed", rep.changed, cls4))
+    set_html(counters, sb.to_string())
+  }
+  let bar = qs("#bar")
+  if !absent(bar) {
+    let total = if rep.visited < 1 { 1 } else { rep.visited }
+    let rw = rep.recomputed * 100 / total
+    let sw = if rep.cycles > 0 {
+      0
+    } else {
+      let rest = 100 - rw
+      if rest < 0 {
+        0
+      } else {
+        rest
+      }
+    }
+    set_html(
+      bar,
+      "<i class=\"r\" style=\"width:\{rw}%\"></i><i class=\"s\" style=\"width:\{sw}%\"></i>",
+    )
+  }
+  let timing = qs("#timing")
+  if !absent(timing) {
+    set_html(timing, timing_html(a))
+  }
+  let gen = qs("#gen")
+  if !absent(gen) {
+    set_html(gen, "generation \{rep.gen}")
+  }
+  let graph = qs("#graph")
+  if !absent(graph) {
+    set_html(graph, graph_html(a))
+  }
+  let prov = qs("#prov")
+  if !absent(prov) {
+    set_html(prov, prov_html(a))
+  }
+  let prov_cell = qs("#prov-cell")
+  if !absent(prov_cell) {
+    set_html(prov_cell, @engine.cell_name(a.sel_col, a.sel_row))
+  }
+  let log = qs("#log")
+  if !absent(log) {
+    set_html(log, log_html(a))
+  }
+}
+
+///|
+fn timing_html(a : App) -> String {
+  let sb = StringBuilder()
+  if a.last_ms >= 0.0 {
+    sb.write_string(
+      "<div class=\"row\"><span>本次增量</span><span>\{fixed2(a.last_ms)} ms</span></div>",
+    )
+  }
+  if a.has_cmp {
+    let ratio = a.cmp_full_ms /
+      (if a.cmp_inc_ms < 0.01 { 0.01 } else { a.cmp_inc_ms })
+    sb.write_string(
+      "<div class=\"row\"><span>全量重算</span><span>\{fixed2(a.cmp_full_ms)} ms · \{a.cmp_full_n} 格</span></div>",
+    )
+    sb.write_string(
+      "<div class=\"row\"><span>本次编辑</span><span>\{fixed2(a.cmp_inc_ms)} ms · \{a.cmp_inc_n} 格</span></div>",
+    )
+    sb.write_string(
+      "<div class=\"row\"><span>倍率</span><span class=\"win\">×\{fixed1(ratio)}</span></div>",
+    )
+  }
+  if sb.to_string().length() == 0 {
+    sb.write_string(
+      "<div class=\"row\"><span>等待一次编辑…</span><span></span></div>",
+    )
+  }
+  sb.to_string()
+}
+
+///|
+fn fixed1(x : Double) -> String {
+  // One decimal, without dragging in a formatting API for two call sites.
+  let scaled = (x * 10.0 + 0.5).to_int()
+  "\{scaled / 10}.\{scaled % 10}"
+}
+
+///|
+fn fixed2(x : Double) -> String {
+  let scaled = (x * 100.0 + 0.5).to_int()
+  let whole = scaled / 100
+  let frac = scaled % 100
+  let pad = if frac < 10 { "0" } else { "" }
+  "\{whole}.\{pad}\{frac}"
+}
+
+///|
+fn log_html(a : App) -> String {
+  let sb = StringBuilder()
+  for i in 0..<a.log.length() {
+    sb.write_string(a.log[i])
+  }
+  sb.to_string()
+}
+
+///|
+fn prov_html(a : App) -> String {
+  let sb = StringBuilder()
+  let v = @engine.value_at(a.sheet, a.sel_col, a.sel_row)
+  let text = @engine.text_at(a.sheet, a.sel_col, a.sel_row)
+  sb.write_string(
+    "<div class=\"item\"><span>\{@engine.cell_name(a.sel_col, a.sel_row)}</span><span class=\"val\">\{html_escape(@engine.to_text(v))}</span></div>",
+  )
+  if text.length() > 0 && text[0:1].to_owned() == "=" {
+    sb.write_string(
+      "<div class=\"item\"><span>公式</span><span class=\"val\">\{html_escape(truncate(text, 34))}</span></div>",
+    )
+  }
+  let chain = @engine.provenance(a.sheet, a.sel_col, a.sel_row, 6)
+  if chain.length() == 0 {
+    sb.write_string(
+      "<div class=\"item\"><span>没有上游依赖</span><span class=\"val\">字面量 / 空</span></div>",
+    )
+  } else {
+    let cap = if chain.length() > 14 { 14 } else { chain.length() }
+    for i in 0..<cap {
+      let from = chain[i].0
+      let level = chain[i].1
+      let to = chain[i].2
+      sb.write_string(
+        "<div class=\"item\"><span>\{@engine.cell_name(from % a.sheet.cols, from / a.sheet.cols)} → \{@engine.cell_name(to % a.sheet.cols, to / a.sheet.cols)}</span><span class=\"val\">L\{level}</span></div>",
+      )
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn truncate(s : String, n : Int32) -> String {
+  if s.length() <= n {
+    return s
+  }
+  let head = s[0:n.to_int()].to_owned()
+  "\{head}…"
+}
+
+// ---------------------------------------------------------------- graph
+
+///|
+priv struct GNode {
+  cell : Int32
+  why : String
+}
+
+///|
+fn node_index(nodes : Array[GNode], cell : Int32) -> Int32 {
+  for i in 0..<nodes.length() {
+    if nodes[i].cell == cell {
+      return i.to_int()
+    }
+  }
+  -1
+}
+
+///|
+fn graph_html(a : App) -> String {
+  let rep = a.report
+  let nodes : Array[GNode] = []
+  let cap = if rep.trace.length() > TRACE_NODES {
+    TRACE_NODES
+  } else {
+    rep.trace.length()
+  }
+  for i in 0..<cap {
+    nodes.push(GNode::{
+      cell: rep.trace[i].cell,
+      why: @engine.trace_why_name(rep.trace[i].why),
+    })
+  }
+  let sb = StringBuilder()
+  if nodes.length() == 0 {
+    sb.write_string(
+      "<text x=\"170\" y=\"118\" fill=\"#5f6f8d\" font-size=\"11\" text-anchor=\"middle\">本次没有重算节点</text>",
+    )
+    return sb.to_string()
+  }
+  let all_edges = @engine.trace_edges(a.sheet, rep)
+  let edges : Array[(Int32, Int32)] = []
+  let indeg : Array[Int32] = Array::make(nodes.length(), 0)
+  for k in 0..<all_edges.length() {
+    let from = all_edges[k].0
+    let to = all_edges[k].1
+    let fi = node_index(nodes, from)
+    let ti = node_index(nodes, to)
+    if fi >= 0 && ti >= 0 {
+      edges.push((from, to))
+      indeg[ti.to_int()] = indeg[ti.to_int()] + 1
+    }
+  }
+  let level : Array[Int32] = Array::make(nodes.length(), -1)
+  let queue : Array[Int32] = []
+  for i in 0..<nodes.length() {
+    if indeg[i] == 0 {
+      level[i] = 0
+      queue.push(i.to_int())
+    }
+  }
+  if queue.length() == 0 {
+    level[0] = 0
+    queue.push(0)
+  }
+  let mut head = 0
+  let mut steps = 0
+  while head < queue.length() && steps < 4000 {
+    steps = steps + 1
+    let i = queue[head]
+    head = head + 1
+    for k in 0..<edges.length() {
+      if edges[k].0 == nodes[i.to_int()].cell {
+        let j = node_index(nodes, edges[k].1)
+        if j >= 0 {
+          let candidate = level[i.to_int()] + 1
+          if candidate > level[j.to_int()] {
+            level[j.to_int()] = candidate
+            queue.push(j)
+          }
+        }
+      }
+    }
+  }
+  let mut max_level = 0
+  for i in 0..<nodes.length() {
+    if level[i] < 0 {
+      level[i] = 0
+    }
+    if level[i] > max_level {
+      max_level = level[i]
+    }
+  }
+  let horizontal = max_level >= 5
+  let radius = if horizontal {
+    if max_level >= 8 {
+      9.0
+    } else {
+      11.0
+    }
+  } else if max_level > 6 {
+    9.0
+  } else {
+    12.0
+  }
+  let w = 340.0
+  let h = 230.0
+  let pad = 22.0
+  let xs : Array[Double] = Array::make(nodes.length(), 0.0)
+  let ys : Array[Double] = Array::make(nodes.length(), 0.0)
+  let placed : Array[Bool] = Array::make(nodes.length(), false)
+  let mut lv = 0
+  while lv <= max_level {
+    let members : Array[Int32] = []
+    for i in 0..<nodes.length() {
+      if level[i] == lv && members.length() < 6 {
+        members.push(i.to_int())
+      }
+    }
+    let count = members.length()
+    for k in 0..<count {
+      let i = members[k]
+      if horizontal {
+        let x = if max_level > 0 {
+          pad + lv.to_double() * (w - 2.0 * pad) / max_level.to_double()
+        } else {
+          w / 2.0
+        }
+        let spread = if count > 1 {
+          let raw = (h - 2.0 * pad) / count.to_double()
+          if raw > 30.0 {
+            30.0
+          } else {
+            raw
+          }
+        } else {
+          0.0
+        }
+        let y = h / 2.0 +
+          (k.to_double() - (count.to_double() - 1.0) / 2.0) * spread
+        xs[i.to_int()] = x
+        ys[i.to_int()] = y
+      } else {
+        let x = pad +
+          (k.to_double() + 0.5) * (w - 2.0 * pad) / count.to_double()
+        let y = if max_level > 0 {
+          pad + lv.to_double() * (h - 2.0 * pad) / max_level.to_double()
+        } else {
+          h / 2.0
+        }
+        xs[i.to_int()] = x
+        ys[i.to_int()] = y
+      }
+      placed[i.to_int()] = true
+    }
+    lv = lv + 1
+  }
+  sb.write_string(
+    "<defs><marker id=\"arrow\" viewBox=\"0 0 6 6\" refX=\"5.2\" refY=\"3\" markerWidth=\"4.6\" markerHeight=\"4.6\" orient=\"auto\"><path d=\"M0,0 L6,3 L0,6 z\" fill=\"#33445f\"/></marker></defs>",
+  )
+  for k in 0..<edges.length() {
+    let fi = node_index(nodes, edges[k].0)
+    let ti = node_index(nodes, edges[k].1)
+    if fi < 0 || ti < 0 {
+      continue
+    }
+    if !placed[fi.to_int()] || !placed[ti.to_int()] {
+      continue
+    }
+    let x1 = xs[fi.to_int()]
+    let y1 = ys[fi.to_int()]
+    let x2 = xs[ti.to_int()]
+    let y2 = ys[ti.to_int()]
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let len = sqrt_pos(dx * dx + dy * dy)
+    let rad = radius + 1.0
+    let sx = x1 + dx / len * rad
+    let sy = y1 + dy / len * rad
+    let ex = x2 - dx / len * rad
+    let ey = y2 - dy / len * rad
+    let cut = if nodes[ti.to_int()].why == "cutoff" { " cut" } else { "" }
+    sb.write_string(
+      "<line class=\"edge\{cut}\" x1=\"\{fixed1(sx)}\" y1=\"\{fixed1(sy)}\" x2=\"\{fixed1(ex)}\" y2=\"\{fixed1(ey)}\" marker-end=\"url(#arrow)\"/>",
+    )
+  }
+  for i in 0..<nodes.length() {
+    if !placed[i] {
+      continue
+    }
+    let color = if nodes[i].why == "root" {
+      "#ffd166"
+    } else if nodes[i].why == "cycle" {
+      "#ef476f"
+    } else if nodes[i].why == "cutoff" {
+      "#6b7a99"
+    } else {
+      "#4cc9f0"
+    }
+    let opacity = if nodes[i].why == "cutoff" { "0.45" } else { "0.92" }
+    let cell = nodes[i].cell
+    let label = @engine.cell_name(cell % a.sheet.cols, cell / a.sheet.cols)
+    sb.write_string(
+      "<g class=\"node\"><circle cx=\"\{fixed1(xs[i])}\" cy=\"\{fixed1(ys[i])}\" r=\"\{fixed0(radius)}\" fill=\"\{color}\" fill-opacity=\"\{opacity}\" stroke=\"\{color}\"/><text x=\"\{fixed1(xs[i])}\" y=\"\{fixed1(ys[i])}\">\{label}</text></g>",
+    )
+  }
+  if rep.trace.length() > TRACE_NODES {
+    sb.write_string(
+      "<text x=\"332\" y=\"16\" fill=\"#5f6f8d\" font-size=\"9\" text-anchor=\"end\">+\{rep.trace.length() - TRACE_NODES} 节点</text>",
+    )
+  }
+  sb.to_string()
+}
+
+///|
+fn fixed0(x : Double) -> String {
+  "\{(x + 0.5).to_int()}"
+}
+
+///|
+fn sqrt_pos(x : Double) -> Double {
+  if x <= 0.0 {
+    return 0.0
+  }
+  // Newton iterations are plenty for a 340px viewport and avoid depending on a
+  // platform `sqrt` binding.
+  let mut guess = x
+  let mut i = 0
+  while i < 20 {
+    guess = 0.5 * (guess + x / guess)
+    i = i + 1
+  }
+  guess
+}
+
+///|
+pub fn refresh_all(a : App) -> Unit {
+  render_grid(a)
+  render_side(a)
+  render_status(a)
+  sync_formula(a)
+  render_toast(a)
+}

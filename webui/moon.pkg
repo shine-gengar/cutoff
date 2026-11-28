@@ -1,0 +1,8 @@
+// The console is a foreign library so `moon build --target js` emits a standing
+// ESM module the page imports. No hand-written JavaScript is involved: every DOM
+// call goes through the `extern "js"` bindings in dom.mbt.
+pkgtype(kind: "foreign_library")
+
+import {
+  "cutoff-labs/cutoff/cutoff" @engine,
+}

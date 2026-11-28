@@ -136,6 +136,8 @@ pub fn tok_desc(Tok) -> String
 
 pub fn tokenize(String) -> Array[Token]
 
+pub fn trace_edges(Sheet, RecalcReport) -> Array[(Int32, Int32)]
+
 pub fn trace_why_name(TraceWhy) -> String
 
 pub fn upper_of(Char) -> Char

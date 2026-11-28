@@ -67,3 +67,33 @@ test "provenance reports direct references first" {
   assert_eq(from0, 1)
   assert_eq(to0, 2)
 }
+
+///|
+test "trace edges stay inside the sweep" {
+  let sheet = new_sheet(6, 6)
+  ignore(set_cell(sheet, 0, 0, "2"))
+  ignore(set_cell(sheet, 0, 1, "=A1*3"))
+  ignore(set_cell(sheet, 2, 0, "=A1+1"))
+  // Untouched by the next edit.
+  ignore(set_cell(sheet, 4, 0, "99"))
+  let report = set_cell(sheet, 0, 0, "5")
+  let edges = trace_edges(sheet, report)
+  assert_true(edges.length() >= 2)
+  for i in 0..<edges.length() {
+    let from = edges[i].0
+    let to = edges[i].1
+    // Both ends must be part of the sweep.
+    let mut seen_from = false
+    let mut seen_to = false
+    for k in 0..<report.trace.length() {
+      if report.trace[k].cell == from {
+        seen_from = true
+      }
+      if report.trace[k].cell == to {
+        seen_to = true
+      }
+    }
+    assert_true(seen_from)
+    assert_true(seen_to)
+  }
+}

@@ -1,8 +1,8 @@
 # Cutoff
 
-用 MoonBit 写的表格计算引擎。核心是一个增量重算库：改一个格子，只重算受影响的格子；如果某个格子算出来和原来一样，就停在那儿，不再往下传。
+用 MoonBit 写的表格计算引擎，以及一个也用 MoonBit 写的可视化页面。
 
-`web/` 里是一个页面，用来观察这套机制在做什么：哪些格子被重算了，哪些被跳过，为什么。
+引擎是一个增量重算库：改一个格子，只重算受影响的格子；如果某个格子算出来和原来一样，就停在那儿，不再往下传。页面用来观察这套机制在做什么：哪些格子被重算了，哪些被跳过，为什么。
 
 ![cutoff 场景](docs/screenshot-cutoff.png)
 
@@ -11,15 +11,23 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                 # 24 个测试
-node scripts/build-web.mjs   # 把引擎编译成 ESM，放到 web/vendor/
+moon test                    # 26 个测试
+node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`node scripts/bench.mjs`。
+只看性能数字：`node scripts/bench.mjs`。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
+
+## 页面也是 MoonBit
+
+`webui/` 是页面本身：状态、渲染、事件、CSV、本地存储全在里面，编译成 ESM 后由 index.html 引用。`index.html` 只剩下一个 `<div id="app"></div>` 和一行 import，`style.css` 负责样式。
+
+DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一个表达式（拖拽、焦点、滚动、localStorage、下载、FileReader）。再往上没有 JavaScript：表格是拼字符串写进 `#grid` 的，事件是挂在 document 上的四个委托处理器，靠 `data-c` / `data-row`、按钮 id 和 `.cell-edit` 这类选择器分发。
+
+页面直接调引擎的函数（`set_cell` 返回 `RecalcReport`，字段直接读），不再经过 JSON 字符串。`web/vendor/cutoff.mjs` 那份带 `cutoff_api` 的产物还在，是给 `scripts/bench.mjs` 和命令行用的。
 
 ## 页面里有什么
 
@@ -31,7 +39,7 @@ node scripts/serve.mjs       # http://127.0.0.1:8787/
 
 顶部几个按钮用来造错误：循环引用、引用越界、除以零、公式写错。错误会顺着依赖链往下传，能直接看到哪些格子变红。
 
-图上的节点来自引擎返回的 trace，边来自引擎自己的依赖表，计数也是引擎算完给的。页面没有写死的数据，不然截图好看但没法解释。
+图上的节点来自引擎返回的 trace，边来自引擎的依赖表，计数也是引擎算完给的。页面没有写死的数据，不然截图好看但没法解释。
 
 ## 引擎怎么做的
 
@@ -51,7 +59,9 @@ node scripts/serve.mjs       # http://127.0.0.1:8787/
 
 解析、求值、地址换算、引擎行为各有单测。主要的防线是差分测试：随机生成工作表和编辑序列，每次编辑后拿引擎和一份朴素实现逐格比对，值、错误、空都要一致。朴素实现不用图也不用 cutoff，就是反复扫"前驱都算完了吗"，直到不再变化。
 
-CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建和基准，三个系统各跑一遍。
+页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，13 项断言。
+
+CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建和基准，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上。
 
 这套测试抓出过三个 bug：反向区间没归一化导致环漏检、环没有向下游污染、跨代重算丢了环状态。
 
@@ -67,7 +77,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 小表上增量没有优势，固定开销占大头。10 万格那个场景倍率在 18 到 26 倍之间，换台机器会变。
 
-两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；单次编辑的耗时包含了把结果序列化成 JSON 交给页面的时间，所以倍率偏保守。
+两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；单次编辑的耗时包含了重新渲染页面那一部分，所以倍率偏保守。
 
 ![10 万格](docs/screenshot-grid.png)
 

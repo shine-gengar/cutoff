@@ -1,5 +1,8 @@
-// Builds the MoonBit engine for the JS target and copies the emitted ESM module
-// into web/vendor so the page can import it without a bundler.
+// Builds the MoonBit packages for the JS target and copies the emitted ESM
+// modules into web/vendor, so the page runs without a bundler.
+//
+//   webui.js  -> web/vendor/ui.mjs     (the page: DOM, rendering, events)
+//   cutoff.js -> web/vendor/cutoff.mjs (the engine API, used by scripts/bench.mjs)
 //
 // Usage: node scripts/build-web.mjs
 
@@ -10,9 +13,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const artifact = join(root, "_build", "js", "release", "build", "cutoff", "cutoff.js");
+const buildDir = join(root, "_build", "js", "release", "build");
 const vendorDir = join(root, "web", "vendor");
-const target = join(vendorDir, "cutoff.mjs");
+
+const targets = [
+  { from: join(buildDir, "cutoff", "cutoff.js"), to: join(vendorDir, "cutoff.mjs") },
+  { from: join(buildDir, "webui", "webui.js"), to: join(vendorDir, "ui.mjs") },
+];
 
 function moonBinary() {
   const override = process.env.MOON;
@@ -32,13 +39,14 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
-if (!existsSync(artifact)) {
-  console.error(`[build] artifact not found: ${artifact}`);
-  process.exit(1);
-}
-
 mkdirSync(vendorDir, { recursive: true });
-copyFileSync(artifact, target);
-const kb = (statSync(target).size / 1024).toFixed(1);
-console.log(`[build] wrote web/vendor/cutoff.mjs (${kb} kB)`);
+for (const t of targets) {
+  if (!existsSync(t.from)) {
+    console.error(`[build] artifact not found: ${t.from}`);
+    process.exit(1);
+  }
+  copyFileSync(t.from, t.to);
+  const kb = (statSync(t.to).size / 1024).toFixed(1);
+  console.log(`[build] wrote ${t.to.replace(root, ".")} (${kb} kB)`);
+}
 console.log("[build] next: node scripts/serve.mjs");

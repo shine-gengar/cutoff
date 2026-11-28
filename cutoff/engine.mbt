@@ -718,6 +718,37 @@ pub fn load_cells(
 }
 
 ///|
+fn trace_has(report : RecalcReport, cell : Int32) -> Bool {
+  for i in 0..<report.trace.length() {
+    if report.trace[i].cell == cell {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Edges among the cells one sweep touched: `(precedent, node)`. Restricted to
+/// the trace so the cost is proportional to the work done, and so the graph shows
+/// the propagation that actually happened rather than the whole sheet.
+pub fn trace_edges(
+  sheet : Sheet,
+  report : RecalcReport,
+) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
+  for i in 0..<report.trace.length() {
+    let node = report.trace[i].cell
+    let precs = precedent_list(sheet, node)
+    for k in 0..<precs.length() {
+      if trace_has(report, precs[k]) {
+        out.push((precs[k], node))
+      }
+    }
+  }
+  out
+}
+
+///|
 /// How many provenance edges the panel is allowed to ask for. A rectangle over a
 /// large area multiplies the frontier fast, so the walk is hard-capped instead of
 /// trusting `depth` alone.
