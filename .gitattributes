@@ -1,0 +1,8 @@
+# Keep every checkout byte-identical to what the formatter writes.
+# Without this, GitHub's Windows runner checks out CRLF, `moon fmt` rewrites LF,
+# and the "formatting is canonical" CI step fails on line endings alone.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.woff2 binary
