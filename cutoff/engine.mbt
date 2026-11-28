@@ -73,6 +73,9 @@ pub struct Sheet {
   bwd : Array[Array[Int32]?]
   mut ranges : Array[RangeDep]
   mut range_by_col : Array[Array[Int32]]
+  // Reverse index: cell -> indices into `ranges`. Without it, every precedent
+  // walk scans every rectangle, which is O(#ranges) per touched cell.
+  mut ranges_of : Array[Array[Int32]?]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -106,6 +109,7 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     bwd,
     ranges: [],
     range_by_col,
+    ranges_of: Array::make(n, None),
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
@@ -229,6 +233,7 @@ fn rebuild_range_index(sheet : Sheet) -> Unit {
     let bucket : Array[Int32] = []
     idx.push(bucket)
   }
+  let rof : Array[Array[Int32]?] = Array::make(sheet.n, None)
   for i in 0..<sheet.ranges.length() {
     let rd = sheet.ranges[i]
     let mut c = rd.c1
@@ -238,8 +243,18 @@ fn rebuild_range_index(sheet : Sheet) -> Unit {
       }
       c = c + 1
     }
+    if rd.target >= 0 && rd.target < sheet.n {
+      match rof[rd.target] {
+        Some(list) => list.push(i)
+        None => {
+          let fresh : Array[Int32] = [i]
+          rof[rd.target] = Some(fresh)
+        }
+      }
+    }
   }
   sheet.range_by_col = idx
+  sheet.ranges_of = rof
 }
 
 ///|
@@ -317,6 +332,13 @@ pub fn install_cell(
           }
           c = c + 1
         }
+        match sheet.ranges_of[idx] {
+          Some(list) => list.push(ri)
+          None => {
+            let fresh : Array[Int32] = [ri]
+            sheet.ranges_of[idx] = Some(fresh)
+          }
+        }
       }
       sheet.formulas[idx] = Some(ast)
       ""
@@ -341,6 +363,9 @@ fn set_state(sheet : Sheet, i : Int32, s : Int32) -> Unit {
 }
 
 ///|
+/// Precedents of a cell: direct references plus the cells of every rectangle that
+/// targets it. Rectangles are looked up through the reverse index, so the cost is
+/// proportional to *this cell's* rectangles, not to the sheet's total.
 fn precedent_list(sheet : Sheet, node : Int32) -> Array[Int32] {
   let out : Array[Int32] = []
   match sheet.bwd[node] {
@@ -350,22 +375,24 @@ fn precedent_list(sheet : Sheet, node : Int32) -> Array[Int32] {
       }
     None => ()
   }
-  for i in 0..<sheet.ranges.length() {
-    let rd = sheet.ranges[i]
-    if rd.target == node {
-      let mut r = rd.r1
-      while r <= rd.r2 {
-        let mut c = rd.c1
-        while c <= rd.c2 {
-          match cell_index(c, r, sheet.cols, sheet.rows) {
-            Some(p) => out.push(p)
-            None => ()
+  match sheet.ranges_of[node] {
+    Some(rids) =>
+      for k in 0..<rids.length() {
+        let rd = sheet.ranges[rids[k]]
+        let mut r = rd.r1
+        while r <= rd.r2 {
+          let mut c = rd.c1
+          while c <= rd.c2 {
+            match cell_index(c, r, sheet.cols, sheet.rows) {
+              Some(p) => out.push(p)
+              None => ()
+            }
+            c = c + 1
           }
-          c = c + 1
+          r = r + 1
         }
-        r = r + 1
       }
-    }
+    None => ()
   }
   out
 }
@@ -528,22 +555,24 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
       }
     None => ()
   }
-  for i in 0..<sheet.ranges.length() {
-    let rd = sheet.ranges[i]
-    if rd.target == node {
-      let mut r = rd.r1
-      while r <= rd.r2 {
-        let mut c = rd.c1
-        while c <= rd.c2 {
-          match cell_index(c, r, sheet.cols, sheet.rows) {
-            Some(p) => if sheet.changed_gen[p] == sheet.gen { return true }
-            None => ()
+  match sheet.ranges_of[node] {
+    Some(rids) =>
+      for k in 0..<rids.length() {
+        let rd = sheet.ranges[rids[k]]
+        let mut r = rd.r1
+        while r <= rd.r2 {
+          let mut c = rd.c1
+          while c <= rd.c2 {
+            match cell_index(c, r, sheet.cols, sheet.rows) {
+              Some(p) => if sheet.changed_gen[p] == sheet.gen { return true }
+              None => ()
+            }
+            c = c + 1
           }
-          c = c + 1
+          r = r + 1
         }
-        r = r + 1
       }
-    }
+    None => ()
   }
   false
 }
@@ -689,8 +718,24 @@ pub fn load_cells(
 }
 
 ///|
+/// How many provenance edges the panel is allowed to ask for. A rectangle over a
+/// large area multiplies the frontier fast, so the walk is hard-capped instead of
+/// trusting `depth` alone.
+const PROV_CAP : Int32 = 200
+
+///|
+fn chain_has(out : Array[(Int32, Int32, Int32)], cell : Int32) -> Bool {
+  for i in 0..<out.length() {
+    if out[i].0 == cell {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Provenance chain for a cell: for each level, the cells feeding it. Bounded by
-/// `depth` so a pathological sheet cannot freeze the panel.
+/// `depth` *and* by `PROV_CAP` so a pathological sheet cannot freeze the panel.
 pub fn provenance(
   sheet : Sheet,
   col : Int32,
@@ -703,15 +748,16 @@ pub fn provenance(
     Some(start) => {
       let mut frontier : Array[Int32] = [start]
       let mut level = 0
-      while level < depth && frontier.length() > 0 {
+      while level < depth && frontier.length() > 0 && out.length() < PROV_CAP {
         let next : Array[Int32] = []
         for k in 0..<frontier.length() {
           let node = frontier[k]
           let precs = precedent_list(sheet, node)
           for j in 0..<precs.length() {
-            if precs[j] != start {
-              out.push((precs[j], level + 1, node))
-              next.push(precs[j])
+            let p = precs[j]
+            if p != start && out.length() < PROV_CAP && !chain_has(out, p) {
+              out.push((p, level + 1, node))
+              next.push(p)
             }
           }
         }

@@ -231,7 +231,7 @@ function _M0TPB5ArrayGRPB5ArrayGiEE(param0, param1) {
   this.buf = param0;
   this.len = param1;
 }
-function _M0TP313cutoff_2dlabs6cutoff6cutoff5Sheet(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16) {
+function _M0TP313cutoff_2dlabs6cutoff6cutoff5Sheet(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17) {
   this.cols = param0;
   this.rows = param1;
   this.n = param2;
@@ -242,13 +242,14 @@ function _M0TP313cutoff_2dlabs6cutoff6cutoff5Sheet(param0, param1, param2, param
   this.bwd = param7;
   this.ranges = param8;
   this.range_by_col = param9;
-  this.seen = param10;
-  this.state = param11;
-  this.changed_gen = param12;
-  this.in_cycle = param13;
-  this.root_gen = param14;
-  this.gen = param15;
-  this.total_recomputes = param16;
+  this.ranges_of = param10;
+  this.seen = param11;
+  this.state = param12;
+  this.changed_gen = param13;
+  this.in_cycle = param14;
+  this.root_gen = param15;
+  this.gen = param16;
+  this.total_recomputes = param17;
 }
 function _M0TPB5ArrayGRP313cutoff_2dlabs6cutoff6cutoff8RangeDepE(param0, param1) {
   this.buf = param0;
@@ -325,9 +326,9 @@ var _M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__textN6constrS1267 = new _M
 var _M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__textN6constrS1268 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value5VBool(false);
 var _M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__textN6constrS1269 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff3Ast4ALit(_M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__textN6constrS1268);
 var _M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__textN6constrS1270 = new _M0DTPB6ResultGRP313cutoff_2dlabs6cutoff6cutoff3AstRP313cutoff_2dlabs6cutoff6cutoff10ParseErrorE2Ok(_M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__textN6constrS1269);
-var _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1368 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(0);
-var _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1369 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff3Ast4ALit(_M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1368);
-var _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN7_2abindS1370 = _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1369;
+var _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1376 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(0);
+var _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1377 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff3Ast4ALit(_M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1376);
+var _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN7_2abindS1378 = _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN6constrS1377;
 var _M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell = new _M0TPB5ArrayGRP313cutoff_2dlabs6cutoff6cutoff5SheetE([_M0FP313cutoff_2dlabs6cutoff6cutoff10new__sheet(12, 14)], 1);
 var _M0FP313cutoff_2dlabs6cutoff6cutoff10pow__valueN6constrS1047 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(6);
 var _M0FP313cutoff_2dlabs6cutoff6cutoff10pow__valueN6constrS1048 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(6);
@@ -344,7 +345,7 @@ var _M0FP313cutoff_2dlabs6cutoff6cutoff10eval__callN6constrS1195 = new _M0DTP313
 var _M0FP313cutoff_2dlabs6cutoff6cutoff10eval__callN6constrS1196 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(4);
 var _M0FP313cutoff_2dlabs6cutoff6cutoff15collect__valuesN6constrS1230 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(1);
 var _M0FP313cutoff_2dlabs6cutoff6cutoff8eval__ifN6constrS1256 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(6);
-var _M0FP313cutoff_2dlabs6cutoff6cutoff5sweepN6constrS1563 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(2);
+var _M0FP313cutoff_2dlabs6cutoff6cutoff5sweepN6constrS1588 = new _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value4VErr(2);
 function _M0MPC15array10FixedArray12unsafe__blitGRPB17UnsafeMaybeUninitGUiiiiEEE(dst, dst_offset, src, src_offset, len) {
   if (dst === src && dst_offset < src_offset) {
     let _tmp = 0;
@@ -2869,7 +2870,8 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff13is__agg__name(name) {
   return false;
 }
 function _M0FP313cutoff_2dlabs6cutoff6cutoff9round__to(x, digits) {
-  const n = digits < 0 ? 0 - digits | 0 : digits;
+  const d = digits > 12 ? 12 : digits < -12 ? -12 : digits;
+  const n = d < 0 ? 0 - d | 0 : d;
   let scale = 1;
   let i = 0;
   while (true) {
@@ -2881,10 +2883,12 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff9round__to(x, digits) {
       break;
     }
   }
-  const scaled = x * scale;
+  const scaled = d < 0 ? x / scale : x * scale;
+  if (scaled > 1000000000 || scaled < -1000000000) {
+    return x;
+  }
   const rounded = scaled >= 0 ? _M0MPC16double6Double7to__int(scaled + 0.5) : 0 - _M0MPC16double6Double7to__int(0 - scaled + 0.5) | 0;
-  const out = (rounded + 0) / scale;
-  return digits < 0 ? out * scale : out;
+  return d < 0 ? (rounded + 0) * scale : (rounded + 0) / scale;
 }
 function _M0FP313cutoff_2dlabs6cutoff6cutoff11op__is__cmp(op) {
   switch (op) {
@@ -3244,7 +3248,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff10new__sheet(cols, rows) {
       break;
     }
   }
-  return new _M0TP313cutoff_2dlabs6cutoff6cutoff5Sheet(cols, rows, n, _M0MPC15array5Array4makeGsE(n, _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value6VBlank__), _M0MPC15array5Array4makeGORPB5ArrayGiEE(n, undefined), _M0MPC15array5Array4makeGsE(n, ""), fwd, bwd, new _M0TPB5ArrayGRP313cutoff_2dlabs6cutoff6cutoff8RangeDepE([], 0), range_by_col, _M0MPC15array5Array4makeGiE(n, 0), _M0MPC15array5Array4makeGiE(n, 0), _M0MPC15array5Array4makeGiE(n, 0), _M0MPC15array5Array4makeGbE(n, false), _M0MPC15array5Array4makeGiE(n, 0), 0, 0);
+  return new _M0TP313cutoff_2dlabs6cutoff6cutoff5Sheet(cols, rows, n, _M0MPC15array5Array4makeGsE(n, _M0DTP313cutoff_2dlabs6cutoff6cutoff5Value6VBlank__), _M0MPC15array5Array4makeGORPB5ArrayGiEE(n, undefined), _M0MPC15array5Array4makeGsE(n, ""), fwd, bwd, new _M0TPB5ArrayGRP313cutoff_2dlabs6cutoff6cutoff8RangeDepE([], 0), range_by_col, _M0MPC15array5Array4makeGORPB5ArrayGiEE(n, undefined), _M0MPC15array5Array4makeGiE(n, 0), _M0MPC15array5Array4makeGiE(n, 0), _M0MPC15array5Array4makeGiE(n, 0), _M0MPC15array5Array4makeGbE(n, false), _M0MPC15array5Array4makeGiE(n, 0), 0, 0);
 }
 function _M0FP313cutoff_2dlabs6cutoff6cutoff7idx__of(sheet, col, row) {
   return _M0FP313cutoff_2dlabs6cutoff6cutoff11cell__index(col, row, sheet.cols, sheet.rows);
@@ -3363,6 +3367,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff21rebuild__range__index(sheet) {
       break;
     }
   }
+  const rof = _M0MPC15array5Array4makeGORPB5ArrayGiEE(sheet.n, undefined);
   const _bind$2 = sheet.ranges.len;
   let _tmp$2 = 0;
   while (true) {
@@ -3389,6 +3394,26 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff21rebuild__range__index(sheet) {
           break;
         }
       }
+      if (rd.target >= 0 && rd.target < sheet.n) {
+        const _bind$4 = rd.target;
+        if (_bind$4 < 0 || _bind$4 >= rof.len) {
+          $panic();
+        }
+        const _bind$5 = rof.buf[_bind$4];
+        if (_bind$5 === undefined) {
+          const fresh = new _M0TPB5ArrayGiE([i], 1);
+          const _bind$6 = rd.target;
+          const _bind$7 = fresh;
+          if (_bind$6 < 0 || _bind$6 >= rof.len) {
+            $panic();
+          }
+          rof.buf[_bind$6] = _bind$7;
+        } else {
+          const _Some = _bind$5;
+          const _list = _Some;
+          _M0MPC15array5Array4pushGiE(_list, i);
+        }
+      }
       _tmp$2 = i + 1 | 0;
       continue;
     } else {
@@ -3396,6 +3421,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff21rebuild__range__index(sheet) {
     }
   }
   sheet.range_by_col = idx;
+  sheet.ranges_of = rof;
 }
 function _M0FP313cutoff_2dlabs6cutoff6cutoff11clear__deps(sheet, cell) {
   const _bind = sheet.bwd;
@@ -3499,7 +3525,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cell(sheet, col, row, tex
     if (idx < 0 || idx >= _bind$4.len) {
       $panic();
     }
-    _bind$4.buf[idx] = _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN7_2abindS1370;
+    _bind$4.buf[idx] = _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cellN7_2abindS1378;
     return _e.msg;
   } else {
     const _Ok = _bind$3;
@@ -3570,6 +3596,24 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff13install__cell(sheet, col, row, tex
             break;
           }
         }
+        const _bind$6 = sheet.ranges_of;
+        if (idx < 0 || idx >= _bind$6.len) {
+          $panic();
+        }
+        const _bind$7 = _bind$6.buf[idx];
+        if (_bind$7 === undefined) {
+          const fresh = new _M0TPB5ArrayGiE([ri], 1);
+          const _bind$8 = sheet.ranges_of;
+          const _bind$9 = fresh;
+          if (idx < 0 || idx >= _bind$8.len) {
+            $panic();
+          }
+          _bind$8.buf[idx] = _bind$9;
+        } else {
+          const _Some = _bind$7;
+          const _list = _Some;
+          _M0MPC15array5Array4pushGiE(_list, ri);
+        }
         _tmp$2 = k + 1 | 0;
         continue;
       } else {
@@ -3628,28 +3672,40 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff15precedent__list(sheet, node) {
       }
     }
   }
-  const _bind$3 = sheet.ranges.len;
-  let _tmp = 0;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind$3) {
-      const _bind$4 = sheet.ranges;
-      if (i < 0 || i >= _bind$4.len) {
-        $panic();
-      }
-      const rd = _bind$4.buf[i];
-      if (rd.target === node) {
+  const _bind$3 = sheet.ranges_of;
+  if (node < 0 || node >= _bind$3.len) {
+    $panic();
+  }
+  const _bind$4 = _bind$3.buf[node];
+  if (_bind$4 === undefined) {
+  } else {
+    const _Some = _bind$4;
+    const _rids = _Some;
+    const _bind$5 = _rids.len;
+    let _tmp = 0;
+    while (true) {
+      const k = _tmp;
+      if (k < _bind$5) {
+        const _bind$6 = sheet.ranges;
+        if (k < 0 || k >= _rids.len) {
+          $panic();
+        }
+        const _bind$7 = _rids.buf[k];
+        if (_bind$7 < 0 || _bind$7 >= _bind$6.len) {
+          $panic();
+        }
+        const rd = _bind$6.buf[_bind$7];
         let r = rd.r1;
         while (true) {
           if (r <= rd.r2) {
             let c = rd.c1;
             while (true) {
               if (c <= rd.c2) {
-                const _bind$5 = _M0FP313cutoff_2dlabs6cutoff6cutoff11cell__index(c, r, sheet.cols, sheet.rows);
-                if (_bind$5 === undefined) {
+                const _bind$8 = _M0FP313cutoff_2dlabs6cutoff6cutoff11cell__index(c, r, sheet.cols, sheet.rows);
+                if (_bind$8 === undefined) {
                 } else {
-                  const _Some = _bind$5;
-                  const _p = _Some;
+                  const _Some$2 = _bind$8;
+                  const _p = _Some$2;
                   _M0MPC15array5Array4pushGiE(out, _p);
                 }
                 c = c + 1 | 0;
@@ -3664,11 +3720,11 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff15precedent__list(sheet, node) {
             break;
           }
         }
+        _tmp = k + 1 | 0;
+        continue;
+      } else {
+        break;
       }
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      break;
     }
   }
   return out;
@@ -4058,33 +4114,45 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff23any__precedent__changed(sheet, nod
       }
     }
   }
-  const _bind$3 = sheet.ranges.len;
-  let _tmp = 0;
-  while (true) {
-    const i = _tmp;
-    if (i < _bind$3) {
-      const _bind$4 = sheet.ranges;
-      if (i < 0 || i >= _bind$4.len) {
-        $panic();
-      }
-      const rd = _bind$4.buf[i];
-      if (rd.target === node) {
+  const _bind$3 = sheet.ranges_of;
+  if (node < 0 || node >= _bind$3.len) {
+    $panic();
+  }
+  const _bind$4 = _bind$3.buf[node];
+  if (_bind$4 === undefined) {
+  } else {
+    const _Some = _bind$4;
+    const _rids = _Some;
+    const _bind$5 = _rids.len;
+    let _tmp = 0;
+    while (true) {
+      const k = _tmp;
+      if (k < _bind$5) {
+        const _bind$6 = sheet.ranges;
+        if (k < 0 || k >= _rids.len) {
+          $panic();
+        }
+        const _bind$7 = _rids.buf[k];
+        if (_bind$7 < 0 || _bind$7 >= _bind$6.len) {
+          $panic();
+        }
+        const rd = _bind$6.buf[_bind$7];
         let r = rd.r1;
         while (true) {
           if (r <= rd.r2) {
             let c = rd.c1;
             while (true) {
               if (c <= rd.c2) {
-                const _bind$5 = _M0FP313cutoff_2dlabs6cutoff6cutoff11cell__index(c, r, sheet.cols, sheet.rows);
-                if (_bind$5 === undefined) {
+                const _bind$8 = _M0FP313cutoff_2dlabs6cutoff6cutoff11cell__index(c, r, sheet.cols, sheet.rows);
+                if (_bind$8 === undefined) {
                 } else {
-                  const _Some = _bind$5;
-                  const _p = _Some;
-                  const _bind$6 = sheet.changed_gen;
-                  if (_p < 0 || _p >= _bind$6.len) {
+                  const _Some$2 = _bind$8;
+                  const _p = _Some$2;
+                  const _bind$9 = sheet.changed_gen;
+                  if (_p < 0 || _p >= _bind$9.len) {
                     $panic();
                   }
-                  if (_bind$6.buf[_p] === sheet.gen) {
+                  if (_bind$9.buf[_p] === sheet.gen) {
                     return true;
                   }
                 }
@@ -4100,11 +4168,11 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff23any__precedent__changed(sheet, nod
             break;
           }
         }
+        _tmp = k + 1 | 0;
+        continue;
+      } else {
+        break;
       }
-      _tmp = i + 1 | 0;
-      continue;
-    } else {
-      break;
     }
   }
   return false;
@@ -4245,7 +4313,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff5sweep(sheet, roots, full, parse_msg
         const old = _bind$6.buf[node];
         let fresh;
         if (in_cycle) {
-          fresh = _M0FP313cutoff_2dlabs6cutoff6cutoff5sweepN6constrS1563;
+          fresh = _M0FP313cutoff_2dlabs6cutoff6cutoff5sweepN6constrS1588;
         } else {
           const _bind$7 = sheet.formulas;
           if (node < 0 || node >= _bind$7.len) {
@@ -4335,6 +4403,26 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff11load__cells(sheet, cells) {
   }
   return errors;
 }
+function _M0FP313cutoff_2dlabs6cutoff6cutoff10chain__has(out, cell) {
+  const _bind = out.len;
+  let _tmp = 0;
+  while (true) {
+    const i = _tmp;
+    if (i < _bind) {
+      if (i < 0 || i >= out.len) {
+        $panic();
+      }
+      if (out.buf[i]._0 === cell) {
+        return true;
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
 function _M0FP313cutoff_2dlabs6cutoff6cutoff10provenance(sheet, col, row, depth) {
   const out = new _M0TPB5ArrayGUiiiEE([], 0);
   const _bind = _M0FP313cutoff_2dlabs6cutoff6cutoff7idx__of(sheet, col, row);
@@ -4346,7 +4434,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff10provenance(sheet, col, row, depth)
     let frontier = new _M0TPB5ArrayGiE([_start], 1);
     let level = 0;
     while (true) {
-      if (level < depth && frontier.len > 0) {
+      if (level < depth && (frontier.len > 0 && out.len < 200)) {
         const next = new _M0TPB5ArrayGiE([], 0);
         const _bind$2 = frontier.len;
         let _tmp = 0;
@@ -4367,15 +4455,10 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff10provenance(sheet, col, row, depth)
                 if (j < 0 || j >= precs.len) {
                   $panic();
                 }
-                if (precs.buf[j] !== _start) {
-                  if (j < 0 || j >= precs.len) {
-                    $panic();
-                  }
-                  _M0MPC15array5Array4pushGRP313cutoff_2dlabs6cutoff6cutoff10TraceEntryE(out, { _0: precs.buf[j], _1: level + 1 | 0, _2: node });
-                  if (j < 0 || j >= precs.len) {
-                    $panic();
-                  }
-                  _M0MPC15array5Array4pushGiE(next, precs.buf[j]);
+                const p = precs.buf[j];
+                if (p !== _start && (out.len < 200 && !_M0FP313cutoff_2dlabs6cutoff6cutoff10chain__has(out, p))) {
+                  _M0MPC15array5Array4pushGRP313cutoff_2dlabs6cutoff6cutoff10TraceEntryE(out, { _0: p, _1: level + 1 | 0, _2: node });
+                  _M0MPC15array5Array4pushGiE(next, p);
                 }
                 _tmp$2 = j + 1 | 0;
                 continue;

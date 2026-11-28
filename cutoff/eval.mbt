@@ -328,24 +328,30 @@ fn bool_fold(name : String, picked : Array[Value]) -> Value {
 
 ///|
 fn round_to(x : Double, digits : Int32) -> Double {
-  let n = if digits < 0 { 0 - digits } else { digits }
+  // Digits are clamped: beyond ±12 the scale stops being exactly representable
+  // and the 32-bit intermediate would overflow, so rounding would be a lie.
+  let d = if digits > 12 { 12 } else if digits < -12 { -12 } else { digits }
+  let n = if d < 0 { 0 - d } else { d }
   let mut scale = 1.0
   let mut i = 0
   while i < n {
     scale = scale * 10.0
     i = i + 1
   }
-  let scaled = x * scale
+  // Round half away from zero on the scaled value.
+  let scaled = if d < 0 { x / scale } else { x * scale }
+  if scaled > 1.0e9 || scaled < -1.0e9 {
+    return x
+  }
   let rounded = if scaled >= 0.0 {
     (scaled + 0.5).to_int()
   } else {
     0 - (0.0 - scaled + 0.5).to_int()
   }
-  let out = rounded.to_double() / scale
-  if digits < 0 {
-    out * scale
+  if d < 0 {
+    rounded.to_double() * scale
   } else {
-    out
+    rounded.to_double() / scale
   }
 }
 
@@ -513,6 +519,13 @@ test "eval arithmetic and functions" {
   assert_true(value_eq(eval_text("=ROUND(1.234,2)", values, cols), VNum(1.23)))
   assert_true(value_eq(eval_text("=ROUND(2.5)", values, cols), VNum(3.0)))
   assert_true(value_eq(eval_text("=ROUND(-2.5)", values, cols), VNum(-3.0)))
+  // Negative digits round to the left of the decimal point: this used to return
+  // 150 for ROUND(15,-1) because the scale was multiplied back the wrong way.
+  assert_true(value_eq(eval_text("=ROUND(15,-1)", values, cols), VNum(20.0)))
+  assert_true(
+    value_eq(eval_text("=ROUND(1250,-2)", values, cols), VNum(1300.0)),
+  )
+  assert_true(value_eq(eval_text("=ROUND(-15,-1)", values, cols), VNum(-20.0)))
   assert_true(
     value_eq(eval_text("=CONCAT(\"a\",A1)", values, cols), VStr("a1")),
   )

@@ -228,6 +228,7 @@ pub struct Sheet {
   bwd : Array[Array[Int32]?]
   mut ranges : Array[RangeDep]
   mut range_by_col : Array[Array[Int32]]
+  mut ranges_of : Array[Array[Int32]?]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
