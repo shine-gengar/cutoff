@@ -44,6 +44,13 @@
         <button class="btn danger" data-inject="div0">除零</button>
         <button class="btn danger" data-inject="parse">语法错误</button>
       </div>
+      <div class="group">
+        <span class="label">工作表</span>
+        <button class="btn" id="export">导出 CSV</button>
+        <button class="btn" id="import">导入 CSV</button>
+        <button class="btn" id="reset">重置</button>
+        <input type="file" id="csv-file" accept=".csv,text/csv" hidden />
+      </div>
     </section>
 
     <main>
@@ -67,10 +74,14 @@
         <div class="grid-scroll" id="grid-scroll">
           <table id="grid"></table>
         </div>
+        <div class="hscroll hidden" id="hscroll" aria-label="横向滚动">
+          <div class="hscroll-inner" id="hscroll-inner"></div>
+        </div>
         <p class="hint">
-          点击单元格选中，公式栏输入后按 <kbd>Enter</kbd> 提交；<kbd>↑</kbd
-          ><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动。表格数值全部由 MoonBit
-          引擎计算后回传。
+          双击单元格可直接编辑，<kbd>Enter</kbd> 提交、<kbd>Esc</kbd> 取消、<kbd>Tab</kbd>
+          提交并右移；<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动，<kbd>Del</kbd>
+          清空。内容自动存到浏览器本地，也可以导出 CSV。
+          <span class="persist" id="persist-note"></span>
         </p>
       </section>
 

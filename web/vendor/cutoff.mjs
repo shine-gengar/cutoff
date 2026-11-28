@@ -4544,7 +4544,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff19demo__invoice__rows() {
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 3, 7, "=ROUND(D7*0.06,2)");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 0, 8, "TOTAL");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 3, 8, "=D7+D8");
-  _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 0, 9, "AVG PRICE");
+  _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 0, 9, "AVG");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 3, 9, "=AVERAGE(C2:C6)");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 0, 10, "ITEMS");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 3, 10, "=SUM(B2:B6)");
@@ -4572,7 +4572,7 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff17demo__chain__rows() {
       break;
     }
   }
-  _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 0, 2, "DOWNSTREAM");
+  _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 0, 2, "DOWN");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 1, 2, "=J1*2");
   _M0FP313cutoff_2dlabs6cutoff6cutoff3put(out, 2, 2, "=SUM(C1:J1)");
   return out;
@@ -4931,6 +4931,47 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff10demo__json(name) {
   _M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.buf[0] = sheet;
   return _M0FP313cutoff_2dlabs6cutoff6cutoff4jobj(new _M0TPB5ArrayGsE([_M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("kind", _M0FP313cutoff_2dlabs6cutoff6cutoff4jstr("demo")), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("cols", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(cols)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("rows", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(rows)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("cells", _M0FP313cutoff_2dlabs6cutoff6cutoff11cells__json(sheet, 20000)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("report", _M0FP313cutoff_2dlabs6cutoff6cutoff12report__json(sheet, report))], 5));
 }
+function _M0FP313cutoff_2dlabs6cutoff6cutoff10bulk__json(fields) {
+  const raw_cols = _M0FP313cutoff_2dlabs6cutoff6cutoff10field__int(fields, 1, 12);
+  const raw_rows = _M0FP313cutoff_2dlabs6cutoff6cutoff10field__int(fields, 2, 14);
+  const cols = raw_cols < 1 ? 1 : raw_cols > 512 ? 512 : raw_cols;
+  const rows = raw_rows < 1 ? 1 : raw_rows > 512 ? 512 : raw_rows;
+  const sheet = _M0FP313cutoff_2dlabs6cutoff6cutoff10new__sheet(cols, rows);
+  const pairs = new _M0TPB5ArrayGUiisEE([], 0);
+  let i = 3;
+  while (true) {
+    if ((i + 1 | 0) < fields.len) {
+      const _bind = i;
+      if (_bind < 0 || _bind >= fields.len) {
+        $panic();
+      }
+      const _bind$2 = _M0FP313cutoff_2dlabs6cutoff6cutoff17parse__cell__name(fields.buf[_bind]);
+      if (_bind$2 === undefined) {
+      } else {
+        const _Some = _bind$2;
+        const _pos = _Some;
+        const _tmp = _pos._0;
+        const _tmp$2 = _pos._1;
+        const _bind$3 = i + 1 | 0;
+        if (_bind$3 < 0 || _bind$3 >= fields.len) {
+          $panic();
+        }
+        _M0MPC15array5Array4pushGRP313cutoff_2dlabs6cutoff6cutoff10TraceEntryE(pairs, { _0: _tmp, _1: _tmp$2, _2: fields.buf[_bind$3] });
+      }
+      i = i + 2 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  _M0FP313cutoff_2dlabs6cutoff6cutoff11load__cells(sheet, pairs);
+  const report = _M0FP313cutoff_2dlabs6cutoff6cutoff14recompute__all(sheet);
+  if (0 >= _M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.len) {
+    $panic();
+  }
+  _M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.buf[0] = sheet;
+  return _M0FP313cutoff_2dlabs6cutoff6cutoff4jobj(new _M0TPB5ArrayGsE([_M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("kind", _M0FP313cutoff_2dlabs6cutoff6cutoff4jstr("bulk")), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("cols", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(cols)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("rows", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(rows)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("loaded", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(pairs.len)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("cells", _M0FP313cutoff_2dlabs6cutoff6cutoff11cells__json(sheet, 20000)), _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("report", _M0FP313cutoff_2dlabs6cutoff6cutoff12report__json(sheet, report))], 6));
+}
 function _M0FP313cutoff_2dlabs6cutoff6cutoff16provenance__json(sheet, col, row) {
   const chain = _M0FP313cutoff_2dlabs6cutoff6cutoff10provenance(sheet, col, row, 6);
   const items = new _M0TPB5ArrayGsE([], 0);
@@ -5019,14 +5060,18 @@ function _M0FP313cutoff_2dlabs6cutoff6cutoff6handle(fields) {
               if (cmd === "demo") {
                 return _M0FP313cutoff_2dlabs6cutoff6cutoff10demo__json(_M0FP313cutoff_2dlabs6cutoff6cutoff11field__text(fields, 1));
               } else {
-                if (cmd === "ping") {
-                  const _tmp = _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("kind", _M0FP313cutoff_2dlabs6cutoff6cutoff4jstr("pong"));
-                  if (0 >= _M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.len) {
-                    $panic();
-                  }
-                  return _M0FP313cutoff_2dlabs6cutoff6cutoff4jobj(new _M0TPB5ArrayGsE([_tmp, _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("gen", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(_M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.buf[0].gen))], 2));
+                if (cmd === "bulk") {
+                  return _M0FP313cutoff_2dlabs6cutoff6cutoff10bulk__json(fields);
                 } else {
-                  return _M0FP313cutoff_2dlabs6cutoff6cutoff9err__json("unknown command");
+                  if (cmd === "ping") {
+                    const _tmp = _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("kind", _M0FP313cutoff_2dlabs6cutoff6cutoff4jstr("pong"));
+                    if (0 >= _M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.len) {
+                      $panic();
+                    }
+                    return _M0FP313cutoff_2dlabs6cutoff6cutoff4jobj(new _M0TPB5ArrayGsE([_tmp, _M0FP313cutoff_2dlabs6cutoff6cutoff5jpair("gen", _M0FP313cutoff_2dlabs6cutoff6cutoff4jint(_M0FP313cutoff_2dlabs6cutoff6cutoff11state__cell.buf[0].gen))], 2));
+                  } else {
+                    return _M0FP313cutoff_2dlabs6cutoff6cutoff9err__json("unknown command");
+                  }
                 }
               }
             }

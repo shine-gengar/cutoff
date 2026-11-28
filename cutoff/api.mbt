@@ -174,6 +174,52 @@ fn demo_json(name : String) -> String {
 }
 
 ///|
+/// Replaces the workbook with a batch of (cell, text) pairs and recalculates
+/// once. Used when restoring a saved sheet and when importing a CSV: sending a
+/// thousand `set` commands would run a thousand sweeps.
+///
+/// Wire format: `bulk \t cols \t rows \t A1 \t text \t B2 \t text ...`
+fn bulk_json(fields : Array[String]) -> String {
+  let raw_cols = field_int(fields, 1, 12)
+  let raw_rows = field_int(fields, 2, 14)
+  let cols = if raw_cols < 1 {
+    1
+  } else if raw_cols > 512 {
+    512
+  } else {
+    raw_cols
+  }
+  let rows = if raw_rows < 1 {
+    1
+  } else if raw_rows > 512 {
+    512
+  } else {
+    raw_rows
+  }
+  let sheet = new_sheet(cols, rows)
+  let pairs : Array[(Int32, Int32, String)] = []
+  let mut i = 3
+  while i + 1 < fields.length() {
+    match parse_cell_name(fields[i]) {
+      Some(pos) => pairs.push((pos.0, pos.1, fields[i + 1]))
+      None => ()
+    }
+    i = i + 2
+  }
+  ignore(load_cells(sheet, pairs))
+  let report = recompute_all(sheet)
+  state_cell[0] = sheet
+  jobj([
+    jpair("kind", jstr("bulk")),
+    jpair("cols", jint(cols)),
+    jpair("rows", jint(rows)),
+    jpair("loaded", jint(pairs.length())),
+    jpair("cells", cells_json(sheet, 20000)),
+    jpair("report", report_json(sheet, report)),
+  ])
+}
+
+///|
 fn provenance_json(sheet : Sheet, col : Int32, row : Int32) -> String {
   let chain = provenance(sheet, col, row, 6)
   let items : Array[String] = []
@@ -247,6 +293,8 @@ fn handle(fields : Array[String]) -> String {
     provenance_json(sheet, field_int(fields, 1, 0), field_int(fields, 2, 0))
   } else if cmd == "demo" {
     demo_json(field_text(fields, 1))
+  } else if cmd == "bulk" {
+    bulk_json(fields)
   } else if cmd == "ping" {
     jobj([jpair("kind", jstr("pong")), jpair("gen", jint(current().gen))])
   } else {
@@ -288,4 +336,19 @@ test "api roundtrip" {
   assert_true(report.length() > 10)
   let cells = api("cells")
   assert_true(cells.length() > 10)
+}
+
+///|
+test "bulk restores a workbook in one sweep" {
+  // 2 x 2 with one formula, loaded as (cell, text) pairs.
+  let out = api("bulk\t4\t3\tA1\t2\tB1\t=A1*3\tA3\thello")
+  assert_true(out.length() > 10)
+  assert_true(out.contains("\"kind\":\"bulk\""))
+  assert_true(out.contains("\"loaded\":3"))
+  // The formula cell must be evaluated, and a literal string must survive.
+  assert_true(
+    api("get\t1\t0") ==
+    "{\"kind\":\"value\",\"cell\":\"B1\",\"v\":{\"t\":\"num\",\"v\":6}}",
+  )
+  assert_true(api("get\t0\t2").contains("\"s\":\"hello\""))
 }

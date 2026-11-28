@@ -287,10 +287,9 @@ main {
 table {
   border-collapse: separate;
   border-spacing: 0;
+  table-layout: fixed;
   font-family: var(--mono);
   font-size: 12.5px;
-  width: max-content;
-  min-width: 100%;
 }
 
 th,
@@ -300,6 +299,8 @@ td {
   padding: 5px 9px;
   height: 28px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 thead th {
@@ -325,9 +326,65 @@ tbody th {
 }
 
 td {
-  min-width: 74px;
   cursor: cell;
   color: #d8e3f7;
+}
+
+/* horizontal scrollbar: only 12 columns are rendered, the bar spans the sheet */
+.hscroll {
+  margin-top: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 14px;
+  border-radius: 7px;
+  background: #0c1320;
+  border: 1px solid var(--line);
+}
+
+.hscroll.hidden {
+  display: none;
+}
+
+.hscroll-inner {
+  height: 1px;
+}
+
+.hscroll::-webkit-scrollbar {
+  height: 12px;
+}
+
+.hscroll::-webkit-scrollbar-thumb {
+  background: #2b3a52;
+  border-radius: 6px;
+}
+
+.hscroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* inline cell editor */
+td.editing {
+  padding: 0;
+}
+
+.cell-edit {
+  width: 100%;
+  height: 26px;
+  border: none;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: #0d2532;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 0 8px;
+}
+
+.persist {
+  margin-left: 8px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
 }
 
 td.num {

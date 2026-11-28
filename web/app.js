@@ -7,16 +7,28 @@
 
 const TS = "\t";
 
+// The rendered window is a fixed number of columns; the pixel width of those
+// columns is derived from the container so the table never overflows and spawns
+// a second scrollbar. The bar underneath maps pixels back to whole columns.
+const ROWHEAD_W = 44;
+const VISIBLE_COLS = 12;
+const STORE_KEY = "cutoff.workbook.v1";
+const STORE_LIMIT = 4000;
+
 const state = {
   cols: 12,
   rows: 14,
   cells: new Map(),
   sel: { col: 0, row: 0 },
+  colOffset: 0,
+  cw: 80,
+  editing: false,
   report: null,
   compare: null,
   log: [],
   playing: false,
   lastMs: null,
+  persistNote: "",
 };
 
 let api = null;
@@ -102,17 +114,33 @@ function truncate(s, n = 26) {
 /* ---------------------------------------------------------------- grid */
 
 function visibleCols() {
-  return Math.min(state.cols, 12);
+  return Math.min(state.cols, VISIBLE_COLS);
+}
+
+// 64 is about where a cell stops being readable, 96 is wider than anything the
+// demos need. Between those bounds the table fills the panel exactly, which keeps
+// the vertical scrollbar as the only scrollbar inside the grid.
+function colWidth() {
+  const avail = el("grid-scroll").clientWidth - ROWHEAD_W;
+  const w = Math.floor(avail / VISIBLE_COLS);
+  return Math.max(64, Math.min(96, w || 80));
 }
 
 function renderGrid() {
-  const cols = visibleCols();
-  const parts = ['<thead><tr><th class="corner"></th>'];
-  for (let c = 0; c < cols; c++) parts.push(`<th>${colLetter(c)}</th>`);
+  const width = visibleCols();
+  const first = Math.max(0, Math.min(state.colOffset, state.cols - width));
+  state.colOffset = first;
+  const cw = colWidth();
+  state.cw = cw;
+  const parts = [`<colgroup><col style="width:${ROWHEAD_W}px">`];
+  for (let i = 0; i < width; i++) parts.push(`<col style="width:${cw}px">`);
+  parts.push("</colgroup><thead><tr><th class=\"corner\"></th>");
+  for (let i = 0; i < width; i++) parts.push(`<th>${colLetter(first + i)}</th>`);
   parts.push("</tr></thead><tbody>");
   for (let r = 0; r < state.rows; r++) {
     parts.push(`<tr><th>${r + 1}</th>`);
-    for (let c = 0; c < cols; c++) {
+    for (let i = 0; i < width; i++) {
+      const c = first + i;
       const key = cellName(c, r);
       const cell = state.cells.get(key);
       const v = cell ? cell.v : null;
@@ -124,8 +152,78 @@ function renderGrid() {
     parts.push("</tr>");
   }
   parts.push("</tbody>");
-  el("grid").innerHTML = parts.join("");
+  const grid = el("grid");
+  grid.style.width = `${ROWHEAD_W + width * cw}px`;
+  grid.innerHTML = parts.join("");
+  syncHScroll();
   updateSelectionUI();
+}
+
+// The table only renders VISIBLE_COLS columns. The scrollbar underneath spans the
+// whole sheet, so dragging still behaves like a spreadsheet with 400 columns.
+function syncHScroll() {
+  const bar = el("hscroll");
+  const width = visibleCols();
+  const need = state.cols > width;
+  bar.classList.toggle("hidden", !need);
+  if (!need) return;
+  el("hscroll-inner").style.width = `${ROWHEAD_W + state.cols * state.cw}px`;
+  const want = state.colOffset * state.cw;
+  if (Math.abs(bar.scrollLeft - want) > 1) bar.scrollLeft = want;
+}
+
+function ensureColVisible(col) {
+  const width = visibleCols();
+  if (col < state.colOffset) {
+    state.colOffset = col;
+  } else if (col >= state.colOffset + width) {
+    state.colOffset = col - width + 1;
+  } else {
+    return;
+  }
+  renderGrid();
+}
+
+function beginEdit(col, row) {
+  if (state.editing) return;
+  const td = findTd(col, row);
+  if (!td) return;
+  const cell = state.cells.get(cellName(col, row));
+  const original = cell && cell.text ? cell.text : "";
+  state.editing = true;
+  td.classList.add("editing");
+  td.innerHTML = '<input class="cell-edit" spellcheck="false" autocomplete="off" />';
+  const input = td.firstElementChild;
+  input.value = original;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+
+  const finish = (commit, move) => {
+    if (!state.editing) return;
+    state.editing = false;
+    td.classList.remove("editing");
+    const next = input.value;
+    if (commit && next !== original) {
+      setCell(col, row, next);
+    } else {
+      renderGrid();
+    }
+    if (move) selectCell(col + move[0], row + move[1]);
+  };
+
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      finish(true, null);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      finish(false, null);
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      finish(true, [1, 0]);
+    }
+  });
+  input.addEventListener("blur", () => finish(true, null));
 }
 
 function findTd(col, row) {
@@ -153,6 +251,7 @@ function updateSelectionUI() {
 function selectCell(col, row) {
   if (col < 0 || row < 0 || col >= state.cols || row >= state.rows) return;
   state.sel = { col, row };
+  ensureColVisible(col);
   updateSelectionUI();
   loadProvenance();
 }
@@ -403,6 +502,198 @@ function pushLog(entry) {
     .join("");
 }
 
+/* ---------------------------------------------------------------- persistence */
+
+// The sheet is small (a few thousand cells at most), so the browser's local
+// storage is enough. Oversized sheets are skipped rather than silently truncated,
+// and the hint line says so.
+function setStatus() {
+  const node = el("persist-note");
+  if (node) node.textContent = state.persistNote;
+}
+
+function scheduleSave() {
+  clearTimeout(scheduleSave._t);
+  scheduleSave._t = setTimeout(saveNow, 250);
+}
+
+function saveNow() {
+  const pairs = [];
+  for (const [ref, cell] of state.cells) {
+    if (cell.text && cell.text.length > 0) pairs.push([ref, cell.text]);
+  }
+  if (pairs.length > STORE_LIMIT) {
+    state.persistNote = `工作表较大（${pairs.length} 格），本次未自动保存`;
+    setStatus();
+    return;
+  }
+  try {
+    localStorage.setItem(
+      STORE_KEY,
+      JSON.stringify({ v: 1, cols: state.cols, rows: state.rows, cells: pairs, at: Date.now() }),
+    );
+    state.persistNote = `${pairs.length} 格已存到本地`;
+  } catch (err) {
+    state.persistNote = "本地存储写入失败";
+  }
+  setStatus();
+}
+
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || data.v !== 1 || !Array.isArray(data.cells) || !data.cells.length) return null;
+    return data;
+  } catch (err) {
+    return null;
+  }
+}
+
+function clearSaved() {
+  try {
+    localStorage.removeItem(STORE_KEY);
+  } catch (err) {
+    /* private mode, ignore */
+  }
+  state.persistNote = "";
+  setStatus();
+}
+
+/* ---------------------------------------------------------------- csv */
+
+function csvEscape(s) {
+  const t = String(s);
+  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+}
+
+function exportCsv() {
+  const res = call("cells");
+  const byCell = new Map(res.cells.map((c) => [c.cell, c.text]));
+  let maxCol = 0;
+  let maxRow = 0;
+  for (const item of res.cells) {
+    const p = parseCell(item.cell);
+    if (p.col > maxCol) maxCol = p.col;
+    if (p.row > maxRow) maxRow = p.row;
+  }
+  // Trim to the used bounding box so a 400-column demo does not export 388 empty
+  // columns; keep at least a 12x14 sheet.
+  const cols = Math.min(res.cols, Math.max(12, maxCol + 1));
+  const rows = Math.min(res.rows, Math.max(14, maxRow + 1));
+  const lines = [];
+  for (let r = 0; r < rows; r++) {
+    const line = [];
+    for (let c = 0; c < cols; c++) line.push(csvEscape(byCell.get(cellName(c, r)) || ""));
+    lines.push(line.join(","));
+  }
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `cutoff-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  pushLog({ op: "导出 CSV", detail: `${res.cells.length} 格`, ms: "—" });
+  toast("已导出 CSV");
+}
+
+// Small RFC-4180-ish reader: quoted fields, doubled quotes, CRLF and LF.
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        inQuotes = false;
+        i += 1;
+        continue;
+      }
+      field += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+      i += 1;
+      continue;
+    }
+    if (ch === ",") {
+      row.push(field);
+      field = "";
+      i += 1;
+      continue;
+    }
+    if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+      i += 1;
+      continue;
+    }
+    if (ch === "\r") {
+      i += 1;
+      continue;
+    }
+    field += ch;
+    i += 1;
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function importCsv(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    let rows;
+    try {
+      rows = parseCsv(String(reader.result).replace(/^\ufeff/, ""));
+    } catch (err) {
+      toast("CSV 解析失败");
+      return;
+    }
+    const pairs = [];
+    let maxCol = 0;
+    let maxRow = 0;
+    rows.forEach((cols, r) => {
+      cols.forEach((raw, c) => {
+        const text = raw.trim();
+        if (!text) return;
+        if (pairs.length >= 40000) return;
+        pairs.push(cellName(c, r), text);
+        if (c > maxCol) maxCol = c;
+        if (r > maxRow) maxRow = r;
+      });
+    });
+    if (!pairs.length) {
+      toast("这个 CSV 里没有内容");
+      return;
+    }
+    const cols = Math.min(512, Math.max(12, maxCol + 1));
+    const rowsCount = Math.min(512, Math.max(14, maxRow + 1));
+    const res = call("bulk", cols, rowsCount, ...pairs);
+    applyWorkbook(res, `从 CSV 导入 ${pairs.length / 2} 格`);
+  };
+  reader.onerror = () => toast("读取文件失败");
+  reader.readAsText(file);
+}
+
 /* ---------------------------------------------------------------- actions */
 
 function setCell(col, row, text, label) {
@@ -423,32 +714,42 @@ function setCell(col, row, text, label) {
   });
   updateSelectionUI();
   loadProvenance();
+  scheduleSave();
   if (label) toast(label);
   return rep;
 }
 
-async function loadDemo(name) {
-  const res = call("demo", name);
+// Shared by the demo loader, the CSV importer and the restore path: everything
+// that replaces the whole workbook goes through here.
+function applyWorkbook(res, note) {
   state.cols = res.cols;
   state.rows = res.rows;
   state.cells = new Map();
   for (const c of res.cells) state.cells.set(c.cell, { text: c.text, v: c.v });
   state.sel = { col: 0, row: 0 };
+  state.colOffset = 0;
   state.compare = null;
   state.lastMs = null;
+  el("hscroll").scrollLeft = 0;
   renderGrid();
   applyReport(res.report);
   el("sheet-meta").textContent = `${res.cols} × ${res.rows} = ${(res.cols * res.rows).toLocaleString("en-US")} 单元格 · ${res.cells.length} 个有内容`;
   el("log").innerHTML = "";
   state.log = [];
-  document.querySelectorAll('[data-demo]').forEach((b) => b.classList.toggle('active', b.dataset.demo === name));
+  if (note) toast(note);
+  loadProvenance();
+  scheduleSave();
+}
+
+async function loadDemo(name) {
+  const res = call("demo", name);
+  document.querySelectorAll("[data-demo]").forEach((b) => b.classList.toggle("active", b.dataset.demo === name));
   const labels = {
-    invoice: "发票场景：试试改 B2 或 C2，看哪些格子被重算",
+    invoice: "发票场景：试试双击 B2 直接改，看哪些格子被重算",
     chain: "B1 = A1-A1+5 恒为 5：改 A1 之后，下游应该全部被 cutoff",
     grid: "10 万格：编辑任意一格，再点「全量重算 vs 增量」对比耗时",
   };
-  toast(labels[name] || "");
-  loadProvenance();
+  applyWorkbook(res, labels[name] || "");
 }
 
 function compare() {
@@ -531,6 +832,35 @@ function wire() {
     selectCell(Number(td.dataset.c), Number(td.dataset.r));
   });
 
+  el("grid").addEventListener("dblclick", (ev) => {
+    const td = ev.target.closest("td");
+    if (!td) return;
+    beginEdit(Number(td.dataset.c), Number(td.dataset.r));
+  });
+
+  el("hscroll").addEventListener("scroll", () => {
+    if (state.editing) return;
+    const width = visibleCols();
+    const next = Math.round(el("hscroll").scrollLeft / state.cw);
+    const clamped = Math.max(0, Math.min(next, Math.max(0, state.cols - width)));
+    if (clamped !== state.colOffset) {
+      state.colOffset = clamped;
+      renderGrid();
+    }
+  });
+
+  el("export").addEventListener("click", exportCsv);
+  el("import").addEventListener("click", () => el("csv-file").click());
+  el("csv-file").addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (file) importCsv(file);
+  });
+  el("reset").addEventListener("click", () => {
+    clearSaved();
+    loadDemo("invoice");
+  });
+
   el("commit").addEventListener("click", () => {
     const { col, row } = state.sel;
     setCell(col, row, el("formula-input").value);
@@ -547,7 +877,13 @@ function wire() {
   });
 
   document.addEventListener("keydown", (ev) => {
+    if (state.editing) return;
     if (document.activeElement === el("formula-input")) return;
+    if (ev.key === "Delete") {
+      ev.preventDefault();
+      setCell(state.sel.col, state.sel.row, "");
+      return;
+    }
     const map = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
     const d = map[ev.key];
     if (d) {
@@ -590,9 +926,27 @@ async function boot() {
   el("version-badge").textContent = "v" + engineVersion;
   wire();
 
-  // Deep links make the demo scriptable: ?demo=chain&edit=A1=42
+  // Deep links win over the saved sheet: ?demo=chain&edit=A1=42 must always show
+  // that scenario, even if the visitor had a different workbook open.
   const params = new URLSearchParams(location.search);
-  await loadDemo(params.get("demo") || "invoice");
+  const demo = params.get("demo");
+  if (demo) {
+    await loadDemo(demo);
+  } else {
+    const saved = loadSaved();
+    if (saved) {
+      const flat = [];
+      for (const pair of saved.cells) flat.push(pair[0], pair[1]);
+      try {
+        const res = call("bulk", saved.cols, saved.rows, ...flat);
+        applyWorkbook(res, `已恢复上次的工作表（${saved.cells.length} 格）`);
+      } catch (err) {
+        await loadDemo("invoice");
+      }
+    } else {
+      await loadDemo("invoice");
+    }
+  }
   const edit = params.get("edit");
   if (edit && edit.includes("=")) {
     const idx = edit.indexOf("=");

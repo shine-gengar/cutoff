@@ -39,7 +39,7 @@ pub fn demo_invoice_rows() -> Array[(Int32, Int32, String)] {
   put(out, 3, 7, "=ROUND(D7*0.06,2)")
   put(out, 0, 8, "TOTAL")
   put(out, 3, 8, "=D7+D8")
-  put(out, 0, 9, "AVG PRICE")
+  put(out, 0, 9, "AVG")
   put(out, 3, 9, "=AVERAGE(C2:C6)")
   put(out, 0, 10, "ITEMS")
   put(out, 3, 10, "=SUM(B2:B6)")
@@ -58,7 +58,7 @@ pub fn demo_chain_rows() -> Array[(Int32, Int32, String)] {
     let prev = cell_name(c - 1, 0)
     put(out, c, 0, "=\{prev}+1")
   }
-  put(out, 0, 2, "DOWNSTREAM")
+  put(out, 0, 2, "DOWN")
   put(out, 1, 2, "=J1*2")
   put(out, 2, 2, "=SUM(C1:J1)")
   out
