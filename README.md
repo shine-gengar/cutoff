@@ -195,8 +195,8 @@ Total tests: 20, passed: 20, failed: 0.
 写清楚边界，比假装什么都能做更值钱：
 
 - **不做**协同编辑 / CRDT、xlsx 导入导出、图表、条件格式、迭代计算（circular iteration）、移动端适配；
-- 公式语言是一个子集：算术、比较、字符串、`A1:B3` 区间、14 个函数
-  （`SUM/AVERAGE/MIN/MAX/COUNT/COUNTA/IF/AND/OR/NOT/ABS/ROUND/INT/LEN/CONCAT`）；
+- 公式语言是一个子集：算术、比较、字符串、`A1:B3` 区间、15 个函数
+  （`SUM/AVERAGE/MIN/MAX/COUNT/COUNTA/IF/AND/OR/NOT/ABS/ROUND/INT/LEN/CONCAT`，另含 `AVG` 别名）；
 - `^` 的指数必须是整数（|n| ≤ 64），否则 `#VALUE!`——没有引入 `pow` 的平台差异；
 - `ROUND` 继承 IEEE-754 表示（`2.345*100` 略小于 234.5），文档与测试都用精确可表示的输入；
 - 区间索引是"按列分桶 + 行区间比较"，不是区间树：矩形数量在几百量级时最快，上万条区间时需换成
