@@ -16,7 +16,9 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  # Do not cancel a deployment that is already running: cancelling mid-flight is
+  # one of the ways deploy-pages ends up failing.
+  cancel-in-progress: false
 
 jobs:
   deploy:
