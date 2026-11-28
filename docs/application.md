@@ -42,4 +42,4 @@ Cutoff 是一个用 MoonBit 写的增量计算引擎，只解决一个问题：�
 
 https://github.com/shine-gengar/cutoff
 
-Apache-2.0。当前 14 次提交，均为功能、修复、CI、文档与测试的实质改动，没有空提交，也没有为凑数而拆分；完整列表见仓库 Commits 页。
+Apache-2.0。提交数已超过表单要求的 10 次，全部是功能、修复、CI、文档与测试的实质改动，没有空提交，也没有为凑数而拆分；完整列表见仓库 Commits 页。
