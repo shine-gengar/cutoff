@@ -122,7 +122,7 @@ code/
 `web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 是 MoonBit 编译器产出的打包文件，内含 MoonBit 核心库的代码（<https://github.com/moonbitlang/core>，Apache-2.0，Copyright International Digital Economy Academy）。因此这两个文件、仓库以及线上站点都随附上游 NOTICE：
 
 - 仓库根目录的 [`NOTICE`](NOTICE)，上游署名原样保留；
-- 发布时复制为 `web/NOTICE`，线上对应 `/NOTICE`，页面页脚有链接；
+- 发布时复制为 `web/NOTICE` 与 `web/NOTICE.txt`，线上对应 `/NOTICE.txt`（`.txt` 是为了让浏览器直接显示而不是下载），页面页脚有链接；
 - 每个打包文件头部有一条注释指向它。
 
 按 Apache-2.0 第 4(d) 条，上游 NOTICE 未做任何修改。重新生成打包文件用 `node scripts/build-web.mjs`，NOTICE 会一起同步。
