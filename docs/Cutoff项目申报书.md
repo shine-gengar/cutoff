@@ -44,3 +44,13 @@ Cutoff 把「改一个格子之后，哪些格子需要重算」抽成一个可�
   - 公式语言是刻意收敛的子集（15 个函数、指数限定为整数），不追求 Excel 兼容面；
   - 页面与内核解耦：内核编译为 wasm-gc 或 JavaScript，页面只是可替换的宿主；
   - 区间索引当前是「列桶 + 目标格」两级，矩形数量到几百量级最快，上万条时需要换区间树，代码里注明了替换点。
+
+## 开源许可与分发说明
+
+本项目自有代码使用 Apache-2.0（仓库根目录 `LICENSE`）。仓库中分发了两份由 MoonBit 编译器生成的打包文件，它们内嵌了 MoonBit 核心库的代码，因此按 Apache-2.0 第 4(d) 条随附上游 NOTICE：
+
+- 上游署名：仓库根目录 `NOTICE` 在简短说明之后**原样照录** MoonBit core 的 NOTICE，包含 IDEA 的版权声明以及其引用的 v8 / fdlibm / Go 第三方许可条款，未作任何修改；
+- 站点分发：构建时同步为 `web/NOTICE` 与 `web/NOTICE.txt`，线上地址 <https://shine-gengar.github.io/cutoff/NOTICE.txt> ，页面页脚有链接；
+- 产物可读副本：`web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 头部各有一条注释，写明内含 MoonBit core（Apache-2.0，Copyright IDEA）并指向 NOTICE；
+- 可复现：`node scripts/build-web.mjs` 在每次构建时重写头部注释并同步 NOTICE，署名不会因为重新构建而丢失；
+- 仓库说明：README 的「许可与第三方组件」一节记录同一义务。

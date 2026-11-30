@@ -78,7 +78,7 @@ pub fn shell_html(version : String) -> String {
     "<section class=\"panel\"><h2>日志</h2><ol class=\"log\" id=\"log\"></ol></section></aside></main>",
   )
   sb.write_string(
-    "<footer class=\"footer\"><span>引擎：<code>cutoff-labs/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span><span>所有计数与耗时均来自本次调用，无预置数据 · <a href=\"./NOTICE\">NOTICE</a></span></footer>",
+    "<footer class=\"footer\"><span>引擎：<code>cutoff-labs/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span><span>所有计数与耗时均来自本次调用，无预置数据 · <a href=\"./NOTICE.txt\">NOTICE</a></span></footer>",
   )
   sb.write_string("<div class=\"toast\" id=\"toast\"></div>")
   sb.to_string()
