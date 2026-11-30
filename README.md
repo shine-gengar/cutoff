@@ -115,6 +115,18 @@ code/
 
 引擎三千行左右，前端加脚本一千五。
 
+## 许可与第三方组件
+
+本项目代码使用 Apache-2.0。
+
+`web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 是 MoonBit 编译器产出的打包文件，内含 MoonBit 核心库的代码（<https://github.com/moonbitlang/core>，Apache-2.0，Copyright International Digital Economy Academy）。因此这两个文件、仓库以及线上站点都随附上游 NOTICE：
+
+- 仓库根目录的 [`NOTICE`](NOTICE)，上游署名原样保留；
+- 发布时复制为 `web/NOTICE`，线上对应 `/NOTICE`，页面页脚有链接；
+- 每个打包文件头部有一条注释指向它。
+
+按 Apache-2.0 第 4(d) 条，上游 NOTICE 未做任何修改。重新生成打包文件用 `node scripts/build-web.mjs`，NOTICE 会一起同步。
+
 ## 许可
 
-Apache-2.0。引擎和页面都是自己写的，没有移植第三方代码。early cutoff 的思路来自 Salsa 和 Bazel，DFS 染色是教科书内容，相关文件里注了出处。
+Apache-2.0。引擎和页面都是自己写的，没有移植第三方代码。early cutoff 的思路来自 Salsa 和 Bazel，DFS 染色是教科书内容，相关文件里注了出处；打包产物中 MoonBit 核心库的署名见上面的 NOTICE。
