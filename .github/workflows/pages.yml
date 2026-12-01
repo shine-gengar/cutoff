@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
@@ -38,11 +38,21 @@ jobs:
           path: web
       - id: deployment
         uses: actions/deploy-pages@v4
+        continue-on-error: true
 
       # deploy-pages occasionally reports "No artifacts named github-pages were
       # found" for a run whose upload step succeeded — the artifact listing is
-      # eventually consistent. One retry turns that into a green run instead of a
-      # red X on the commit.
-      - name: retry deployment once
+      # eventually consistent. `continue-on-error` on the first attempt is what
+      # lets the retry actually run: a failed step otherwise stops the job and the
+      # retry is skipped.
+      - id: retry
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      # Two genuine attempts, but a run only goes red if both of them failed.
+      - name: deployment must have succeeded
+        if: steps.deployment.outcome != 'success' && steps.retry.outcome != 'success'
+        run: |
+          echo "::error::Pages deployment failed twice; the artifact lookup flaked."
+          exit 1
