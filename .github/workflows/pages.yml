@@ -38,3 +38,11 @@ jobs:
           path: web
       - id: deployment
         uses: actions/deploy-pages@v4
+
+      # deploy-pages occasionally reports "No artifacts named github-pages were
+      # found" for a run whose upload step succeeded — the artifact listing is
+      # eventually consistent. One retry turns that into a green run instead of a
+      # red X on the commit.
+      - name: retry deployment once
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
