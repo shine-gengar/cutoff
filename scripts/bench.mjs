@@ -31,7 +31,7 @@ console.log("Cutoff engine benchmark\n");
 
 /* ---------------------------------------------------------------- invoice */
 {
-  call("demo", "invoice");
+  const demo = call("demo", "invoice");
   const edits = [
     [1, 1, "40"],
     [2, 2, "9.9"],
@@ -45,7 +45,7 @@ console.log("Cutoff engine benchmark\n");
   const t1 = now();
   const full = call("full");
   const fullMs = now() - t1;
-  console.log("invoice (12 × 14, 41 populated cells)");
+  console.log(`invoice (12 × 14, ${demo.cells.length} populated cells, ${demo.report.recomputed} formulas)`);
   console.log(`  inline edit  : ${inc.map((i) => fmt(i.ms)).join("  ")}  → recomputed ${inc.map((i) => i.rep.recomputed).join("/")}`);
   console.log(`  full recompute: ${fmt(fullMs)}  → recomputed ${full.recomputed}`);
 }
