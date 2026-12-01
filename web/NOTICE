@@ -13,7 +13,11 @@ code developed at the International Digital Economy Academy, and the upstream
 NOTICE below is reproduced verbatim as required by Apache-2.0 section 4(d).
 
 The upstream notice is unmodified. The bundles carry a pointer to this file in
-their header comment, and a copy is served at /NOTICE by the published site.
+their header comment, and a copy is served at /NOTICE.txt by the published site.
+
+The license text itself is distributed with the page as well, as required by
+Apache-2.0 section 4(a): /LICENSE.txt (and /LICENSE) in the published site,
+web/LICENSE and web/LICENSE.txt in the repository, plus LICENSE at the root.
 
 -------------------------------------------------------------------------------
 Upstream NOTICE, reproduced verbatim:
