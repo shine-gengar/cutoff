@@ -119,13 +119,20 @@ code/
 
 本项目代码使用 Apache-2.0。
 
-`web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 是 MoonBit 编译器产出的打包文件，内含 MoonBit 核心库的代码（<https://github.com/moonbitlang/core>，Apache-2.0，Copyright International Digital Economy Academy）。因此这两个文件、仓库以及线上站点都随附上游 NOTICE：
+`web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 是 MoonBit 编译器产出的打包文件，内含 MoonBit 核心库的代码（<https://github.com/moonbitlang/core>，Apache-2.0，Copyright International Digital Economy Academy）。因此这两个文件、仓库以及线上站点都随附两样东西：
 
-- 仓库根目录的 [`NOTICE`](NOTICE)，上游署名原样保留；
-- 发布时复制为 `web/NOTICE` 与 `web/NOTICE.txt`，线上对应 `/NOTICE.txt`（`.txt` 是为了让浏览器直接显示而不是下载），页面页脚有链接；
+**许可证正文**（Apache-2.0 第 4(a) 条，接收者要拿到许可证副本）：
+
+- 仓库根的 [`LICENSE`](LICENSE)；
+- 构建时复制为 `web/LICENSE` 与 `web/LICENSE.txt`，随网页产物一起发布，线上对应 `/LICENSE.txt`（`.txt` 让浏览器直接显示），页脚有链接。
+
+**上游署名**（第 4(d) 条）：
+
+- 仓库根的 [`NOTICE`](NOTICE)，上游原文原样保留；
+- 复制为 `web/NOTICE` 与 `web/NOTICE.txt`，线上对应 `/NOTICE.txt`，页脚有链接；
 - 每个打包文件头部有一条注释指向它。
 
-按 Apache-2.0 第 4(d) 条，上游 NOTICE 未做任何修改。重新生成打包文件用 `node scripts/build-web.mjs`，NOTICE 会一起同步。
+两者都由 `node scripts/build-web.mjs` 在构建时重新同步，不会因为重新生成打包文件而丢失。署名不等于许可证副本：NOTICE 解决归属，LICENSE 解决许可正文，两份都要随产物走。
 
 ## 许可
 

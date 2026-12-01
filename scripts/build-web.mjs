@@ -74,9 +74,12 @@ for (const t of targets) {
 
 // Apache-2.0 4(d): the attribution has to travel with the distribution. The page
 // is served from web/, so the notice is copied there as well.
-// `.txt` so Pages serves it as text/plain and a browser renders it inline
-// instead of downloading an extensionless octet-stream.
+// Apache-2.0 4(a): recipients of the deployed page must receive a copy of the
+// license itself, not just the attribution. `.txt` so Pages serves it as
+// text/plain and a browser renders it inline.
 copyFileSync(join(root, "NOTICE"), join(root, "web", "NOTICE"));
 copyFileSync(join(root, "NOTICE"), join(root, "web", "NOTICE.txt"));
-console.log("[build] copied NOTICE -> web/NOTICE, web/NOTICE.txt");
+copyFileSync(join(root, "LICENSE"), join(root, "web", "LICENSE"));
+copyFileSync(join(root, "LICENSE"), join(root, "web", "LICENSE.txt"));
+console.log("[build] copied NOTICE and LICENSE -> web/");
 console.log("[build] next: node scripts/serve.mjs");

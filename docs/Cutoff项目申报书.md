@@ -47,10 +47,10 @@ Cutoff 把「改一个格子之后，哪些格子需要重算」抽成一个可�
 
 ## 开源许可与分发说明
 
-本项目自有代码使用 Apache-2.0（仓库根目录 `LICENSE`）。仓库中分发了两份由 MoonBit 编译器生成的打包文件，它们内嵌了 MoonBit 核心库的代码，因此按 Apache-2.0 第 4(d) 条随附上游 NOTICE：
+本项目自有代码使用 Apache-2.0（仓库根目录 `LICENSE`）。仓库中分发了两份由 MoonBit 编译器生成的打包文件，它们内嵌了 MoonBit 核心库的代码，因此按 Apache-2.0 同时随附**许可证正文**与**上游署名**，两样都随网页产物一起发布：
 
-- 上游署名：仓库根目录 `NOTICE` 在简短说明之后**原样照录** MoonBit core 的 NOTICE，包含 IDEA 的版权声明以及其引用的 v8 / fdlibm / Go 第三方许可条款，未作任何修改；
-- 站点分发：构建时同步为 `web/NOTICE` 与 `web/NOTICE.txt`，线上地址 <https://shine-gengar.github.io/cutoff/NOTICE.txt> ，页面页脚有链接；
-- 产物可读副本：`web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 头部各有一条注释，写明内含 MoonBit core（Apache-2.0，Copyright IDEA）并指向 NOTICE；
-- 可复现：`node scripts/build-web.mjs` 在每次构建时重写头部注释并同步 NOTICE，署名不会因为重新构建而丢失；
-- 仓库说明：README 的「许可与第三方组件」一节记录同一义务。
+- 许可证正文（第 4(a) 条）：`web/LICENSE` 与 `web/LICENSE.txt`，线上地址 <https://shine-gengar.github.io/cutoff/LICENSE.txt> ，页脚有链接；仓库根的 `LICENSE` 是同一份文本；
+- 上游署名（第 4(d) 条）：仓库根 `NOTICE` 在简短说明之后**原样照录** MoonBit core 的 NOTICE，包含 IDEA 的版权声明以及其引用的 v8 / fdlibm / Go 第三方许可条款，未作任何修改；同步为 `web/NOTICE.txt`，线上 <https://shine-gengar.github.io/cutoff/NOTICE.txt> ；
+- 产物可读副本：`web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 头部各有一条注释，写明内含 MoonBit core（Apache-2.0，Copyright IDEA）并指向上述两份文件；
+- 可复现：`node scripts/build-web.mjs` 在每次构建时重写头部注释并同步 `LICENSE`、`NOTICE` 到 `web/`，不会因为重新构建而丢失；
+- 设计说明：NOTICE 解决归属，LICENSE 解决许可正文，二者不能互相替代，因此分开随产物分发。

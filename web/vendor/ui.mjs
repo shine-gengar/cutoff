@@ -4813,7 +4813,7 @@ function _M0FP313cutoff_2dlabs6cutoff5webui11shell__html(version) {
   sb.val = `${sb.val}${_p$13}`;
   const _p$14 = "<section class=\"panel\"><h2>日志</h2><ol class=\"log\" id=\"log\"></ol></section></aside></main>";
   sb.val = `${sb.val}${_p$14}`;
-  const _p$15 = "<footer class=\"footer\"><span>引擎：<code>cutoff-labs/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span><span>所有计数与耗时均来自本次调用，无预置数据 · <a href=\"./NOTICE.txt\">NOTICE</a></span></footer>";
+  const _p$15 = "<footer class=\"footer\"><span>引擎：<code>cutoff-labs/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span><span>所有计数与耗时均来自本次调用，无预置数据 · <a href=\"./LICENSE.txt\">Apache-2.0</a> · <a href=\"./NOTICE.txt\">NOTICE</a></span></footer>";
   sb.val = `${sb.val}${_p$15}`;
   const _p$16 = "<div class=\"toast\" id=\"toast\"></div>";
   sb.val = `${sb.val}${_p$16}`;
