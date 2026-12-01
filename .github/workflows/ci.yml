@@ -45,6 +45,19 @@ jobs:
           node scripts/build-web.mjs
           node scripts/bench.mjs
 
+      # The page distributes JavaScript that embeds MoonBit core, so the deployed
+      # directory must carry both the license text (4(a)) and the attribution
+      # (4(d)). This step exists because a review caught it missing once.
+      - name: distributed page carries license and notice
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          test -s web/LICENSE.txt
+          grep -q "Apache License" web/LICENSE.txt
+          grep -q "Version 2.0" web/LICENSE.txt
+          grep -q "International Digital Economy Academy" web/NOTICE.txt
+          grep -q "NOTICE.txt" web/vendor/ui.mjs
+          grep -q "NOTICE.txt" web/vendor/cutoff.mjs
+
   ui-smoke:
     name: ui smoke (ubuntu-latest)
     runs-on: ubuntu-latest
