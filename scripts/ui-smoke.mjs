@@ -198,6 +198,16 @@ async function main() {
   await sleep(300);
   check("value can be typed back", Number(await text(D2)) === 796, `D2=${await text(D2)}`);
 
+  // --- dependency highlight ------------------------------------------------
+  await evaluate(`document.querySelector(${JSON.stringify(B2)}).click()`);
+  await sleep(300);
+  const succCls = await evaluate(`document.querySelector(${JSON.stringify(D2)}).className`);
+  check(
+    "selecting B2 outlines its dependent",
+    String(succCls).includes("hl-succ"),
+    `D2 class=${succCls}`,
+  );
+
   // --- undo / redo ---------------------------------------------------------
   const keyWith = (k, mods = {}) => {
     const extra = Object.entries(mods)
