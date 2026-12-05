@@ -24,7 +24,13 @@ pub fn parse_error_msg(e : ParseError) -> String {
 priv struct Parser {
   toks : Array[Token]
   mut pos : Int32
+  mut depth : Int32
 }
+
+///|
+/// Recursive descent means hostile input can nest arbitrarily deep; past this
+/// level the parser reports an error instead of growing the stack until it dies.
+const MAX_DEPTH : Int32 = 128
 
 ///|
 fn perr(p : Parser, msg : String) -> ParseError {
@@ -104,6 +110,18 @@ fn bin_op_of(t : Tok) -> BinOp {
 
 ///|
 fn parse_expr(p : Parser, min_prec : Int32) -> Result[Ast, ParseError] {
+  p.depth = p.depth + 1
+  if p.depth > MAX_DEPTH {
+    p.depth = p.depth - 1
+    return Err(perr(p, "expression nests deeper than \{MAX_DEPTH} levels"))
+  }
+  let out = parse_expr_inner(p, min_prec)
+  p.depth = p.depth - 1
+  out
+}
+
+///|
+fn parse_expr_inner(p : Parser, min_prec : Int32) -> Result[Ast, ParseError] {
   match parse_unary(p) {
     Err(e) => Err(e)
     Ok(first) => {
@@ -259,7 +277,7 @@ pub fn parse_formula(text : String) -> Result[Ast, ParseError] {
   } else {
     text
   }
-  let p = Parser::{ toks: tokenize(body), pos: 0, }
+  let p = Parser::{ toks: tokenize(body), pos: 0, depth: 0, }
   match parse_expr(p, 0) {
     Err(e) => Err(e)
     Ok(ast) =>
