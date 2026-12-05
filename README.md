@@ -63,6 +63,8 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建和基准，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上。
 
+`web/vendor/*.mjs` 是提交进仓库的产物。CI 不比对字节（MoonBit 编译器在两个平台上对个别浮点字面量的写法不同），而是校验每个产物头部记录的 `source-hash` 与当前源码一致，防止改了 `.mbt` 忘了重建。
+
 这套测试抓出过三个 bug：反向区间没归一化导致环漏检、环没有向下游污染、跨代重算丢了环状态。
 
 ## 性能
