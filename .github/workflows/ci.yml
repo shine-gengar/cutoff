@@ -40,10 +40,24 @@ jobs:
       - name: browser artifact builds
         run: moon build --target js --release
 
-      - name: benchmark harness runs
+      - name: build the page bundles
+        run: node scripts/build-web.mjs
+
+      # web/vendor/*.mjs is committed so the page works without a build. That only
+      # stays honest if a fresh build reproduces exactly what is committed: this
+      # step fails when someone edits a .mbt file and forgets build-web.mjs, which
+      # would otherwise deploy a stale bundle.
+      - name: committed bundles match a fresh build
         run: |
-          node scripts/build-web.mjs
-          node scripts/bench.mjs
+          git diff --exit-code -- web/
+          if [ -n "$(git ls-files --others --exclude-standard web/)" ]; then
+            echo "::error::a fresh build produced files that are not committed:"
+            git ls-files --others --exclude-standard web/
+            exit 1
+          fi
+
+      - name: benchmark harness runs
+        run: node scripts/bench.mjs
 
       # The page distributes JavaScript that embeds MoonBit core, so the deployed
       # directory must carry both the license text (4(a)) and the attribution
