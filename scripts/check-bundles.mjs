@@ -15,7 +15,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,7 +45,9 @@ function sourceHash() {
   const files = [...BUNTLE_INPUTS.flatMap((d) => walk(d)), ...EXTRA_FILES].sort();
   const hash = createHash("sha256");
   for (const rel of files) {
-    hash.update(rel);
+    // The hash input must not contain platform path separators, or a Windows
+    // checkout and a Linux checkout of the same commit disagree.
+    hash.update(rel.split(sep).join("/"));
     hash.update("\0");
     hash.update(normalise(readFileSync(join(root, rel), "utf8")));
     hash.update("\0");
