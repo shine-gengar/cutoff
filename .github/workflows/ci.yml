@@ -40,27 +40,18 @@ jobs:
       - name: browser artifact builds
         run: moon build --target js --release
 
+      # web/vendor/*.mjs is committed so the page needs no build step. The
+      # compiler formats a couple of float literals differently per platform, so
+      # bytes are not comparable across runners; each bundle carries a hash of the
+      # sources it came from and this checks the stamp instead.
+      - name: committed bundles match the sources they were built from
+        run: node scripts/check-bundles.mjs
+
       - name: build the page bundles
         run: node scripts/build-web.mjs
 
-      # web/vendor/*.mjs is committed so the page works without a build. That only
-      # stays honest if a fresh build reproduces exactly what is committed: this
-      # step fails when someone edits a .mbt file and forgets build-web.mjs, which
-      # would otherwise deploy a stale bundle.
-      - name: committed bundles match a fresh build
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          if ! git diff --quiet -- web/; then
-            echo "::error::web/ differs after a fresh build"
-            git diff --stat -- web/ | sed 's/^/::error::stat /'
-            git diff -- web/vendor/ui.mjs | head -40 | sed 's/^/::error::diff /'
-            exit 1
-          fi
-          if [ -n "$(git ls-files --others --exclude-standard web/)" ]; then
-            echo "::error::a fresh build produced files that are not committed"
-            git ls-files --others --exclude-standard web/ | sed 's/^/::error::file /'
-            exit 1
-          fi
+      - name: benchmark harness runs
+        run: node scripts/bench.mjs
 
       - name: benchmark harness runs
         run: node scripts/bench.mjs
