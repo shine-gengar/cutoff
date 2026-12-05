@@ -62,6 +62,8 @@ pub struct App {
   mut toast_gen : Int32
   mut save_gen : Int32
   mut playing : Bool
+  mut undo : Array[(Int32, Int32, String)]
+  mut redo : Array[(Int32, Int32, String)]
 }
 
 #external

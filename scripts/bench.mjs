@@ -90,4 +90,47 @@ console.log("Cutoff engine benchmark\n");
   );
 }
 
+/* ---------------------------------------------------------------- stress */
+// The two shapes that break naive incremental engines: a dependency chain deeper
+// than the call stack, and one input with thousands of consumers.
+{
+  const N = 5000;
+
+  const deep = [];
+  for (let r = 1; r <= N; r++) {
+    deep.push(`A${r}`, r === 1 ? "0" : `=A${r - 1}+1`);
+  }
+  const t0 = now();
+  call("bulk", 2, N, ...deep);
+  const buildMs = now() - t0;
+  const a = now();
+  const deepRep = call("set", 0, 0, "1");
+  const deepMs = now() - a;
+  const b = now();
+  call("full");
+  const deepFull = now() - b;
+  console.log(`\nstress: dependency chain ${N} deep (A1 → A${N})`);
+  console.log(`  build + first pass: ${fmt(buildMs)}`);
+  console.log(
+    `  edit A1: ${fmt(deepMs)} → visited ${deepRep.visited}, recomputed ${deepRep.recomputed}, skipped ${deepRep.skipped}`,
+  );
+  console.log(`  full recompute: ${fmt(deepFull)}`);
+
+  const wide = [];
+  wide.push("A1", "1");
+  for (let r = 1; r <= N; r++) wide.push(`B${r}`, "=A1*2");
+  call("bulk", 3, N + 1, ...wide);
+  const c = now();
+  const wideRep = call("set", 0, 0, "2");
+  const wideMs = now() - c;
+  const d = now();
+  call("full");
+  const wideFull = now() - d;
+  console.log(`\nstress: one input, ${N} consumers (A1 → B1..B${N})`);
+  console.log(
+    `  edit A1: ${fmt(wideMs)} → visited ${wideRep.visited}, recomputed ${wideRep.recomputed}, changed ${wideRep.changed}`,
+  );
+  console.log(`  full recompute: ${fmt(wideFull)}`);
+}
+
 console.log("\ndone");

@@ -198,6 +198,24 @@ async function main() {
   await sleep(300);
   check("value can be typed back", Number(await text(D2)) === 796, `D2=${await text(D2)}`);
 
+  // --- undo / redo ---------------------------------------------------------
+  const keyWith = (k, mods = {}) => {
+    const extra = Object.entries(mods)
+      .map(([name, value]) => `${name}:${value}`)
+      .join(",");
+    const init = `{key:${JSON.stringify(k)}${extra ? `,${extra}` : ""},bubbles:true}`;
+    return evaluate(
+      `document.body.dispatchEvent(new KeyboardEvent("keydown",${init}))`,
+    );
+  };
+  await keyWith("z", { ctrlKey: true });
+  await sleep(400);
+  check("Ctrl+Z undoes the last edit", (await text(C2)) === "", `C2=${await text(C2)}`);
+  check("undo recomputes the dependent", (await text(D2)) === "0", `D2=${await text(D2)}`);
+  await keyWith("y", { ctrlKey: true });
+  await sleep(400);
+  check("Ctrl+Y redoes it", (await text(C2)) === "19.9", `C2=${await text(C2)}`);
+
   // --- CSV export ----------------------------------------------------------
   await evaluate(`document.getElementById("export").click()`);
   await sleep(900);
