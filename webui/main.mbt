@@ -40,6 +40,8 @@ pub struct App {
   mut toast_gen : Int32
   mut save_gen : Int32
   mut playing : Bool
+  mut undo : Array[(Int32, Int32, String)]
+  mut redo : Array[(Int32, Int32, String)]
 }
 
 ///|
@@ -69,6 +71,8 @@ fn new_app() -> App {
     toast_gen: 0,
     save_gen: 0,
     playing: false,
+    undo: [],
+    redo: [],
   }
 }
 
@@ -177,7 +181,9 @@ fn ensure_col_visible(a : App, col : Int32) -> Unit {
 }
 
 ///|
-fn set_cell_ui(col : Int32, row : Int32, text : String) -> Unit {
+/// Applies an edit without touching the history stacks. Undo and redo go through
+/// this as well, so replaying an edit does not record another history entry.
+fn apply_cell(col : Int32, row : Int32, text : String, op : String) -> Unit {
   let a = app()
   let t0 = now_ms()
   let rep = @engine.set_cell(a.sheet, col, row, text)
@@ -186,12 +192,92 @@ fn set_cell_ui(col : Int32, row : Int32, text : String) -> Unit {
   a.report = rep
   push_log(
     a,
-    "\{@engine.cell_name(col, row)} ← \{truncate(if text.length() == 0 { "（清空）" } else { text }, 18)}",
+    op,
     "重算 \{rep.recomputed} · 跳过 \{rep.skipped} · 变化 \{rep.changed}",
     "\{fixed2(a.last_ms)}ms",
   )
   refresh_all(a)
   schedule_save(a)
+}
+
+///|
+fn push_history(
+  stack : Array[(Int32, Int32, String)],
+  item : (Int32, Int32, String),
+) -> Array[(Int32, Int32, String)] {
+  // Oldest first, newest last: undo takes the tail. Bounded so a long session
+  // cannot grow without limit; the oldest entry is dropped at the cap.
+  let next : Array[(Int32, Int32, String)] = []
+  for i in 0..<stack.length() {
+    next.push(stack[i])
+  }
+  next.push(item)
+  if next.length() <= 100 {
+    return next
+  }
+  let capped : Array[(Int32, Int32, String)] = []
+  let mut i = 1
+  while i < next.length() {
+    capped.push(next[i])
+    i = i + 1
+  }
+  capped
+}
+
+///|
+fn edit_label(col : Int32, row : Int32, text : String) -> String {
+  let shown = if text.length() == 0 { "（清空）" } else { text }
+  "\{@engine.cell_name(col, row)} ← \{truncate(shown, 18)}"
+}
+
+///|
+fn set_cell_ui(col : Int32, row : Int32, text : String) -> Unit {
+  let a = app()
+  let old = @engine.text_at(a.sheet, col, row)
+  if old == text {
+    return
+  }
+  a.undo = push_history(a.undo, (col, row, old))
+  a.redo = []
+  apply_cell(col, row, text, edit_label(col, row, text))
+}
+
+///|
+fn undo_edit() -> Unit {
+  let a = app()
+  if a.undo.length() == 0 {
+    toast("没有可撤销的编辑")
+    return
+  }
+  let item = a.undo[a.undo.length() - 1]
+  ignore(a.undo.pop())
+  let current = @engine.text_at(a.sheet, item.0, item.1)
+  a.redo = push_history(a.redo, (item.0, item.1, current))
+  apply_cell(
+    item.0,
+    item.1,
+    item.2,
+    "撤销 \{edit_label(item.0, item.1, item.2)}",
+  )
+}
+
+///|
+fn redo_edit() -> Unit {
+  let a = app()
+  if a.redo.length() == 0 {
+    toast("没有可重做的编辑")
+    return
+  }
+  let item = a.redo[a.redo.length() - 1]
+  ignore(a.redo.pop())
+  let current = @engine.text_at(a.sheet, item.0, item.1)
+  a.undo = push_history(a.undo, (item.0, item.1, current))
+  apply_cell(
+    item.0,
+    item.1,
+    item.2,
+    "重做 \{edit_label(item.0, item.1, item.2)}",
+  )
 }
 
 ///|
@@ -255,6 +341,8 @@ fn load_demo(name : String) -> Unit {
   ignore(@engine.load_cells(sheet, spec.2))
   let rep = @engine.recompute_all(sheet)
   a.sheet = sheet
+  a.undo = []
+  a.redo = []
   a.sel_col = 0
   a.sel_row = 0
   a.col_offset = 0
@@ -394,6 +482,8 @@ fn import_text(text : String) -> Unit {
   ignore(@engine.load_cells(sheet, cells))
   let rep = @engine.recompute_all(sheet)
   a.sheet = sheet
+  a.undo = []
+  a.redo = []
   a.sel_col = 0
   a.sel_row = 0
   a.col_offset = 0
@@ -459,6 +549,8 @@ fn try_restore() -> Bool {
       ignore(@engine.load_cells(sheet, stored.cells))
       let rep = @engine.recompute_all(sheet)
       a.sheet = sheet
+      a.undo = []
+      a.redo = []
       a.sel_col = 0
       a.sel_row = 0
       a.col_offset = 0
@@ -586,6 +678,15 @@ fn on_keydown(ev : Event) -> Unit {
     if key == "Enter" {
       prevent_default(ev)
       commit_formula()
+    }
+    return
+  }
+  if ev_ctrl(ev) && (key == "z" || key == "Z" || key == "y" || key == "Y") {
+    prevent_default(ev)
+    if (key == "z" || key == "Z") && !ev_shift(ev) {
+      undo_edit()
+    } else {
+      redo_edit()
     }
     return
   }

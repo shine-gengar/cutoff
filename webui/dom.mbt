@@ -67,6 +67,14 @@ extern "js" fn ev_key(ev : Event) -> String =
   #| (ev) => (ev.key === undefined ? "" : ev.key)
 
 ///|
+extern "js" fn ev_ctrl(ev : Event) -> Bool =
+  #| (ev) => Boolean(ev.ctrlKey || ev.metaKey)
+
+///|
+extern "js" fn ev_shift(ev : Event) -> Bool =
+  #| (ev) => Boolean(ev.shiftKey)
+
+///|
 extern "js" fn prevent_default(ev : Event) -> Unit =
   #| (ev) => { ev.preventDefault(); }
 

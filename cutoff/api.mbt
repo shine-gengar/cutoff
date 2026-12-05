@@ -179,23 +179,28 @@ fn demo_json(name : String) -> String {
 /// thousand `set` commands would run a thousand sweeps.
 ///
 /// Wire format: `bulk \t cols \t rows \t A1 \t text \t B2 \t text ...`
+/// The protocol caps a sheet by total cells rather than per side, so a long thin
+/// sheet (a 5000-deep dependency chain) is allowed while a 4096 x 4096 square is
+/// still refused. 262144 cells keeps per-call memory bounded.
+const MAX_CELLS : Int32 = 262144
+
+///|
+fn clamp_shape(cols : Int32, rows : Int32) -> (Int32, Int32) {
+  let c = if cols < 1 { 1 } else if cols > 65535 { 65535 } else { cols }
+  let r0 = if rows < 1 { 1 } else if rows > 65535 { 65535 } else { rows }
+  if c.to_double() * r0.to_double() <= MAX_CELLS.to_double() {
+    (c, r0)
+  } else {
+    let r = MAX_CELLS / c
+    (c, if r < 1 { 1 } else { r })
+  }
+}
+
+///|
 fn bulk_json(fields : Array[String]) -> String {
-  let raw_cols = field_int(fields, 1, 12)
-  let raw_rows = field_int(fields, 2, 14)
-  let cols = if raw_cols < 1 {
-    1
-  } else if raw_cols > 512 {
-    512
-  } else {
-    raw_cols
-  }
-  let rows = if raw_rows < 1 {
-    1
-  } else if raw_rows > 512 {
-    512
-  } else {
-    raw_rows
-  }
+  let shape = clamp_shape(field_int(fields, 1, 12), field_int(fields, 2, 14))
+  let cols = shape.0
+  let rows = shape.1
   let sheet = new_sheet(cols, rows)
   let pairs : Array[(Int32, Int32, String)] = []
   let mut i = 3
@@ -250,8 +255,9 @@ fn handle(fields : Array[String]) -> String {
   if cmd == "new" {
     let cols = field_int(fields, 1, 12)
     let rows = field_int(fields, 2, 14)
-    let safe_cols = if cols < 1 { 1 } else if cols > 512 { 512 } else { cols }
-    let safe_rows = if rows < 1 { 1 } else if rows > 512 { 512 } else { rows }
+    let shape = clamp_shape(cols, rows)
+    let safe_cols = shape.0
+    let safe_rows = shape.1
     state_cell[0] = new_sheet(safe_cols, safe_rows)
     jobj([
       jpair("kind", jstr("new")),
