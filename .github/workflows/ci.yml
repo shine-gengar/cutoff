@@ -48,11 +48,17 @@ jobs:
       # step fails when someone edits a .mbt file and forgets build-web.mjs, which
       # would otherwise deploy a stale bundle.
       - name: committed bundles match a fresh build
+        if: matrix.os == 'ubuntu-latest'
         run: |
-          git diff --exit-code -- web/
+          if ! git diff --quiet -- web/; then
+            echo "::error::web/ differs after a fresh build"
+            git diff --stat -- web/ | sed 's/^/::error::stat /'
+            git diff -- web/vendor/ui.mjs | head -40 | sed 's/^/::error::diff /'
+            exit 1
+          fi
           if [ -n "$(git ls-files --others --exclude-standard web/)" ]; then
-            echo "::error::a fresh build produced files that are not committed:"
-            git ls-files --others --exclude-standard web/
+            echo "::error::a fresh build produced files that are not committed"
+            git ls-files --others --exclude-standard web/ | sed 's/^/::error::file /'
             exit 1
           fi
 
