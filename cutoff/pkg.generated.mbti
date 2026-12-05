@@ -28,6 +28,10 @@ pub fn demo_rows(String) -> (Int32, Int32, Array[(Int32, Int32, String)])
 
 pub fn digit_value(Char) -> Int32
 
+pub fn direct_dependents(Sheet, Int32, Int32) -> Array[Int32]
+
+pub fn direct_precedents(Sheet, Int32, Int32) -> Array[Int32]
+
 pub fn err_code(ErrKind) -> String
 
 pub fn err_eq(ErrKind, ErrKind) -> Bool

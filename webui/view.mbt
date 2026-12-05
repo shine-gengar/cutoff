@@ -63,7 +63,7 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"grid-scroll\" id=\"grid-scroll\"><table id=\"grid\"></table></div><div class=\"hscroll hidden\" id=\"hscroll\"><div class=\"hscroll-inner\" id=\"hscroll-inner\"></div></div>",
   )
   sb.write_string(
-    "<p class=\"hint\">双击单元格可直接编辑，<kbd>Enter</kbd> 提交、<kbd>Esc</kbd> 取消、<kbd>Tab</kbd> 提交并右移；<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动，<kbd>Del</kbd> 清空。内容自动存到浏览器本地，也可以导出 CSV。<span class=\"persist\" id=\"persist-note\"></span></p></section>",
+    "<p class=\"hint\">双击单元格可直接编辑，<kbd>Enter</kbd> 提交、<kbd>Esc</kbd> 取消、<kbd>Tab</kbd> 提交并右移；<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动，<kbd>Del</kbd> 清空，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销、<kbd>Ctrl</kbd>+<kbd>Y</kbd> 重做。选中格子时，<span class=\"k-pred\">蓝框</span>是它的输入，<span class=\"k-succ\">橙框</span>是它的下游。内容自动存到浏览器本地，也可以导出 CSV。<span class=\"persist\" id=\"persist-note\"></span></p></section>",
   )
   sb.write_string(
     "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\"></div></section>",
@@ -85,6 +85,18 @@ pub fn shell_html(version : String) -> String {
 }
 
 ///|
+fn contains_cell(cells : Array[Int32], idx : Int32) -> Bool {
+  let mut i = 0
+  while i < cells.length() {
+    if cells[i] == idx {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 pub fn render_grid(a : App) -> Unit {
   let grid = qs("#grid")
   if absent(grid) {
@@ -99,6 +111,10 @@ pub fn render_grid(a : App) -> Unit {
   let first = if a.col_offset > max_first { max_first } else { a.col_offset }
   a.col_offset = first
   a.cw = measure_col_width()
+  // Dependency highlight: outline what the selected cell reads (blue) and what
+  // reads it (orange). Recomputed on every render, so it follows edits.
+  let preds = @engine.direct_precedents(a.sheet, a.sel_col, a.sel_row)
+  let succs = @engine.direct_dependents(a.sheet, a.sel_col, a.sel_row)
   let sb = StringBuilder()
   sb.write_string("<colgroup><col style=\"width:\{ROWHEAD_W}px\">")
   for i in 0..<width {
@@ -117,8 +133,16 @@ pub fn render_grid(a : App) -> Unit {
       let v = @engine.value_at(a.sheet, c, r)
       let text = @engine.text_at(a.sheet, c, r)
       let sel = if c == a.sel_col && r == a.sel_row { " sel" } else { "" }
+      let idx = c + r * a.sheet.cols
+      let hl = if contains_cell(preds, idx) {
+        " hl-pred"
+      } else if contains_cell(succs, idx) {
+        " hl-succ"
+      } else {
+        ""
+      }
       sb.write_string(
-        "<td class=\"\{value_class(v)}\{sel}\" data-c=\"\{c}\" data-r=\"\{r}\" title=\"\{html_escape(text)}\">\{html_escape(@engine.to_text(v))}</td>",
+        "<td class=\"\{value_class(v)}\{sel}\{hl}\" data-c=\"\{c}\" data-r=\"\{r}\" title=\"\{html_escape(text)}\">\{html_escape(@engine.to_text(v))}</td>",
       )
     }
     sb.write_string("</tr>")

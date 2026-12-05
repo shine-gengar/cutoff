@@ -399,6 +399,35 @@ fn precedent_list(sheet : Sheet, node : Int32) -> Array[Int32] {
 
 ///|
 /// Cells that consume `node`: direct dependents plus every rectangle covering it.
+
+///|
+/// The cells the given cell reads directly. Returned as cell indices; the page
+/// uses this to outline what feeds the selected cell.
+pub fn direct_precedents(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+) -> Array[Int32] {
+  if col < 0 || col >= sheet.cols || row < 0 || row >= sheet.rows {
+    return []
+  }
+  precedent_list(sheet, row * sheet.cols + col)
+}
+
+///|
+/// The cells that read the given cell directly.
+pub fn direct_dependents(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+) -> Array[Int32] {
+  if col < 0 || col >= sheet.cols || row < 0 || row >= sheet.rows {
+    return []
+  }
+  dependents_of(sheet, row * sheet.cols + col)
+}
+
+///|
 fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
   let out : Array[Int32] = []
   match sheet.fwd[node] {
