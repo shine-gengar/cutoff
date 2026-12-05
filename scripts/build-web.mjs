@@ -21,7 +21,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,7 +51,9 @@ function sourceHash() {
   const files = [...["cutoff", "webui"].flatMap((d) => walk(d)), "moon.mod", "scripts/build-web.mjs"].sort();
   const hash = createHash("sha256");
   for (const rel of files) {
-    hash.update(rel);
+    // The hash input must not contain platform path separators, or a Windows
+    // checkout and a Linux checkout of the same commit disagree.
+    hash.update(rel.split(sep).join("/"));
     hash.update("\0");
     hash.update(readFileSync(join(root, rel), "utf8").replace(/\r\n/g, "\n"));
     hash.update("\0");
