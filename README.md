@@ -13,7 +13,7 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                    # 26 个测试
+moon test                    # 30 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
@@ -63,7 +63,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 解析、求值、地址换算、引擎行为各有单测。主要的防线是差分测试：随机生成工作表和编辑序列，每次编辑后拿引擎和一份朴素实现逐格比对，值、错误、空都要一致。朴素实现不用图也不用 cutoff，就是反复扫"前驱都算完了吗"，直到不再变化。
 
-页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，16 项断言。
+页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，17 项断言。
 
 CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建和基准，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上。
 
@@ -104,7 +104,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 ## 目录
 
 ```
-code/
+仓库根
 ├── cutoff/              引擎
 │   ├── util.mbt         字符串、数字格式化、JSON 拼接
 │   ├── value.mbt        值和错误码
@@ -118,12 +118,13 @@ code/
 │   ├── demo.mbt         三个场景
 │   ├── api.mbt          浏览器协议
 │   └── *_wbtest.mbt     测试
-├── web/                 页面（无框架、无打包器）
+├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
+├── web/                 页面产物：index.html、style.css、vendor/*.mjs
 ├── scripts/             build-web / serve / bench
 └── docs/                截图、一页说明
 ```
 
-引擎三千行左右，前端加脚本一千五。
+引擎三千行左右，页面约两千行，脚本约一千行。
 
 ## AI 使用与验证
 
