@@ -45,7 +45,7 @@ pub fn shell_html(version : String) -> String {
     "<header class=\"topbar\"><div class=\"brand\"><span class=\"mark\" aria-hidden=\"true\">◧</span><div><h1>Cutoff</h1><p>MoonBit 增量计算引擎 · 可视化验证台</p></div></div><div class=\"badges\"><span class=\"badge\">MoonBit → ESM</span><span class=\"badge ghost\">v\{html_escape(version)}</span></div></header>",
   )
   sb.write_string(
-    "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn\" data-demo=\"invoice\">发票</button><button class=\"btn\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" data-demo=\"grid\">10 万格</button></div>",
+    "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn\" aria-pressed=\"false\" data-demo=\"invoice\">发票</button><button class=\"btn\" aria-pressed=\"false\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" aria-pressed=\"false\" data-demo=\"grid\">10 万格</button></div>",
   )
   sb.write_string(
     "<div class=\"group\"><span class=\"label\">对照</span><button class=\"btn\" id=\"compare\">全量重算 vs 增量</button><button class=\"btn accent\" id=\"autoplay\">自动演示</button></div>",
@@ -57,16 +57,16 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
   )
   sb.write_string(
-    "<main><section class=\"panel grid-panel\"><div class=\"panel-head\"><h2>工作簿 <span class=\"meta\" id=\"sheet-meta\"></span></h2><div class=\"formula-bar\"><span class=\"addr\" id=\"cell-addr\">A1</span><input id=\"formula-input\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"输入数值、文本，或 =SUM(A2:A6) 这样的公式\"><button class=\"btn tiny\" id=\"commit\">提交</button></div></div>",
+    "<main><section class=\"panel grid-panel\"><div class=\"panel-head\"><h2>工作簿 <span class=\"meta\" id=\"sheet-meta\"></span></h2><div class=\"formula-bar\"><span class=\"addr\" id=\"cell-addr\">A1</span><input id=\"formula-input\" aria-label=\"当前单元格内容\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"输入数值、文本，或 =SUM(A2:A6) 这样的公式\"><button class=\"btn tiny\" id=\"commit\">提交</button></div></div>",
   )
   sb.write_string(
-    "<div class=\"grid-scroll\" id=\"grid-scroll\"><table id=\"grid\"></table></div><div class=\"hscroll hidden\" id=\"hscroll\"><div class=\"hscroll-inner\" id=\"hscroll-inner\"></div></div>",
+    "<div class=\"grid-scroll\" id=\"grid-scroll\"><table id=\"grid\" aria-label=\"工作簿\"></table></div><div class=\"hscroll hidden\" id=\"hscroll\"><div class=\"hscroll-inner\" id=\"hscroll-inner\"></div></div>",
   )
   sb.write_string(
     "<p class=\"hint\">双击单元格可直接编辑，<kbd>Enter</kbd> 提交、<kbd>Esc</kbd> 取消、<kbd>Tab</kbd> 提交并右移；<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动，<kbd>Del</kbd> 清空，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销、<kbd>Ctrl</kbd>+<kbd>Y</kbd> 重做。选中格子时，<span class=\"k-pred\">蓝框</span>是它的输入，<span class=\"k-succ\">橙框</span>是它的下游。内容自动存到浏览器本地，也可以导出 CSV。<span class=\"persist\" id=\"persist-note\"></span></p></section>",
   )
   sb.write_string(
-    "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\"></div></section>",
+    "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\" aria-live=\"polite\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\" aria-live=\"polite\"></div></section>",
   )
   sb.write_string(
     "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p></section>",

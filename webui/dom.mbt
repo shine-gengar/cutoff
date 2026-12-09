@@ -165,3 +165,7 @@ extern "js" fn decode_uri(s : String) -> String =
 ///|
 extern "js" fn today() -> String =
   #| () => new Date().toISOString().slice(0, 10)
+
+///|
+extern "js" fn set_attr(el : Elem, name : String, value : String) -> Unit =
+  #| (el, name, value) => { el.setAttribute(name, value); }

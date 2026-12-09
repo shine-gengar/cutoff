@@ -906,6 +906,7 @@ fn sync_demo_buttons(name : String) -> Unit {
     let btn = qs("[data-demo=\"{key}\"]")
     if !absent(btn) {
       toggle_class(btn, "active", key == name)
+      set_attr(btn, "aria-pressed", if key == name { "true" } else { "false" })
     }
   }
 }
