@@ -2,3 +2,7 @@
 // emits a standalone ESM module that the visual verification console imports
 // directly. `#export_name` in api.mbt pins the stable browser-facing symbol.
 pkgtype(kind: "foreign_library")
+
+import {
+  "moonbitlang/core/bench",
+} for "wbtest"

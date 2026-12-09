@@ -1,0 +1,67 @@
+// Engine benchmarks: `moon bench cutoff` runs these.
+//
+// They need no Node, no browser and no network, which is the point. The numbers
+// on the performance page used to be reproducible only through
+// `scripts/bench.mjs`, so a reviewer without a JavaScript toolchain had to take
+// them on trust. Every benchmark builds its own sheet, so the order they run in
+// cannot change what they measure.
+
+///|
+test "bench: edit a literal cell on a 400 x 250 sheet" (b : @bench.T) {
+  let sheet = new_sheet(400, 250)
+  b.bench(fn() { ignore(set_cell(sheet, 199, 199, "1")) })
+}
+
+///|
+test "bench: edit a cell that owns a rectangle" (b : @bench.T) {
+  // The shape that used to rebuild both indexes on every keystroke.
+  let sheet = new_sheet(400, 250)
+  ignore(set_cell(sheet, 0, 0, "=SUM(A2:A9)"))
+  b.bench(fn() { ignore(set_cell(sheet, 0, 0, "=SUM(A2:A9)")) })
+}
+
+///|
+test "bench: edit a cell on a sheet holding 2000 rectangles" (b : @bench.T) {
+  // The edited cell owns nothing; the 2000 rectangles live in columns E..N. This
+  // is what the old unconditional scan of the rectangle table cost.
+  let sheet = new_sheet(400, 250)
+  for i in 0..<2000 {
+    ignore(set_cell(sheet, 5 + i % 10, 10 + i / 10, "=SUM(B1:B2)"))
+  }
+  b.bench(fn() { ignore(set_cell(sheet, 0, 0, "5")) })
+}
+
+///|
+test "bench: install 2000 rectangle formulas" (b : @bench.T) {
+  // Opening a file, or pasting a column of SUMs.
+  b.bench(fn() {
+    let sheet = new_sheet(400, 250)
+    for i in 0..<2000 {
+      ignore(set_cell(sheet, 5 + i % 10, 10 + i / 10, "=SUM(B1:B2)"))
+    }
+  })
+}
+
+///|
+test "bench: propagate along a 200-cell chain" (b : @bench.T) {
+  let sheet = new_sheet(4, 200)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  for r in 1..<200 {
+    ignore(set_cell(sheet, 0, r, "=A\{r}+1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, "\{writes + 2}"))
+  })
+}
+
+///|
+test "bench: full recalculation of 2000 formulas" (b : @bench.T) {
+  // The control group the console compares an incremental edit against.
+  let sheet = new_sheet(400, 250)
+  for i in 0..<2000 {
+    ignore(set_cell(sheet, 5 + i % 10, 10 + i / 10, "=SUM(B1:B2)"))
+  }
+  b.bench(fn() { ignore(recompute_all(sheet)) })
+}

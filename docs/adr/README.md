@@ -12,6 +12,7 @@
 | [0006](0006-page-reads-the-report-directly.md) | 页面直接读 `RecalcReport` | 字符串协议是对外接口，不是内部边界 |
 | [0007](0007-number-formatting-and-json-in-house.md) | 数字格式化与 JSON 自己做 | 两个后端打出同一串字符，对拍才有意义 |
 | [0008](0008-known-limits-and-where-to-change.md) | 已知边界与改动点 | 限制写清楚，比假装没有限制可信 |
+| [0009](0009-tombstoned-rectangles.md) | 摘掉的矩形留墓碑，批量压缩 | 一次按键应该是 O(这条公式)，不是 O(整张表) |
 
 ## 格式
 

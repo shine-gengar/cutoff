@@ -13,12 +13,12 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                    # 40 个测试
+moon test                    # 44 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`node scripts/bench.mjs`。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`。
+只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
@@ -47,7 +47,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 这个项目有几处是被工具链直接塑形的，不是“用 MoonBit 写了个算法”：
 
-**一份内核，两个后端。** 同一份 `cutoff/` 既编成 wasm-gc 也编成 JavaScript：`moon test` 跑在 wasm-gc 上，`moon test --target js` 跑在页面用的那个后端上，两边是同一批测试。引擎不碰 DOM，所以两条路都通；页面只能用 js 后端，是因为它需要 `extern "js"`。
+**一份内核，两个后端。** 同一份 `cutoff/` 既编成 wasm-gc 也编成 JavaScript：`moon test --target wasm-gc` 跑在 wasm-gc 上，`moon test --target js` 跑在页面用的那个后端上，两边是同一批测试（`webui` 声明了 `supported_targets = "+js"`，所以 wasm-gc 那一路只编引擎）。引擎不碰 DOM，所以两条路都通；页面只能用 js 后端，是因为它需要 `extern "js"`。
 
 **页面里没有一行手写 JavaScript。** `webui/` 全是 MoonBit：状态、渲染、事件分发、本地存储。浏览器 API 集中在 `webui/dom.mbt` 的三十来条绑定里，每条都是一个表达式的 `extern "js"`（`el.innerHTML = html`、`localStorage.getItem`、`el.setSelectionRange(n, n)`…），再往上一层就只剩 MoonBit 了。
 
@@ -89,7 +89,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，17 项断言。
 
-CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建和基准，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上。
+CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建、`moon bench` 和 `scripts/bench.mjs`，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上。
 
 `web/vendor/*.mjs` 是提交进仓库的产物。CI 不比对字节（MoonBit 编译器在两个平台上对个别浮点字面量的写法不同），而是校验每个产物头部记录的 `source-hash` 与当前源码一致，防止改了 `.mbt` 忘了重建。
 
@@ -110,6 +110,8 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 小表上增量没有优势，固定开销占大头。10 万格那个场景倍率在 18 到 26 倍之间，换台机器会变。
 
 最后两行是最坏情况：改动的影响面就是整张表，增量除了重算还要记账（受影响集合、拓扑序、trace），所以比全量还慢。这说明增量计算的收益来自**局部性**——改一个格子只影响几十个格子时才划算；影响面等于全表时，直接全量重算更省。把这条写出来比藏起来有用，scripts/bench.mjs 里可以直接复现。
+
+还有一笔账不在上面那张表里：改一个格子，引擎要先把上一条公式留下的依赖摘干净。区间依赖存成矩形，两个索引存的都是矩形的槽位号，所以「摘掉一条矩形」曾经要扫全表再重建两个索引——一次按键的成本是 O(整张表)，和这次编辑本身无关。现在摘除只按这个格子自己拥有的矩形计费：400 × 250 的表上，改一个 `=SUM(...)` 的格子从 287 µs 降到 8.3 µs，从空表装 2000 条矩形从 840 ms 降到 5.4 ms。改前/改后各是怎么量的、哪一列可以用 `moon bench` 复现，见 [`docs/performance.md`](docs/performance.md)；决策本身见 [`docs/adr/0009`](docs/adr/0009-tombstoned-rectangles.md)。
 
 两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；页面上的耗时只计引擎那一段（`apply_cell` 在 `refresh_all` 之前就停表），不含 DOM 重建——这一项是偏乐观的，别把它当成整体交互延迟。
 
@@ -165,17 +167,17 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **作者负责什么**
 
-- 设计决策：为什么把区间存成矩形而不是逐格边、为什么用代际号标记、哪些功能砍掉，见 [`docs/adr/`](docs/adr/)（8 条决策记录，每条都写了代价）与 [`docs/design.md`](docs/design.md)；
+- 设计决策：为什么把区间存成矩形而不是逐格边、为什么用代际号标记、摘掉的矩形为什么留墓碑，见 [`docs/adr/`](docs/adr/)（9 条决策记录，每条都写了代价）与 [`docs/design.md`](docs/design.md)；
 - 验证：每次改动都跑 `moon test`、差分对拍和浏览器冒烟；README 顶部的 GIF 是脚本从真实页面截的，不是画的；
 - 取舍：哪些不做、哪些场景会变慢，写在 [`docs/adr/0008`](docs/adr/0008-known-limits-and-where-to-change.md)。
 
 **怎么验证 AI 写的代码**
 
-- 40 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、以及表格尺寸上限的边界；
+- 44 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、以及表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 17 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
-- 性能数字由 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它的输出。
+- 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
 
 **边界**
 

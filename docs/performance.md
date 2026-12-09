@@ -1,16 +1,21 @@
 # 性能
 
-数字全部来自 `node scripts/bench.mjs`，同一台机器、同一次运行。这里写清三件事：怎么复现、每个数字量的是什么、哪些情况下增量**反而更慢**。
+数字全部来自本机同一次运行。这里写清三件事：怎么复现、每个数字量的是什么、哪些情况下增量**反而更慢**。
 
 ## 怎么复现
 
+两种口径，互相独立：
+
 ```bash
-node scripts/bench.mjs
+moon bench cutoff       # 只测引擎，不需要 Node、不需要浏览器
+node scripts/bench.mjs  # 引擎 + 页面产物，需要 Node 和无头浏览器
 ```
 
-它和测试走同一套公开 API（`new_sheet` / `load_cells` / `set_cell` / `recompute_all`），不读页面、不碰 DOM。跑之前先 `node scripts/build-web.mjs`，脚本用的是刚构建出来的 `web/vendor/cutoff.mjs`。
+`moon bench` 跑的是 `cutoff/bench_engine_wbtest.mbt` 里的六个场景：字面量编辑、改一个拥有矩形的格子、在已有 2000 条矩形的表上编辑、从空表装 2000 条矩形、沿 200 格链传播、2000 格全量重算。它和测试走同一套公开 API（`new_sheet` / `load_cells` / `set_cell` / `recompute_all`），不读页面、不碰 DOM。**这一条以前不存在**：性能数字只能通过 `scripts/bench.mjs` 复现，评审没装 Node 就只能选择相信。
 
-环境（README 里的那张表就是这台机器上跑出来的）：Windows，Node 24，`moon build --target js --release`。
+`scripts/bench.mjs` 用的是刚构建出来的 `web/vendor/cutoff.mjs`，所以跑之前要先 `node scripts/build-web.mjs`。
+
+环境（下面「数字」那张表就是这台机器上跑出来的）：Windows，Node 24，`moon build --target js --release`。`moon bench` 的绝对值和它相差 20% 以内（harness 不同、不是 release），倍率一致。
 
 ## 数字
 
@@ -27,6 +32,23 @@ node scripts/bench.mjs
 - **单次编辑**：`set_cell` 的耗时，从写入文本、摘边装边、收集受影响集合、排序，到重算完最后一个格子。**不含** DOM 重建——页面上的"本次增量 0.30 ms"和这里是同一个口径，`apply_cell` 在 `refresh_all` 之前就停表。所以它是偏乐观的，不要拿它当整体交互延迟。
 - **全量重算**：`recompute_all`，会把字面量一起重算。这是"完全不跟踪依赖"的实际成本，不是只算公式格。
 - **重算 N 格**：`report.recomputed`，不是「受影响 N 格」。后者是 `visited`，包含被 cutoff 跳过的。
+
+## 重算之外的那笔账：矩形索引的维护
+
+上面那张表全是**重算**的成本。还有一笔发生在重算之前：改一个格子，引擎要先把它上一条公式留下的依赖摘干净。
+
+区间依赖存成矩形（[ADR-0001](adr/0001-range-dependencies-as-rectangles.md)），而按列索引和按目标格索引存的都是矩形在数组里的槽位号。所以「摘掉一条矩形」曾经只能这样写：扫描整张矩形表，留下幸存者，再重建两个索引——因为把槽位从中间抽走会让后面每一个槽位号都失效。一次按键于是是 O(列数 + 格子数 + 矩形数)：
+
+| 场景（400 × 250，10 万格，js 后端） | 改前 | 改后 | 倍率 |
+| --- | --- | --- | --- |
+| 改一个拥有矩形的格子（`=SUM(A2:A9)`） | 287 µs | 8.3 µs | 35× |
+| 同上，表里另有 2000 条无关矩形 | 413 µs | 24.7 µs | 17× |
+| 从空表装 2000 条矩形 | 840 ms | 5.4 ms | 155× |
+| 改一个没有矩形的格子（对照） | 0.7 µs | 0.7 µs | — |
+
+改前那一列是同一段探针在旧代码上的一次测量；旧代码已经不在仓库里，所以它无法用 `moon bench` 复现，只有改后那一列可以。改后与 `moon bench` 的对应项差 20% 以内（7.0 µs / 7.5 ms）。
+
+现在摘除只按这个格子自己拥有的矩形计费，被摘掉的槽位留作墓碑，等墓碑多于活矩形再整体压缩一次（[ADR-0009](adr/0009-tombstoned-rectangles.md)）。`moon bench` 里还有一条：在已有 2000 条矩形的表上改一个**没有**矩形的格子，0.56 µs——邻居不再产生任何成本。
 
 ## 为什么有些场景增量更慢
 

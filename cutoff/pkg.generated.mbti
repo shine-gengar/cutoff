@@ -160,6 +160,7 @@ pub struct Sheet {
   root_gen : Array[Int32]
   mut gen : Int32
   mut total_recomputes : Int32
+  // private fields
 }
 
 pub struct TraceEntry {

@@ -31,14 +31,20 @@ jobs:
           moon fmt
           git diff --exit-code
 
-      - name: unit + differential tests
-        run: moon test
+      - name: unit + differential tests (wasm-gc)
+        run: moon test --target wasm-gc
 
-      - name: tests on the JS backend
+      - name: tests on the JS backend (the one the page uses)
         run: moon test --target js
 
       - name: browser artifact builds
         run: moon build --target js --release
+
+      # Engine benchmarks need no Node: `moon bench` is the only performance
+      # number in this repo a reviewer can reproduce without a JavaScript
+      # toolchain installed.
+      - name: engine benchmarks
+        run: moon bench cutoff
 
       # The console needs the js backend (extern "js"); the engine does not. This
       # keeps "it compiles on native too" an assertion CI can fail, not a claim.
