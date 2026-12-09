@@ -13,12 +13,12 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                    # 35 个测试
+moon test                    # 38 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`node scripts/bench.mjs`。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数）。
+只看性能数字：`node scripts/bench.mjs`。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
@@ -146,6 +146,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 ├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
 ├── web/                 页面产物：index.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）
+├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
 ├── scripts/             build-web / serve / bench
 └── docs/                截图、设计说明、决策记录（adr/）、对比
 ```
@@ -170,7 +171,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **怎么验证 AI 写的代码**
 
-- 35 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 导出 → 解析的往返、`fmt_num` / `parse_num` 的往返，以及表格尺寸上限的边界；
+- 38 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、`fmt_num` / `parse_num` 的往返（含随机值与指数量级）、表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 17 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
