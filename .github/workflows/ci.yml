@@ -42,9 +42,11 @@ jobs:
 
       # The console needs the js backend (extern "js"); the engine does not. This
       # keeps "it compiles on native too" an assertion CI can fail, not a claim.
-      - name: the example runs on the native backend
+      - name: the native backend runs the example and the CLI
         if: matrix.os == 'ubuntu-latest'
-        run: moon run examples/recalc --target native
+        run: |
+          moon run examples/recalc --target native
+          moon run cmd/cutoff --target native -- A1=2 B1==A1*3 --edit A1=4
 
       # web/vendor/*.mjs is committed so the page needs no build step. The
       # compiler formats a couple of float literals differently per platform, so

@@ -1,0 +1,6 @@
+import {
+  "cutoff-labs/cutoff/cutoff" @engine,
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
