@@ -18,7 +18,7 @@ node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`node scripts/bench.mjs`。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。
+只看性能数字：`node scripts/bench.mjs`。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数）。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
@@ -32,6 +32,8 @@ node scripts/serve.mjs       # http://127.0.0.1:8787/
 3. **[10 万格](https://shine-gengar.github.io/cutoff/?demo=grid)** —— 400 × 250 的工作表，改一格只重算 7 格、耗时为 0.1–0.3 ms；同一格全量重算是 3–5 ms，倍率 ×18–26。
 
 页面里的计数与耗时全部来自当次调用的返回值，没有预置数据；改坏公式会看到 `#CYCLE!` / `#REF!` 顺着依赖链往下传。
+
+和相邻项目（Excel 兼容引擎、单位检查、通用响应式图）的分工写在 [`docs/comparison.md`](docs/comparison.md)。
 
 ## 页面也是 MoonBit
 
@@ -143,8 +145,9 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 │   └── *_wbtest.mbt     测试
 ├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
 ├── web/                 页面产物：index.html、style.css、vendor/*.mjs
+├── examples/            最小可运行示例（recalc）
 ├── scripts/             build-web / serve / bench
-└── docs/                截图、一页说明
+└── docs/                截图、设计说明、决策记录（adr/）、对比
 ```
 
 引擎三千行左右，页面约两千行，脚本约一千行。
@@ -161,9 +164,9 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **作者负责什么**
 
-- 设计决策：为什么把区间存成矩形而不是逐格边、为什么用代际号标记、哪些功能砍掉，见 [`docs/design.md`](docs/design.md)；
+- 设计决策：为什么把区间存成矩形而不是逐格边、为什么用代际号标记、哪些功能砍掉，见 [`docs/adr/`](docs/adr/)（8 条决策记录，每条都写了代价）与 [`docs/design.md`](docs/design.md)；
 - 验证：每次改动都跑 `moon test`、差分对拍和浏览器冒烟；README 顶部的 GIF 是脚本从真实页面截的，不是画的；
-- 取舍：哪些不做、哪些场景会变慢，写在设计说明第 6 节。
+- 取舍：哪些不做、哪些场景会变慢，写在 [`docs/adr/0008`](docs/adr/0008-known-limits-and-where-to-change.md)。
 
 **怎么验证 AI 写的代码**
 
@@ -175,7 +178,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **边界**
 
-解释不清楚的代码不会留在仓库里。设计上明知会慢的场景写在设计说明第 6 节，包括「改动的影响面等于全表时，增量反而比全量慢」。
+解释不清楚的代码不会留在仓库里。设计上明知会慢的场景写在 [`docs/adr/0008`](docs/adr/0008-known-limits-and-where-to-change.md)，包括「改动的影响面等于全表时，增量反而比全量慢」。
 ## 许可与第三方组件
 
 本项目代码使用 Apache-2.0。
