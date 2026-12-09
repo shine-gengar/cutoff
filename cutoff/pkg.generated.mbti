@@ -18,6 +18,8 @@ pub fn col_of_letters(String) -> Int32?
 
 pub fn collect_refs(Ast, Array[(Int32, Int32)], Array[(Int32, Int32, Int32, Int32)]) -> Unit
 
+pub fn csv_from_sheet(Sheet) -> String
+
 pub fn demo_chain_rows() -> Array[(Int32, Int32, String)]
 
 pub fn demo_grid_rows(Int32, Int32) -> Array[(Int32, Int32, String)]
@@ -101,6 +103,8 @@ pub fn oracle_values(Int32, Int32, Array[Ast?]) -> Array[Value]
 pub fn parse_cell_name(String) -> (Int32, Int32)?
 
 pub fn parse_cell_text(String) -> Result[Ast, ParseError]
+
+pub fn parse_csv(String) -> Array[Array[String]]
 
 pub fn parse_error_msg(ParseError) -> String
 

@@ -89,18 +89,41 @@ pub struct Sheet {
 const TRACE_CAP : Int32 = 512
 
 ///|
+/// A sheet is capped by total cells rather than by side length: a long thin
+/// sheet (a 5000-deep dependency chain) stays legal, a 4096 x 4096 square does
+/// not. The cap lives here rather than in the string protocol so that every
+/// constructor path shares it — including the console's CSV import and the
+/// workbook it restores from localStorage.
+const MAX_CELLS : Int32 = 262144
+
+///|
+fn clamp_shape(cols : Int32, rows : Int32) -> (Int32, Int32) {
+  let c = if cols < 1 { 1 } else if cols > 65535 { 65535 } else { cols }
+  let r0 = if rows < 1 { 1 } else if rows > 65535 { 65535 } else { rows }
+  if c.to_double() * r0.to_double() <= MAX_CELLS.to_double() {
+    (c, r0)
+  } else {
+    let r = MAX_CELLS / c
+    (c, if r < 1 { 1 } else { r })
+  }
+}
+
+///|
 pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
-  let n = cols * rows
+  let shape = clamp_shape(cols, rows)
+  let c = shape.0
+  let r = shape.1
+  let n = c * r
   let fwd : Array[Array[Int32]?] = Array::make(n, None)
   let bwd : Array[Array[Int32]?] = Array::make(n, None)
   let range_by_col : Array[Array[Int32]] = []
-  for _ in 0..<cols {
+  for _ in 0..<c {
     let bucket : Array[Int32] = []
     range_by_col.push(bucket)
   }
   Sheet::{
-    cols,
-    rows,
+    cols: c,
+    rows: r,
     n,
     values: Array::make(n, VBlank),
     formulas: Array::make(n, None),

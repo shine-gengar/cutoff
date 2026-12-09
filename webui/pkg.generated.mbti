@@ -8,8 +8,6 @@ import {
 // Values
 pub fn boot() -> Unit
 
-pub fn csv_from_sheet(@cutoff.Sheet) -> String
-
 pub fn decode_store(String) -> Stored?
 
 pub fn encode_store(@cutoff.Sheet) -> String
@@ -17,8 +15,6 @@ pub fn encode_store(@cutoff.Sheet) -> String
 pub fn grouped(Int32) -> String
 
 pub fn html_escape(String) -> String
-
-pub fn parse_csv(String) -> Array[Array[String]]
 
 pub fn refresh_all(App) -> Unit
 

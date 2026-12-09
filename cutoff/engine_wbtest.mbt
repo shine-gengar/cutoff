@@ -97,3 +97,18 @@ test "trace edges stay inside the sweep" {
     assert_true(seen_to)
   }
 }
+
+///|
+test "new_sheet clamps the cell budget" {
+  let square = new_sheet(4096, 4096)
+  assert_true(square.cols.to_double() * square.rows.to_double() <= 262144.0)
+  assert_eq(square.rows, 64)
+  let thin = new_sheet(1, 5000)
+  assert_eq(thin.cols, 1)
+  assert_eq(thin.rows, 5000)
+  let wide = new_sheet(200000, 1)
+  assert_eq(wide.cols, 65535)
+  let zero = new_sheet(0, 0)
+  assert_eq(zero.cols, 1)
+  assert_eq(zero.rows, 1)
+}

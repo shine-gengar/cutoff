@@ -422,7 +422,7 @@ fn inject(kind : String) -> Unit {
 ///|
 fn export_csv() -> Unit {
   let a = app()
-  let csv = csv_from_sheet(a.sheet)
+  let csv = @engine.csv_from_sheet(a.sheet)
   download_text("cutoff-\{today()}.csv", "text/csv;charset=utf-8", csv)
   push_log(a, "导出 CSV", "工作表已导出", "—")
   render_side(a)
@@ -452,7 +452,7 @@ fn handle_file(input : Elem) -> Unit {
 ///|
 fn import_text(text : String) -> Unit {
   let a = app()
-  let rows = parse_csv(text)
+  let rows = @engine.parse_csv(text)
   let cells : Array[(Int32, Int32, String)] = []
   let mut max_c = 0
   let mut max_r = 0
