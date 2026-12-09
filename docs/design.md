@@ -31,6 +31,7 @@
 | 操作 | 复杂度 |
 | --- | --- |
 | `set_cell` 摘边/装边 | O(该格引用的区间数 + 覆盖该格的区间数) |
+| 摘掉一条矩形 | 摊 O(1)：先留墓碑，墓碑多于活矩形时整体压缩一次（[ADR-0009](adr/0009-tombstoned-rectangles.md)） |
 | 收集受影响集合 | O(V + E)，BFS |
 | 排序 | O(V + E)，迭代 DFS，无递归深度限制 |
 | 重算 | O(V · 单格求值) |
@@ -38,7 +39,7 @@
 
 内存是 O(n + 边数)，区间用矩形存储后边数通常远小于 n。
 
-**实测**（`node scripts/bench.mjs`，Windows）：
+**实测**（`node scripts/bench.mjs` 与 `moon bench cutoff`，Windows）：
 
 - 10 万格、6016 个非空格，改一格重算 7 格：0.11–0.26 ms；全量 2.9–5.0 ms；
 - 5000 深链：改动 16 ms，全量 2.6 ms；
@@ -68,6 +69,7 @@
 | `cutoff/csv.mbt` | CSV 导入导出（不依赖 DOM，所以留在引擎侧） |
 | `cutoff/oracle.mbt` | 朴素全量实现，只用于对拍 |
 | `cutoff/api.mbt` | 字符串协议（`set` / `bulk` / `full` / `trace` …），给基准脚本和第三方用 |
+| `cutoff/bench_engine_wbtest.mbt` | `moon bench cutoff` 的六个场景，不需要 Node |
 | `webui/*.mbt` | 页面：DOM 绑定、渲染、事件、状态 |
 | `examples/recalc/` | 最小可运行示例 |
 | `scripts/*.mjs` | 构建、静态服务、基准、冒烟、GIF 生成 |

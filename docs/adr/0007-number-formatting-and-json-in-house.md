@@ -18,4 +18,4 @@
 
 ## 验证
 
-`util.mbt` 的「fmt_num basics」「parse_num basics」；跨后端一致性由 `moon test` 与 `moon test --target js` 跑同一批用例来保证。
+`util.mbt` 的「fmt_num basics」「parse_num basics」；跨后端一致性由 `moon test --target wasm-gc` 与 `moon test --target js` 跑同一批用例来保证。
