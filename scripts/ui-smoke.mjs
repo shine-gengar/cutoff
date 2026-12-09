@@ -149,6 +149,17 @@ async function main() {
     evaluate(
       `document.querySelector(${JSON.stringify(target)}).dispatchEvent(new KeyboardEvent("keydown",{key:${JSON.stringify(k)},bubbles:true}))`,
     );
+  // The page defers a `?demo=` load by one task so the shell can paint first, so a
+  // fixed sleep races the grid on a busy runner. Poll for the thing we need.
+  const waitFor = async (expression, timeout = 10000) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      if (await evaluate(expression)) return true;
+      await sleep(50);
+    }
+    return false;
+  };
+  const gridReady = `document.querySelectorAll("#grid td").length > 0`;
 
   const B2 = 'td[data-c="1"][data-r="1"]';
   const C2 = 'td[data-c="2"][data-r="1"]';
@@ -161,7 +172,8 @@ async function main() {
   const loaded = waitForLoad();
   await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/?demo=invoice` });
   await loaded;
-  await sleep(600);
+  await waitFor(gridReady);
+  await sleep(150);
   check("invoice loads", (await text(B2)) === "12", `B2=${await text(B2)}`);
 
   // --- double-click editing ------------------------------------------------
@@ -243,7 +255,8 @@ async function main() {
   const reloaded = waitForLoad();
   await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/` });
   await reloaded;
-  await sleep(900);
+  await waitFor(gridReady);
+  await sleep(150);
   check("workbook restored after reload", (await text(B2)) === "40", `B2=${await text(B2)}`);
   check("restore is announced", (await text("#persist-note")).includes("已存到本地"));
 
