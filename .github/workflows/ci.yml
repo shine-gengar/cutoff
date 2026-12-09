@@ -53,9 +53,6 @@ jobs:
       - name: benchmark harness runs
         run: node scripts/bench.mjs
 
-      - name: benchmark harness runs
-        run: node scripts/bench.mjs
-
       # The page distributes JavaScript that embeds MoonBit core, so the deployed
       # directory must carry both the license text (4(a)) and the attribution
       # (4(d)). This step exists because a review caught it missing once.

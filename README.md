@@ -119,7 +119,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端。
 
-公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，15 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、IF、AND、OR、NOT、ABS、ROUND、INT、LEN、CONCAT）。`^` 的指数限定为整数且不超过 64。`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
+公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，15 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、IF、AND、OR、NOT、ABS、ROUND、INT、LEN、CONCAT；`AVG` 是 `AVERAGE` 的别名）。`^` 的指数限定为整数且不超过 64。`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
 区间索引是按列分桶加目标格索引，不是区间树。矩形数量到几百这个量级没问题，上万条要换数据结构，`engine.mbt` 里注了改哪里。
 
@@ -179,9 +179,10 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 **边界**
 
 解释不清楚的代码不会留在仓库里。设计上明知会慢的场景写在 [`docs/adr/0008`](docs/adr/0008-known-limits-and-where-to-change.md)，包括「改动的影响面等于全表时，增量反而比全量慢」。
+
 ## 许可与第三方组件
 
-本项目代码使用 Apache-2.0。
+本项目代码使用 Apache-2.0。引擎和页面都是自己写的，没有移植第三方代码；early cutoff 的思路来自 Salsa 和 Bazel，DFS 染色是教科书内容，相关文件里注了出处。
 
 `web/vendor/cutoff.mjs` 与 `web/vendor/ui.mjs` 是 MoonBit 编译器产出的打包文件，内含 MoonBit 核心库的代码（<https://github.com/moonbitlang/core>，Apache-2.0，Copyright International Digital Economy Academy）。因此这两个文件、仓库以及线上站点都随附两样东西：
 
@@ -198,6 +199,3 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 两者都由 `node scripts/build-web.mjs` 在构建时重新同步，不会因为重新生成打包文件而丢失。署名不等于许可证副本：NOTICE 解决归属，LICENSE 解决许可正文，两份都要随产物走。
 
-## 许可
-
-Apache-2.0。引擎和页面都是自己写的，没有移植第三方代码。early cutoff 的思路来自 Salsa 和 Bazel，DFS 染色是教科书内容，相关文件里注了出处；打包产物中 MoonBit 核心库的署名见上面的 NOTICE。
