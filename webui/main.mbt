@@ -11,6 +11,11 @@ const STORE_KEY : String = "cutoff.workbook.v2"
 const VISIBLE_COLS : Int32 = 12
 
 ///|
+/// Four columns is the narrowest the grid gets: below that a spreadsheet stops
+/// being a grid.
+const MIN_VISIBLE_COLS : Int32 = 4
+
+///|
 const ROWHEAD_W : Int32 = 44
 
 ///|
@@ -784,7 +789,7 @@ fn on_resize(ev : Event) -> Unit {
       cur.resize_pending = false
       // One re-render per burst, and only when the width bucket actually changed:
       // otherwise dragging the window rebuilds every cell for every pixel.
-      if measure_col_width() != cur.cw {
+      if measure_col_width(visible_cols(cur)) != cur.cw {
         render_grid(cur)
       }
     },

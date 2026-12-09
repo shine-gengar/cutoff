@@ -2,23 +2,41 @@
 // stable container, so the shell (and the two inputs inside it) survives updates.
 
 ///|
+/// How many columns fit. At the 64 px floor a phone gets four or five and a laptop
+/// gets the full twelve, so a narrow window no longer opens on an 800 px table it
+/// has to pan before the first cell is readable.
 fn visible_cols(a : App) -> Int32 {
-  if a.sheet.cols < VISIBLE_COLS {
-    a.sheet.cols
-  } else {
-    VISIBLE_COLS
-  }
-}
-
-///|
-fn measure_col_width() -> Int32 {
   let scroll = qs("#grid-scroll")
   let avail = if absent(scroll) {
     900.0
   } else {
     client_width(scroll) - ROWHEAD_W.to_double()
   }
-  let raw = (avail / VISIBLE_COLS.to_double()).to_int()
+  let fit = (avail / 64.0).to_int()
+  let capped = if fit < MIN_VISIBLE_COLS {
+    MIN_VISIBLE_COLS
+  } else if fit > VISIBLE_COLS {
+    VISIBLE_COLS
+  } else {
+    fit
+  }
+  if a.sheet.cols < capped {
+    a.sheet.cols
+  } else {
+    capped
+  }
+}
+
+///|
+fn measure_col_width(width : Int32) -> Int32 {
+  let scroll = qs("#grid-scroll")
+  let avail = if absent(scroll) {
+    900.0
+  } else {
+    client_width(scroll) - ROWHEAD_W.to_double()
+  }
+  let n = if width < 1 { 1 } else { width }
+  let raw = (avail / n.to_double()).to_int()
   if raw < 64 {
     64
   } else if raw > 96 {
@@ -121,7 +139,7 @@ pub fn render_grid(a : App) -> Unit {
   }
   let first = if a.col_offset > max_first { max_first } else { a.col_offset }
   a.col_offset = first
-  a.cw = measure_col_width()
+  a.cw = measure_col_width(width)
   // Dependency highlight: outline what the selected cell reads (blue) and what
   // reads it (orange). Recomputed on every render, so it follows edits.
   let preds = mark_visible(
