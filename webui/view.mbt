@@ -45,7 +45,7 @@ pub fn shell_html(version : String) -> String {
     "<header class=\"topbar\"><div class=\"brand\"><span class=\"mark\" aria-hidden=\"true\">◧</span><div><h1>Cutoff</h1><p>MoonBit 增量计算引擎 · 可视化验证台</p></div></div><div class=\"badges\"><span class=\"badge\">MoonBit → ESM</span><span class=\"badge ghost\">v\{html_escape(version)}</span></div></header>",
   )
   sb.write_string(
-    "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn active\" data-demo=\"invoice\">发票</button><button class=\"btn\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" data-demo=\"grid\">10 万格</button></div>",
+    "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn\" data-demo=\"invoice\">发票</button><button class=\"btn\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" data-demo=\"grid\">10 万格</button></div>",
   )
   sb.write_string(
     "<div class=\"group\"><span class=\"label\">对照</span><button class=\"btn\" id=\"compare\">全量重算 vs 增量</button><button class=\"btn accent\" id=\"autoplay\">自动演示</button></div>",

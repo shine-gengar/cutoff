@@ -131,8 +131,8 @@ extern "js" fn store_get(key : String) -> String =
   #| (key) => { try { const v = localStorage.getItem(key); return v === null ? "" : String(v); } catch (e) { return ""; } }
 
 ///|
-extern "js" fn store_set(key : String, value : String) -> Unit =
-  #| (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} }
+extern "js" fn store_set(key : String, value : String) -> Bool =
+  #| (key, value) => { try { localStorage.setItem(key, value); return true; } catch (e) { return false; } }
 
 ///|
 extern "js" fn store_remove(key : String) -> Unit =
@@ -157,6 +157,10 @@ extern "js" fn clear_input(el : Elem) -> Unit =
 ///|
 extern "js" fn search() -> String =
   #| () => location.search
+
+///|
+extern "js" fn decode_uri(s : String) -> String =
+  #| (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } }
 
 ///|
 extern "js" fn today() -> String =

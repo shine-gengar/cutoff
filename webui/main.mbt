@@ -336,7 +336,8 @@ fn finish_edit(commit : Bool) -> Unit {
 ///|
 fn load_demo(name : String) -> Unit {
   let a = app()
-  let spec = @engine.demo_rows(name)
+  let demo = if is_demo(name) { name } else { "invoice" }
+  let spec = @engine.demo_rows(demo)
   let sheet = @engine.new_sheet(spec.0, spec.1)
   ignore(@engine.load_cells(sheet, spec.2))
   let rep = @engine.recompute_all(sheet)
@@ -355,14 +356,20 @@ fn load_demo(name : String) -> Unit {
     set_scroll_left(bar, 0.0)
   }
   refresh_all(a)
-  let labels = if name == "chain" {
+  sync_demo_buttons(demo)
+  let labels = if demo == "chain" {
     "B1 = A1-A1+5 恒为 5：改 A1 之后，下游应该全部被 cutoff"
-  } else if name == "grid" {
+  } else if demo == "grid" {
     "10 万格：编辑任意一格，再点「全量重算 vs 增量」对比耗时"
   } else {
     "发票场景：试试双击 B2 直接改，看哪些格子被重算"
   }
-  toast(labels)
+  let prefix = if demo == name {
+    ""
+  } else {
+    "未知场景「\{name}」，已载入发票示例 · "
+  }
+  toast("\{prefix}\{labels}")
   schedule_save(a)
 }
 
@@ -530,8 +537,11 @@ fn save_now(a : App) -> Unit {
     render_status(a)
     return
   }
-  store_set(STORE_KEY, encode_store(a.sheet))
-  a.note = "\{count} 格已存到本地"
+  if !store_set(STORE_KEY, encode_store(a.sheet)) {
+    a.note = "本地存储已满，本次未保存（可先导出 CSV 留底）"
+  } else {
+    a.note = "\{count} 格已存到本地"
+  }
   render_status(a)
 }
 
@@ -800,7 +810,7 @@ fn query_value(query : String, key : String) -> String? {
     if eq >= 0 {
       let name = pair[0:eq.to_int()].to_owned()
       if name == key {
-        return Some(pair[eq.to_int() + 1:].to_owned())
+        return Some(decode_uri(pair[eq.to_int() + 1:].to_owned()))
       }
     }
     i = i + 1
@@ -844,11 +854,43 @@ pub fn boot() -> Unit {
   wire_events()
   let query = search()
   match query_value(query, "demo") {
-    Some(name) => load_demo(name)
-    None => if !try_restore() { load_demo("invoice") }
+    Some(name) =>
+      // Let the shell paint before a 100k-cell sheet is built.
+      on_timer(
+        fn() {
+          load_demo(name)
+          match query_value(search(), "edit") {
+            Some(spec) => apply_edit_query(spec)
+            None => ()
+          }
+        },
+        0.0,
+      )
+    None => {
+      if !try_restore() {
+        load_demo("invoice")
+      }
+      match query_value(query, "edit") {
+        Some(spec) => apply_edit_query(spec)
+        None => ()
+      }
+    }
   }
-  match query_value(query, "edit") {
-    Some(spec) => apply_edit_query(spec)
-    None => ()
+}
+
+///|
+fn is_demo(name : String) -> Bool {
+  name == "invoice" || name == "chain" || name == "grid"
+}
+
+///|
+/// The scenario buttons are static markup; the active one has to follow whatever
+/// was loaded last, including a `?demo=` deep link.
+fn sync_demo_buttons(name : String) -> Unit {
+  for key in ["invoice", "chain", "grid"] {
+    let btn = qs("[data-demo=\"{key}\"]")
+    if !absent(btn) {
+      toggle_class(btn, "active", key == name)
+    }
   }
 }
