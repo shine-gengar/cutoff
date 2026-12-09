@@ -52,6 +52,8 @@ fn used_box(sheet : Sheet) -> (Int32, Int32) {
 }
 
 ///|
+/// Exports the used area — at least 12 × 14 — as CSV: quoted fields, doubled
+/// quotes inside them, CRLF between rows.
 pub fn csv_from_sheet(sheet : Sheet) -> String {
   let box = used_box(sheet)
   let sb = StringBuilder()

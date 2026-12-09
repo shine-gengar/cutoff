@@ -5,17 +5,20 @@
 // which keeps them out of scalar positions by construction.
 
 ///|
+/// A parse failure, with the offset where it happened.
 pub struct ParseError {
   pos : Int32
   msg : String
 }
 
 ///|
+/// Offset in the formula text where parsing stopped.
 pub fn parse_error_pos(e : ParseError) -> Int32 {
   e.pos
 }
 
 ///|
+/// Human-readable reason for the failure.
 pub fn parse_error_msg(e : ParseError) -> String {
   e.msg
 }
@@ -291,7 +294,7 @@ pub fn parse_formula(text : String) -> Result[Ast, ParseError] {
 ///|
 /// Convenience for corpus generation: returns `None` when the formula does not
 /// parse, and the AST otherwise.
-pub fn parse_ok(text : String) -> Ast? {
+fn parse_ok(text : String) -> Ast? {
   match parse_formula(text) {
     Ok(a) => Some(a)
     Err(_) => None

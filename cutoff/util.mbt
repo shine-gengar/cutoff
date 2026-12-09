@@ -10,7 +10,7 @@
 ///|
 /// Safe character access. MoonBit indexes strings as UTF-16 code units, so the
 /// engine funnels every access through this helper and works on `Char`.
-pub fn ch_at(s : String, i : Int32) -> Char {
+fn ch_at(s : String, i : Int32) -> Char {
   if i < 0 || i >= s.length() {
     return ' '
   }
@@ -21,27 +21,27 @@ pub fn ch_at(s : String, i : Int32) -> Char {
 }
 
 ///|
-pub fn is_digit(c : Char) -> Bool {
+fn is_digit(c : Char) -> Bool {
   c >= '0' && c <= '9'
 }
 
 ///|
-pub fn is_alpha(c : Char) -> Bool {
+fn is_alpha(c : Char) -> Bool {
   (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
 ///|
-pub fn is_alnum(c : Char) -> Bool {
+fn is_alnum(c : Char) -> Bool {
   is_alpha(c) || is_digit(c)
 }
 
 ///|
-pub fn is_space(c : Char) -> Bool {
+fn is_space(c : Char) -> Bool {
   c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
 
 ///|
-pub fn upper_of(c : Char) -> Char {
+fn upper_of(c : Char) -> Char {
   let lower = "abcdefghijklmnopqrstuvwxyz"
   let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
   let mut i = 0
@@ -55,7 +55,7 @@ pub fn upper_of(c : Char) -> Char {
 }
 
 ///|
-pub fn upper_string(s : String) -> String {
+fn upper_string(s : String) -> String {
   let sb = StringBuilder()
   for c in s {
     sb.write_char(upper_of(c))
@@ -64,7 +64,7 @@ pub fn upper_string(s : String) -> String {
 }
 
 ///|
-pub fn digit_value(c : Char) -> Int32 {
+fn digit_value(c : Char) -> Int32 {
   let ds = "0123456789"
   let mut i = 0
   while i < 10 {
@@ -227,19 +227,19 @@ pub fn parse_num(s : String) -> Double? {
 }
 
 ///|
-pub fn is_true_word(s : String) -> Bool {
+fn is_true_word(s : String) -> Bool {
   upper_string(s) == "TRUE"
 }
 
 ///|
-pub fn is_false_word(s : String) -> Bool {
+fn is_false_word(s : String) -> Bool {
   upper_string(s) == "FALSE"
 }
 
 ///|
 /// Minimal JSON string escaping. The protocol only carries ASCII cell
 /// references, formula text and error codes, but escaping keeps it honest.
-pub fn json_escape(s : String) -> String {
+fn json_escape(s : String) -> String {
   let sb = StringBuilder()
   for c in s {
     if c == '"' {
@@ -260,7 +260,7 @@ pub fn json_escape(s : String) -> String {
 }
 
 ///|
-pub fn jquote(s : String) -> String {
+fn jquote(s : String) -> String {
   let sb = StringBuilder()
   sb.write_char('"')
   sb.write_string(json_escape(s))
@@ -269,7 +269,7 @@ pub fn jquote(s : String) -> String {
 }
 
 ///|
-pub fn jpair(key : String, value_json : String) -> String {
+fn jpair(key : String, value_json : String) -> String {
   let sb = StringBuilder()
   sb.write_string(jquote(key))
   sb.write_char(':')
@@ -278,7 +278,7 @@ pub fn jpair(key : String, value_json : String) -> String {
 }
 
 ///|
-pub fn jobj(pairs : Array[String]) -> String {
+fn jobj(pairs : Array[String]) -> String {
   let sb = StringBuilder()
   sb.write_char('{')
   for i in 0..<pairs.length() {
@@ -292,7 +292,7 @@ pub fn jobj(pairs : Array[String]) -> String {
 }
 
 ///|
-pub fn jarr(items : Array[String]) -> String {
+fn jarr(items : Array[String]) -> String {
   let sb = StringBuilder()
   sb.write_char('[')
   for i in 0..<items.length() {
@@ -306,17 +306,17 @@ pub fn jarr(items : Array[String]) -> String {
 }
 
 ///|
-pub fn jstr(s : String) -> String {
+fn jstr(s : String) -> String {
   jquote(s)
 }
 
 ///|
-pub fn jint(n : Int32) -> String {
+fn jint(n : Int32) -> String {
   "\{n}"
 }
 
 ///|
-pub fn jbool(b : Bool) -> String {
+fn jbool(b : Bool) -> String {
   if b {
     "true"
   } else {

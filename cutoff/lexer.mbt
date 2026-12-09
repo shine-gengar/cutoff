@@ -2,7 +2,7 @@
 // comparisons, cell references, ranges and function calls.
 
 ///|
-pub enum Tok {
+priv enum Tok {
   TNum(Double)
   TStr(String)
   TName(String)
@@ -26,13 +26,13 @@ pub enum Tok {
 }
 
 ///|
-struct Token {
+priv struct Token {
   kind : Tok
   pos : Int32
 }
 
 ///|
-pub fn tok_desc(t : Tok) -> String {
+fn tok_desc(t : Tok) -> String {
   match t {
     TNum(_) => "number"
     TStr(_) => "string"
@@ -76,7 +76,7 @@ fn tok_of_char(c : Char) -> Tok {
 }
 
 ///|
-pub fn tokenize(src : String) -> Array[Token] {
+fn tokenize(src : String) -> Array[Token] {
   let out : Array[Token] = []
   let n = src.length()
   let mut i = 0

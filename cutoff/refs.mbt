@@ -2,7 +2,7 @@
 // internally and 1-based in the user facing name.
 
 ///|
-pub fn letter_value(c : Char) -> Int32 {
+fn letter_value(c : Char) -> Int32 {
   let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
   let mut i = 0
   while i < 26 {
@@ -32,6 +32,7 @@ pub fn col_of_letters(s : String) -> Int32? {
 }
 
 ///|
+/// Column index to letters: 0 is `A`, 25 is `Z`, 26 is `AA`.
 pub fn letters_of_col(col : Int32) -> String {
   let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
   if col < 0 {
@@ -54,6 +55,7 @@ pub fn letters_of_col(col : Int32) -> String {
 }
 
 ///|
+/// `B12` becomes `(1, 11)`. Returns `None` for anything that is not one cell address.
 pub fn parse_cell_name(s : String) -> (Int32, Int32)? {
   let n = s.length()
   let mut i = 0
@@ -85,6 +87,7 @@ pub fn parse_cell_name(s : String) -> (Int32, Int32)? {
 }
 
 ///|
+/// `(1, 11)` becomes `B12`; the inverse of `parse_cell_name`.
 pub fn cell_name(col : Int32, row : Int32) -> String {
   let letters = letters_of_col(col)
   let num = row + 1

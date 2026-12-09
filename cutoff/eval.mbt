@@ -4,7 +4,7 @@
 // the differential test measures.
 
 ///|
-pub fn rows_of(values : Array[Value], cols : Int32) -> Int32 {
+fn rows_of(values : Array[Value], cols : Int32) -> Int32 {
   if cols <= 0 {
     0
   } else {
@@ -13,12 +13,7 @@ pub fn rows_of(values : Array[Value], cols : Int32) -> Int32 {
 }
 
 ///|
-pub fn cell_index(
-  col : Int32,
-  row : Int32,
-  cols : Int32,
-  rows : Int32,
-) -> Int32? {
+fn cell_index(col : Int32, row : Int32, cols : Int32, rows : Int32) -> Int32? {
   if col < 0 || row < 0 || col >= cols || row >= rows {
     None
   } else {
@@ -27,7 +22,7 @@ pub fn cell_index(
 }
 
 ///|
-pub fn read_cell(
+fn read_cell(
   values : Array[Value],
   cols : Int32,
   col : Int32,
@@ -447,7 +442,7 @@ fn eval_call(
 }
 
 ///|
-pub fn floor_double(x : Double) -> Double {
+fn floor_double(x : Double) -> Double {
   let t = x.to_int()
   if t.to_double() > x {
     (t - 1).to_double()
@@ -457,7 +452,7 @@ pub fn floor_double(x : Double) -> Double {
 }
 
 ///|
-pub fn eval_ast(ast : Ast, values : Array[Value], cols : Int32) -> Value {
+fn eval_ast(ast : Ast, values : Array[Value], cols : Int32) -> Value {
   match ast {
     ALit(v) => v
     ARef(c, r) => read_cell(values, cols, c, r)

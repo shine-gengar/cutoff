@@ -3,6 +3,7 @@
 // one rectangle edge, not one thousand cell edges.
 
 ///|
+/// Binary operators the formula language understands.
 pub enum BinOp {
   BAdd
   BSub
@@ -18,12 +19,14 @@ pub enum BinOp {
 }
 
 ///|
+/// Unary operators; negation is the only one today.
 pub enum UnOp {
   UPlus
   UMinus
 }
 
 ///|
+/// A parsed formula: literal, cell, range, call, binary or unary node.
 pub enum Ast {
   ALit(Value)
   ARef(Int32, Int32)
@@ -34,7 +37,7 @@ pub enum Ast {
 }
 
 ///|
-pub fn collect_refs(
+fn collect_refs(
   ast : Ast,
   cells : Array[(Int32, Int32)],
   ranges : Array[(Int32, Int32, Int32, Int32)],
@@ -56,7 +59,7 @@ pub fn collect_refs(
 }
 
 ///|
-pub fn bin_op_text(op : BinOp) -> String {
+fn bin_op_text(op : BinOp) -> String {
   match op {
     BAdd => "+"
     BSub => "-"
@@ -75,7 +78,7 @@ pub fn bin_op_text(op : BinOp) -> String {
 ///|
 /// Canonical source text for an AST. Used by the provenance panel and by the
 /// differential test corpus so both sides describe formulas identically.
-pub fn ast_text(ast : Ast) -> String {
+fn ast_text(ast : Ast) -> String {
   match ast {
     ALit(v) => to_text(v)
     ARef(c, r) => cell_name(c, r)

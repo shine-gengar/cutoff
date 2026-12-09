@@ -3,6 +3,7 @@
 // path and the naive oracle cannot drift apart.
 
 ///|
+/// The seven error values a cell can hold; `err_code` renders the spreadsheet spelling.
 pub enum ErrKind {
   EParse
   ERef
@@ -14,7 +15,7 @@ pub enum ErrKind {
 }
 
 ///|
-pub fn err_eq(a : ErrKind, b : ErrKind) -> Bool {
+fn err_eq(a : ErrKind, b : ErrKind) -> Bool {
   match (a, b) {
     (EParse, EParse) => true
     (ERef, ERef) => true
@@ -28,6 +29,7 @@ pub fn err_eq(a : ErrKind, b : ErrKind) -> Bool {
 }
 
 ///|
+/// The spreadsheet code for an error, e.g. `#DIV/0!`.
 pub fn err_code(e : ErrKind) -> String {
   match e {
     EParse => "#PARSE!"
@@ -41,6 +43,7 @@ pub fn err_code(e : ErrKind) -> String {
 }
 
 ///|
+/// Short stable tag (`div0`, `cycle`, …) used by logs and the JSON report.
 pub fn err_name(e : ErrKind) -> String {
   match e {
     EParse => "parse"
@@ -54,6 +57,7 @@ pub fn err_name(e : ErrKind) -> String {
 }
 
 ///|
+/// A cell value: blank, number, string, boolean or error.
 pub enum Value {
   VBlank
   VNum(Double)
@@ -63,6 +67,9 @@ pub enum Value {
 }
 
 ///|
+/// Equality the way the engine means it: NaN equals NaN, an error equals an error
+/// of the same kind, and everything else compares by value. “Did this cell change?”
+/// is answered with this function, not with `==`.
 pub fn value_eq(a : Value, b : Value) -> Bool {
   match (a, b) {
     (VBlank, VBlank) => true
@@ -75,6 +82,7 @@ pub fn value_eq(a : Value, b : Value) -> Bool {
 }
 
 ///|
+/// True for `VErr`.
 pub fn is_error(v : Value) -> Bool {
   match v {
     VErr(_) => true
@@ -83,6 +91,7 @@ pub fn is_error(v : Value) -> Bool {
 }
 
 ///|
+/// The error kind behind a value, or `None` when the value is not an error.
 pub fn error_of(v : Value) -> ErrKind? {
   match v {
     VErr(e) => Some(e)
@@ -104,6 +113,8 @@ pub fn to_num(v : Value) -> Result[Double, ErrKind] {
 }
 
 ///|
+/// Boolean coercion used by `IF`/`AND`/`OR`: blank is false, a number is true when
+/// non-zero, a string is true when non-empty.
 pub fn to_bool(v : Value) -> Result[Bool, ErrKind] {
   match v {
     VBool(b) => Ok(b)
@@ -115,6 +126,8 @@ pub fn to_bool(v : Value) -> Result[Bool, ErrKind] {
 }
 
 ///|
+/// What the cell displays: numbers through `fmt_num`, booleans as TRUE/FALSE,
+/// errors as their spreadsheet code.
 pub fn to_text(v : Value) -> String {
   match v {
     VBlank => ""
@@ -137,7 +150,7 @@ fn num_json(x : Double) -> String {
 }
 
 ///|
-pub fn value_json(v : Value) -> String {
+fn value_json(v : Value) -> String {
   match v {
     VBlank => jobj([jpair("t", jstr("blank"))])
     VNum(x) => jobj([jpair("t", jstr("num")), jpair("v", num_json(x))])

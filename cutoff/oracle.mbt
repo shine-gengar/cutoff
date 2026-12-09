@@ -47,7 +47,7 @@ fn refs_resolved(
 ///|
 /// Reference values for a whole sheet. Unresolved cells after the fixed point
 /// are the ones that sit on, or downstream of, a cycle.
-pub fn oracle_values(
+fn oracle_values(
   cols : Int32,
   rows : Int32,
   formulas : Array[Ast?],
@@ -95,7 +95,7 @@ pub fn oracle_values(
 ///|
 /// Reference values for a sheet described by text, which is how the differential
 /// corpus describes sheets.
-pub fn oracle_of_texts(
+fn oracle_of_texts(
   cols : Int32,
   rows : Int32,
   texts : Array[String],
@@ -116,23 +116,23 @@ pub fn oracle_of_texts(
 /// Deterministic pseudo random generator. The multiplier stays small so the
 /// 32-bit arithmetic can never overflow, which keeps the corpus reproducible on
 /// every backend.
-pub struct Rng {
+priv struct Rng {
   mut s : Int32
 }
 
 ///|
-pub fn new_rng(seed : Int32) -> Rng {
+fn new_rng(seed : Int32) -> Rng {
   Rng::{ s: seed % 100003, }
 }
 
 ///|
-pub fn rng_next(g : Rng) -> Int32 {
+fn rng_next(g : Rng) -> Int32 {
   g.s = (g.s * 73 + 41) % 100003
   g.s
 }
 
 ///|
-pub fn rng_range(g : Rng, n : Int32) -> Int32 {
+fn rng_range(g : Rng, n : Int32) -> Int32 {
   if n <= 0 {
     0
   } else {
@@ -168,7 +168,7 @@ fn gen_atom(g : Rng, cols : Int32, rows : Int32) -> String {
 ///|
 /// A formula that is allowed to be nonsense: the parser rejects some of these and
 /// the corpus records that as `#PARSE!`, which both implementations must agree on.
-pub fn gen_formula(g : Rng, cols : Int32, rows : Int32) -> String {
+fn gen_formula(g : Rng, cols : Int32, rows : Int32) -> String {
   let pick = rng_range(g, 100)
   if pick < 6 {
     // Occasional malformed text, to keep the parser's error path exercised.
@@ -185,6 +185,8 @@ pub fn gen_formula(g : Rng, cols : Int32, rows : Int32) -> String {
 
 ///|
 /// Builds a sheet of random cells and an edit script that overwrites some of them.
+/// It is public on purpose: the differential test is `gen_corpus` + `oracle_values`,
+/// and a consumer that wants the same check on their own engine can reuse both.
 pub fn gen_corpus(
   cols : Int32,
   rows : Int32,

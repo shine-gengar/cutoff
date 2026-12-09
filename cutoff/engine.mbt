@@ -14,6 +14,8 @@
 //      recomputed. This is the Salsa/Bazel trick, applied to a spreadsheet.
 
 ///|
+/// Why a cell took part in a sweep: the edited cell itself, a cell whose input
+/// changed, a cell left alone because its value did not change, or a cycle.
 pub enum TraceWhy {
   TRoot
   TInput
@@ -22,6 +24,7 @@ pub enum TraceWhy {
 }
 
 ///|
+/// Stable English name for a `TraceWhy`: `root`, `input_changed`, `cutoff`, `cycle`.
 pub fn trace_why_name(w : TraceWhy) -> String {
   match w {
     TRoot => "root"
@@ -32,12 +35,15 @@ pub fn trace_why_name(w : TraceWhy) -> String {
 }
 
 ///|
+/// One cell of a sweep, with the reason it was visited.
 pub struct TraceEntry {
   cell : Int32
   why : TraceWhy
 }
 
 ///|
+/// What one recalculation did: four counters (`visited`, `recomputed`, `skipped`,
+/// `changed`), the per-cell trace, and the parse error if the edit did not parse.
 pub struct RecalcReport {
   mut visited : Int32
   mut recomputed : Int32
@@ -53,6 +59,8 @@ pub struct RecalcReport {
 }
 
 ///|
+/// A range dependency as one rectangle (`c1,r1`–`c2,r2`) pointing at `target`,
+/// instead of one edge per cell in the range.
 pub struct RangeDep {
   target : Int32
   c1 : Int32
@@ -62,6 +70,8 @@ pub struct RangeDep {
 }
 
 ///|
+/// A workbook: the values, the source text of every cell, the dependency edges
+/// and the two range indexes.
 pub struct Sheet {
   cols : Int32
   rows : Int32
@@ -109,6 +119,9 @@ fn clamp_shape(cols : Int32, rows : Int32) -> (Int32, Int32) {
 }
 
 ///|
+/// Allocates a sheet. The shape is clamped to `MAX_CELLS` first, so no caller —
+/// the console's CSV import and localStorage restore included — can ask for an
+/// unbounded table.
 pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
   let shape = clamp_shape(cols, rows)
   let c = shape.0
@@ -144,11 +157,12 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
 }
 
 ///|
-pub fn idx_of(sheet : Sheet, col : Int32, row : Int32) -> Int32? {
+fn idx_of(sheet : Sheet, col : Int32, row : Int32) -> Int32? {
   cell_index(col, row, sheet.cols, sheet.rows)
 }
 
 ///|
+/// The computed value of a cell; blank for an empty one.
 pub fn value_at(sheet : Sheet, col : Int32, row : Int32) -> Value {
   match idx_of(sheet, col, row) {
     Some(i) => sheet.values[i]
@@ -157,6 +171,7 @@ pub fn value_at(sheet : Sheet, col : Int32, row : Int32) -> Value {
 }
 
 ///|
+/// The source text of a cell: a formula (starting with `=`) or a literal.
 pub fn text_at(sheet : Sheet, col : Int32, row : Int32) -> String {
   match idx_of(sheet, col, row) {
     Some(i) => sheet.texts[i]
@@ -306,7 +321,7 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
 ///|
 /// Installs a cell without recalculating. Returns the parse error message, or
 /// "" when the text was accepted.
-pub fn install_cell(
+fn install_cell(
   sheet : Sheet,
   col : Int32,
   row : Int32,
@@ -726,6 +741,8 @@ fn sweep(
 }
 
 ///|
+/// Writes one cell's text, rewires its dependencies, and recalculates the affected
+/// subgraph. Returns what the sweep did, so the caller can show it.
 pub fn set_cell(
   sheet : Sheet,
   col : Int32,

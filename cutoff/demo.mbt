@@ -114,6 +114,8 @@ pub fn demo_grid_rows(
 }
 
 ///|
+/// The three demo sheets by name (`invoice`, `chain`, `grid`), as columns, rows and
+/// the cells to install; an unknown name falls back to `grid`.
 pub fn demo_rows(
   name : String,
 ) -> (Int32, Int32, Array[(Int32, Int32, String)]) {

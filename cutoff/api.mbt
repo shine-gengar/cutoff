@@ -81,7 +81,7 @@ fn cell_json(sheet : Sheet, idx : Int32) -> String {
 /// `nodes` carries the sweep's own trace (so the dependency view is drawn from
 /// engine output rather than from guesses), and `edges` is restricted to cells
 /// present in the trace to keep the payload small on big sheets.
-pub fn report_json(sheet : Sheet, report : RecalcReport) -> String {
+fn report_json(sheet : Sheet, report : RecalcReport) -> String {
   let values : Array[String] = []
   for i in 0..<report.changed_cells.length() {
     values.push(cell_json(sheet, report.changed_cells[i]))
