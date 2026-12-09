@@ -97,7 +97,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 ## 性能
 
-`node scripts/bench.mjs`，这台机器上（Windows，Node 24，`--target js --release`）：
+`node scripts/bench.mjs`，这台机器上（Windows，Node 24，`--target js --release`）。每个数字量的是哪一段、为什么有些场景反而更慢，见 [`docs/performance.md`](docs/performance.md)：
 
 | 场景 | 单次编辑 | 全量重算 |
 | --- | --- | --- |
