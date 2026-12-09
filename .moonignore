@@ -1,0 +1,10 @@
+# A consumer of the library needs the sources, the tests and the design notes —
+# not the deployed page, the Node build scripts, or the screenshots. Keeping them
+# out keeps the published package small.
+web/
+webui/
+scripts/
+docs/*.png
+docs/*.gif
+.github/
+_build/
