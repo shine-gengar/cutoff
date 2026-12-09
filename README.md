@@ -13,7 +13,7 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                    # 30 个测试
+moon test                    # 34 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
@@ -23,13 +23,35 @@ node scripts/serve.mjs       # http://127.0.0.1:8787/
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
 
+## 两分钟评审路径
+
+不用装环境。三条链接，每条点一下，下面写的是应该看到的数字：
+
+1. **[cutoff 链](https://shine-gengar.github.io/cutoff/?demo=chain&edit=A1=42)** —— 打开就是 A1 已被改成 42 的链式表。右侧应显示 `visited=12 / recomputed=2 / skipped=10`：传播在 B1（`=A1-A1+5`，恒等于 5）处停住，C1…J1 全部灰掉。这是 early cutoff 最直接的一次演示。
+2. **[发票](https://shine-gengar.github.io/cutoff/?demo=invoice)** —— 双击 B2，把 4 改成 40，回车。应看到重算 7 格、值变化 6 格；再点工具栏的「全量重算 vs 增量」，同一格两种算法当场比一次。
+3. **[10 万格](https://shine-gengar.github.io/cutoff/?demo=grid)** —— 400 × 250 的工作表，改一格只重算 7 格、耗时为 0.1–0.3 ms；同一格全量重算是 3–5 ms，倍率 ×18–26。
+
+页面里的计数与耗时全部来自当次调用的返回值，没有预置数据；改坏公式会看到 `#CYCLE!` / `#REF!` 顺着依赖链往下传。
+
 ## 页面也是 MoonBit
 
-`webui/` 是页面本身：状态、渲染、事件、CSV、本地存储全在里面，编译成 ESM 后由 index.html 引用。`index.html` 只剩下一个 `<div id="app"></div>` 和一行 import，`style.css` 负责样式。
+`webui/` 是页面本身：状态、渲染、事件、本地存储全在里面（CSV 的编解码已下沉到引擎侧，见 `cutoff/csv.mbt`），编译成 ESM 后由 index.html 引用。`index.html` 只剩下一个 `<div id="app"></div>` 和一行 import，`style.css` 负责样式。
 
 DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一个表达式（拖拽、焦点、滚动、localStorage、下载、FileReader）。再往上没有 JavaScript：表格是拼字符串写进 `#grid` 的，事件是挂在 document 上的四个委托处理器，靠 `data-c` / `data-row`、按钮 id 和 `.cell-edit` 这类选择器分发。
 
 页面直接调引擎的函数（`set_cell` 返回 `RecalcReport`，字段直接读），不再经过 JSON 字符串。`web/vendor/cutoff.mjs` 那份带 `cutoff_api` 的产物还在，是给 `scripts/bench.mjs` 和命令行用的。
+
+## MoonBit 运用
+
+这个项目有几处是被工具链直接塑形的，不是“用 MoonBit 写了个算法”：
+
+**一份内核，两个后端。** 同一份 `cutoff/` 既编成 wasm-gc 也编成 JavaScript：`moon test` 跑在 wasm-gc 上，`moon test --target js` 跑在页面用的那个后端上，两边是同一批测试。引擎不碰 DOM，所以两条路都通；页面只能用 js 后端，是因为它需要 `extern "js"`。
+
+**页面里没有一行手写 JavaScript。** `webui/` 全是 MoonBit：状态、渲染、事件分发、本地存储。浏览器 API 集中在 `webui/dom.mbt` 的三十来条绑定里，每条都是一个表达式的 `extern "js"`（`el.innerHTML = html`、`localStorage.getItem`、`el.setSelectionRange(n, n)`…），再往上一层就只剩 MoonBit 了。
+
+**编译器的平台差异，改了产物的校验方式。** MoonBit 编译器在 Windows 和 Linux 上对个别浮点字面量（`util.mbt` 里 `fmt_num` 的 `1e+308`）的输出写法不同，所以“同一份源码 ⇒ 同一份字节”在 CI 上不成立，`web/vendor/*.mjs` 不能按字节比对。现在的做法是：构建时把参与编译的源码（`cutoff/**.mbt`、`webui/**.mbt`、`moon.mod`、`build-web.mjs`）的 sha256 前 16 位写进产物头部的 `source-hash`，`scripts/check-bundles.mjs` 重算并比对。它挡的是“改了 `.mbt` 忘了重建”，这比字节比对更贴近真正会出的事。
+
+**数字格式化自己做。** `util.mbt` 的 `fmt_num` / `parse_num` 和 JSON 拼接都是手写的，不依赖宿主的浮点打印；否则同一份代码在 wasm-gc 和 JS 上可能打出不同的字符串，差分对拍会因为这些噪声失败。
 
 ## 页面里有什么
 
@@ -87,7 +109,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 最后两行是最坏情况：改动的影响面就是整张表，增量除了重算还要记账（受影响集合、拓扑序、trace），所以比全量还慢。这说明增量计算的收益来自**局部性**——改一个格子只影响几十个格子时才划算；影响面等于全表时，直接全量重算更省。把这条写出来比藏起来有用，scripts/bench.mjs 里可以直接复现。
 
-两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；单次编辑的耗时包含了重新渲染页面那一部分，所以倍率偏保守。
+两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；页面上的耗时只计引擎那一段（`apply_cell` 在 `refresh_all` 之前就停表），不含 DOM 重建——这一项是偏乐观的，别把它当成整体交互延迟。
 
 ![10 万格](docs/screenshot-grid.png)
 
@@ -117,6 +139,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 │   ├── oracle.mbt       朴素实现、随机语料
 │   ├── demo.mbt         三个场景
 │   ├── api.mbt          浏览器协议
+│   ├── csv.mbt          CSV 导入导出
 │   └── *_wbtest.mbt     测试
 ├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
 ├── web/                 页面产物：index.html、style.css、vendor/*.mjs
@@ -144,7 +167,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **怎么验证 AI 写的代码**
 
-- 30 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；
+- 34 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 导出 → 解析的往返测试，以及表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 17 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
