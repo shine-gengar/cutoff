@@ -88,6 +88,7 @@ test "rectangle churn still matches the oracle" {
     assert_true(compare_sheet(sheet, cols, rows, 4242, i))
   }
 }
+
 ///|
 test "compaction keeps a multi-column rectangle routed" {
   // Every other index test above uses a one-column rectangle. A rectangle
