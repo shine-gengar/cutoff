@@ -88,3 +88,24 @@ test "rectangle churn still matches the oracle" {
     assert_true(compare_sheet(sheet, cols, rows, 4242, i))
   }
 }
+///|
+test "compaction keeps a multi-column rectangle routed" {
+  // Every other index test above uses a one-column rectangle. A rectangle
+  // spanning three columns is the case where rebuilding the per-column buckets
+  // has to put a single slot into three of them.
+  let sheet = new_sheet(12, 6)
+  for r in 0..<4 {
+    ignore(install_cell(sheet, 5, r, "=SUM(A1:C3)"))
+  }
+  // Eighty reinstalls of a fifth rectangle leave more tombstones than live
+  // rectangles, so at least one compaction runs before the assertions below.
+  for _ in 0..<80 {
+    ignore(install_cell(sheet, 6, 0, "=SUM(A1:C3)"))
+  }
+  // B2 sits inside the rectangle: all five consumers plus B2 itself.
+  let inside = set_cell(sheet, 1, 1, "5")
+  assert_eq(inside.visited, 6)
+  // D1 sits outside it: nothing else may be dragged in.
+  let outside = set_cell(sheet, 3, 0, "5")
+  assert_eq(outside.visited, 1)
+}
