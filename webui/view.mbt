@@ -85,15 +85,26 @@ pub fn shell_html(version : String) -> String {
 }
 
 ///|
-fn contains_cell(cells : Array[Int32], idx : Int32) -> Bool {
-  let mut i = 0
-  while i < cells.length() {
-    if cells[i] == idx {
-      return true
+/// Marks the highlighted cells that fall inside the visible window. Every visible
+/// cell asks "highlighted?" once per render, so the lookup has to be O(1) — but a
+/// hash set and a sorted array each pull ~10 KB of core code into the bundle. A
+/// flag array of `width * rows` bools is cheaper than either, and O(deps) to fill.
+fn mark_visible(
+  cells : Array[Int32],
+  cols : Int32,
+  first : Int32,
+  width : Int32,
+  rows : Int32,
+) -> Array[Bool] {
+  let marks = Array::make(width * rows, false)
+  for idx in cells {
+    let c = idx % cols
+    let r = idx / cols
+    if c >= first && c < first + width && r < rows {
+      marks[r * width + (c - first)] = true
     }
-    i = i + 1
   }
-  false
+  marks
 }
 
 ///|
@@ -113,8 +124,20 @@ pub fn render_grid(a : App) -> Unit {
   a.cw = measure_col_width()
   // Dependency highlight: outline what the selected cell reads (blue) and what
   // reads it (orange). Recomputed on every render, so it follows edits.
-  let preds = @engine.direct_precedents(a.sheet, a.sel_col, a.sel_row)
-  let succs = @engine.direct_dependents(a.sheet, a.sel_col, a.sel_row)
+  let preds = mark_visible(
+    @engine.direct_precedents(a.sheet, a.sel_col, a.sel_row),
+    a.sheet.cols,
+    first,
+    width,
+    a.sheet.rows,
+  )
+  let succs = mark_visible(
+    @engine.direct_dependents(a.sheet, a.sel_col, a.sel_row),
+    a.sheet.cols,
+    first,
+    width,
+    a.sheet.rows,
+  )
   let sb = StringBuilder()
   sb.write_string("<colgroup><col style=\"width:\{ROWHEAD_W}px\">")
   for i in 0..<width {
@@ -133,16 +156,23 @@ pub fn render_grid(a : App) -> Unit {
       let v = @engine.value_at(a.sheet, c, r)
       let text = @engine.text_at(a.sheet, c, r)
       let sel = if c == a.sel_col && r == a.sel_row { " sel" } else { "" }
-      let idx = c + r * a.sheet.cols
-      let hl = if contains_cell(preds, idx) {
+      let slot = r * width + i
+      let hl = if preds[slot] {
         " hl-pred"
-      } else if contains_cell(succs, idx) {
+      } else if succs[slot] {
         " hl-succ"
       } else {
         ""
       }
+      // A tooltip on every cell costs one attribute per rendered cell and repeats
+      // text that is already on screen; only the ones that get elided need one.
+      let tip = if text.length() > 12 {
+        " title=\"\{html_escape(text)}\""
+      } else {
+        ""
+      }
       sb.write_string(
-        "<td class=\"\{value_class(v)}\{sel}\{hl}\" data-c=\"\{c}\" data-r=\"\{r}\" title=\"\{html_escape(text)}\">\{html_escape(@engine.to_text(v))}</td>",
+        "<td class=\"\{value_class(v)}\{sel}\{hl}\" data-c=\"\{c}\" data-r=\"\{r}\"\{tip}>\{html_escape(@engine.to_text(v))}</td>",
       )
     }
     sb.write_string("</tr>")

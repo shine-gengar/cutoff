@@ -60,6 +60,7 @@ pub struct App {
   mut playing : Bool
   mut undo : Array[(Int32, Int32, String)]
   mut redo : Array[(Int32, Int32, String)]
+  mut resize_pending : Bool
 }
 
 #external

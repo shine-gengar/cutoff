@@ -42,6 +42,7 @@ pub struct App {
   mut playing : Bool
   mut undo : Array[(Int32, Int32, String)]
   mut redo : Array[(Int32, Int32, String)]
+  mut resize_pending : Bool
 }
 
 ///|
@@ -73,6 +74,7 @@ fn new_app() -> App {
     playing: false,
     undo: [],
     redo: [],
+    resize_pending: false,
   }
 }
 
@@ -771,10 +773,23 @@ fn on_file_change(ev : Event) -> Unit {
 ///|
 fn on_resize(ev : Event) -> Unit {
   ignore(ev)
-  if app().editing {
+  let a = app()
+  if a.editing || a.resize_pending {
     return
   }
-  render_grid(app())
+  a.resize_pending = true
+  on_timer(
+    fn() {
+      let cur = app()
+      cur.resize_pending = false
+      // One re-render per burst, and only when the width bucket actually changed:
+      // otherwise dragging the window rebuilds every cell for every pixel.
+      if measure_col_width() != cur.cw {
+        render_grid(cur)
+      }
+    },
+    0.0,
+  )
 }
 
 ///|
