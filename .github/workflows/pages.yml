@@ -40,6 +40,12 @@ jobs:
         uses: actions/deploy-pages@v4
         continue-on-error: true
 
+      # The artifact listing is eventually consistent: a retry fired immediately
+      # after the failed lookup can miss it again. Give it a moment first.
+      - name: let the artifact listing settle
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 20
+
       # deploy-pages occasionally reports "No artifacts named github-pages were
       # found" for a run whose upload step succeeded — the artifact listing is
       # eventually consistent. `continue-on-error` on the first attempt is what
