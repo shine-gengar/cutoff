@@ -134,7 +134,9 @@ pub fn fmt_num(d : Double) -> String {
   }
   let neg = d < 0.0
   let a = if neg { 0.0 - d } else { d }
-  if a > 1.0e308 {
+  // Only a real infinity prints as `inf`: 1.0000000000000002e308 is a legal
+  // double and has to keep its exponent form.
+  if a * 0.0 != 0.0 {
     return if neg { "-inf" } else { "inf" }
   }
   if a >= 1.0e9 || (a > 0.0 && a < 1.0e-6) {
@@ -215,15 +217,72 @@ pub fn parse_num(s : String) -> Double? {
       i = i + 1
     }
   }
-  if !any || i != n {
+  if !any {
     return None
   }
-  let v = int_part + frac_part / scale
+  let mut exp = 0
+  if i < n && (ch_at(s, i) == 'e' || ch_at(s, i) == 'E') {
+    i = i + 1
+    let mut exp_neg = false
+    if i < n && ch_at(s, i) == '-' {
+      exp_neg = true
+      i = i + 1
+    } else if i < n && ch_at(s, i) == '+' {
+      i = i + 1
+    }
+    let mut digit_count = 0
+    let mut value = 0
+    while i < n && is_digit(ch_at(s, i)) {
+      value = value * 10 + digit_value(ch_at(s, i))
+      digit_count = digit_count + 1
+      i = i + 1
+    }
+    if digit_count == 0 {
+      return None
+    }
+    exp = if exp_neg { 0 - value } else { value }
+  }
+  if i != n {
+    return None
+  }
+  let v = scale10(int_part + frac_part / scale, exp)
+  // A literal that scales past the double range becomes text rather than an
+  // infinity the sheet would then have to render. Infinity times zero is NaN.
+  if v * 0.0 != 0.0 {
+    return None
+  }
   if neg {
     Some(0.0 - v)
   } else {
     Some(v)
   }
+}
+
+///|
+/// Multiplies by 10^exp in chunks of 1e22 — the largest power of ten a double
+/// holds exactly — so `1e308` comes back as `1e308` instead of a value one ulp
+/// away from it.
+fn scale10(v : Double, exp : Int32) -> Double {
+  let mut r = v
+  let mut k = exp
+  let chunk = 1.0e22
+  while k >= 22 {
+    r = r * chunk
+    k = k - 22
+  }
+  while k > 0 {
+    r = r * 10.0
+    k = k - 1
+  }
+  while k <= -22 {
+    r = r / chunk
+    k = k + 22
+  }
+  while k < 0 {
+    r = r / 10.0
+    k = k + 1
+  }
+  r
 }
 
 ///|
@@ -354,4 +413,26 @@ test "upper and json" {
     jobj([jpair("t", jstr("num")), jpair("v", fmt_num(1.5))]),
     "{\"t\":\"num\",\"v\":1.5}",
   )
+}
+
+///|
+/// The formatter is hand-written (see ADR-0007), so the inverse has to be checked:
+/// a value that prints and does not parse back is a silent data corruption.
+test "fmt_num and parse_num round trip" {
+  // Everyday magnitudes come back bit for bit.
+  for x in [0.0, 1.0, -1.5, 0.1, 1234.5, 1.0e9] {
+    let back = parse_num(fmt_num(x))
+    if !(back is Some(v) && v == x) {
+      fail("fmt_num = [\{fmt_num(x)}] does not read back as the same value")
+    }
+  }
+  // The extremes go through the exponent form, where the double that comes back
+  // can be one ulp off; what has to hold is that it still prints the same.
+  for x in [1.0e308, -1.0e308, 1.0e-7, 1.0e-300] {
+    let text = fmt_num(x)
+    let back = parse_num(text)
+    if !(back is Some(v) && fmt_num(v) == text) {
+      fail("[\{text}] does not read back as the same text")
+    }
+  }
 }

@@ -13,7 +13,7 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                    # 34 个测试
+moon test                    # 35 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
@@ -170,7 +170,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **怎么验证 AI 写的代码**
 
-- 34 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 导出 → 解析的往返测试，以及表格尺寸上限的边界；
+- 35 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 导出 → 解析的往返、`fmt_num` / `parse_num` 的往返，以及表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 17 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
