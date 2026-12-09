@@ -1,0 +1,5 @@
+import {
+  "cutoff-labs/cutoff/cutoff",
+}
+
+pkgtype(kind: "executable")
