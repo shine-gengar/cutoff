@@ -26,6 +26,11 @@ pub struct App {
   mut sheet : @engine.Sheet
   mut sel_col : Int32
   mut sel_row : Int32
+  // The other corner of a dragged selection. Equal to the anchor when one cell is
+  // selected, which is the common case.
+  mut sel_col2 : Int32
+  mut sel_row2 : Int32
+  mut dragging : Bool
   mut col_offset : Int32
   mut cw : Int32
   mut editing : Bool
@@ -73,6 +78,9 @@ fn new_app() -> App {
     sheet,
     sel_col: 0,
     sel_row: 0,
+    sel_col2: 0,
+    sel_row2: 0,
+    dragging: false,
     col_offset: 0,
     cw: 80,
     editing: false,
@@ -194,9 +202,29 @@ fn select_cell(col : Int32, row : Int32) -> Unit {
   }
   a.sel_col = col
   a.sel_row = row
+  a.sel_col2 = col
+  a.sel_row2 = row
+  a.dragging = false
   ensure_col_visible(a, col)
   render_grid(a)
   sync_formula(a)
+  render_side(a)
+}
+
+///|
+/// Drags the far corner of the selection: the anchor (`sel_col`/`sel_row`, which
+/// the formula bar and the provenance panel follow) stays where the drag began.
+fn extend_selection(col : Int32, row : Int32) -> Unit {
+  let a = app()
+  if col < 0 || row < 0 || col >= a.sheet.cols || row >= a.sheet.rows {
+    return
+  }
+  if col == a.sel_col2 && row == a.sel_row2 {
+    return
+  }
+  a.sel_col2 = col
+  a.sel_row2 = row
+  render_grid(a)
   render_side(a)
 }
 
@@ -828,6 +856,44 @@ fn on_resize(ev : Event) -> Unit {
 }
 
 ///|
+fn on_mousedown(ev : Event) -> Unit {
+  let target = ev_target(ev)
+  if absent(target) {
+    return
+  }
+  let td = closest(target, "td[data-c]")
+  if !absent(td) {
+    // The anchor moves to where the drag began; the corner follows the pointer.
+    select_cell(to_int(get_attr(td, "data-c")), to_int(get_attr(td, "data-r")))
+    app().dragging = true
+  }
+}
+
+///|
+fn on_mouseover(ev : Event) -> Unit {
+  let a = app()
+  if !a.dragging {
+    return
+  }
+  let target = ev_target(ev)
+  if absent(target) {
+    return
+  }
+  let td = closest(target, "td[data-c]")
+  if !absent(td) {
+    extend_selection(
+      to_int(get_attr(td, "data-c")),
+      to_int(get_attr(td, "data-r")),
+    )
+  }
+}
+
+///|
+fn on_mouseup(_ev : Event) -> Unit {
+  app().dragging = false
+}
+
+///|
 fn wire_events() -> Unit {
   // Delegated on the document, not on #app: Focusout/keys can originate outside
   // the container, and clicks on the toast or footer still need to be ignored
@@ -837,6 +903,11 @@ fn wire_events() -> Unit {
   add_listener(root, "dblclick", on_dblclick)
   add_listener(root, "keydown", on_keydown)
   add_listener(root, "focusout", on_focusout)
+  // A drag across cells selects the rectangle between the two corners; the mouseup
+  // is on the document because the pointer often leaves the table before it.
+  add_listener(root, "mousedown", on_mousedown)
+  add_listener(root, "mouseover", on_mouseover)
+  add_listener(root, "mouseup", on_mouseup)
   let bar = by_id("hscroll")
   add_listener(bar, "scroll", on_hscroll)
   let file = by_id("csv-file")

@@ -95,6 +95,17 @@ def main() -> int:
         page.wait_for_timeout(400)
         shot(page, "invoice-edited", 1600)
 
+        # A dragged rectangle: the heading reports its size and the sum of the
+        # numbers inside, which is the part of a spreadsheet people use daily.
+        first = page.locator("td[data-c='0'][data-r='1']")
+        last = page.locator("td[data-c='3'][data-r='8']")
+        first.hover()
+        page.mouse.down()
+        last.hover()
+        page.mouse.up()
+        page.wait_for_timeout(400)
+        shot(page, "selection", 1800)
+
         # 100,000 cells: the render still writes one cell.
         page.click("[data-demo='grid']")
         page.wait_for_selector("td[data-c='0'][data-r='0']")

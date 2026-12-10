@@ -39,6 +39,9 @@ pub struct App {
   mut sheet : @cutoff.Sheet
   mut sel_col : Int32
   mut sel_row : Int32
+  mut sel_col2 : Int32
+  mut sel_row2 : Int32
+  mut dragging : Bool
   mut col_offset : Int32
   mut cw : Int32
   mut editing : Bool

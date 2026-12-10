@@ -258,6 +258,28 @@ async function main() {
   await sleep(150);
   check("invoice loads", (await text(B2)) === "12", `B2=${await text(B2)}`);
 
+  // --- dragging a selection ------------------------------------------------
+  // A spreadsheet without a rectangle selection is a demo, not a tool. The drag
+  // is three events; the heading reports what the rectangle contains.
+  await evaluate(`(() => {
+    const q = (s) => document.querySelector(s);
+    q('td[data-c="0"][data-r="0"]').dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    q('td[data-c="2"][data-r="2"]').dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  })()`);
+  await sleep(300);
+  const dragMeta = await text("#sheet-meta");
+  const dragCells = await evaluate(`document.querySelectorAll("#grid td.sel").length`);
+  check(
+    "a drag selects the rectangle between the two cells",
+    /选区 3 × 3 = 9 格/.test(dragMeta) && dragCells === 9,
+    `sel=${dragCells} meta=${dragMeta}`,
+  );
+  await evaluate(`document.querySelector('td[data-c="1"][data-r="1"]').click()`);
+  await sleep(250);
+  const collapsed = await text("#sheet-meta");
+  check("a click collapses the selection", !/选区/.test(collapsed), `meta=${collapsed}`);
+
   // --- double-click editing ------------------------------------------------
   await dblclick(B2);
   await sleep(150);

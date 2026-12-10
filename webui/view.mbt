@@ -57,6 +57,52 @@ fn value_class(v : @engine.Value) -> String {
 }
 
 ///|
+/// The selected rectangle, normalized: first column, first row, last column, last
+/// row. A single-cell selection has the same value twice.
+fn sel_rect(a : App) -> (Int32, Int32, Int32, Int32) {
+  let c1 = if a.sel_col < a.sel_col2 { a.sel_col } else { a.sel_col2 }
+  let c2 = if a.sel_col < a.sel_col2 { a.sel_col2 } else { a.sel_col }
+  let r1 = if a.sel_row < a.sel_row2 { a.sel_row } else { a.sel_row2 }
+  let r2 = if a.sel_row < a.sel_row2 { a.sel_row2 } else { a.sel_row }
+  (c1, r1, c2, r2)
+}
+
+///|
+/// What a dragged selection adds to the heading: how many cells it covers, what
+/// their numbers add up to, and whether a broken cell is inside it. Empty for a
+/// single cell, which the counters panel already describes.
+fn selection_summary(a : App) -> String {
+  let (c1, r1, c2, r2) = sel_rect(a)
+  if c1 == c2 && r1 == r2 {
+    return ""
+  }
+  let mut cells = 0
+  let mut sum = 0.0
+  let mut numbers = 0
+  let mut broken = false
+  for r in r1..<=r2 {
+    for c in c1..<=c2 {
+      cells = cells + 1
+      match @engine.value_at(a.sheet, c, r) {
+        @engine.VNum(x) => {
+          sum = sum + x
+          numbers = numbers + 1
+        }
+        @engine.VErr(_) => broken = true
+        _ => ()
+      }
+    }
+  }
+  let sums = if numbers == 0 {
+    ""
+  } else {
+    " · 求和 \{@engine.fmt_num(sum)}"
+  }
+  let err = if broken { " · 含错误" } else { "" }
+  " · 选区 \{c2 - c1 + 1} × \{r2 - r1 + 1} = \{cells} 格\{sums}\{err}"
+}
+
+///|
 pub fn shell_html(version : String) -> String {
   let sb = StringBuilder()
   sb.write_string(
@@ -238,9 +284,16 @@ pub fn render_grid(a : App) -> Unit {
       let slot = r * width + i
       let v = @engine.value_at(a.sheet, c, r)
       let text = @engine.text_at(a.sheet, c, r)
+      let (sc1, sr1, sc2, sr2) = sel_rect(a)
+      let in_sel = c >= sc1 && c <= sc2 && r >= sr1 && r <= sr2
+      // The dependency highlight explains one cell; on a dragged rectangle it would
+      // outline two unrelated sets, so it only appears for a single cell.
+      let single = sc1 == sc2 && sr1 == sr2
       let cls = value_class(v) +
-        (if c == a.sel_col && r == a.sel_row { " sel" } else { "" }) +
-        (if preds[slot] {
+        (if in_sel { " sel" } else { "" }) +
+        (if !single {
+          ""
+        } else if preds[slot] {
           " hl-pred"
         } else if succs[slot] {
           " hl-succ"
@@ -320,7 +373,7 @@ fn meta_html(a : App) -> String {
   } else {
     " · 渲染 \{one_decimal(a.render_ms)} ms"
   }
-  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{boot}"
+  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{boot}\{selection_summary(a)}"
 }
 
 ///|
