@@ -383,6 +383,13 @@ fn eval_product(
   values : Array[Value],
   cols : Int32,
 ) -> Value {
+  // Same rule as SUM and MAX: a text literal is a type error, text from a cell
+  // is skipped.
+  for i in 0..<args.length() {
+    if args[i] is ALit(VStr(_)) {
+      return VErr(EType)
+    }
+  }
   let picked = collect_values(args, values, cols)
   let mut acc = 1.0
   let mut numeric = 0

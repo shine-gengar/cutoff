@@ -389,6 +389,19 @@ fn eval_call(
     return eval_if(args, values, cols)
   }
   if is_agg_name(name) {
+    // A text *literal* in a numeric aggregate is a type error: the formula says
+    // "sum this word". Text that arrives from a cell is skipped instead, because
+    // that is what a range means — Excel splits the same way, except that it
+    // reads `"5"` as the number 5. This engine does not coerce, so `=SUM("5")`
+    // is a type error too. COUNT and COUNTA count values rather than adding
+    // them, so a literal is a value to them (0 and 1).
+    if name != "COUNT" && name != "COUNTA" {
+      for i in 0..<args.length() {
+        if args[i] is ALit(VStr(_)) {
+          return VErr(EType)
+        }
+      }
+    }
     return aggregate(name, collect_values(args, values, cols))
   }
   if name == "AND" || name == "OR" {

@@ -265,3 +265,25 @@ test "SUMIF adds the matching cells of a sum_range" {
   // The criterion still decides who is counted, not the sum range.
   want_num(sheet, "=COUNTIF(A1:A4,\">1\")", 2.0)
 }
+
+///|
+test "a text literal is a type error in a numeric aggregate" {
+  let sheet = fixture()
+  // The formula says "sum this word", so it is refused instead of being read as
+  // zero. Excel reads `"a"` as #VALUE! for the same reason; it differs only on
+  // numeric-looking text, which this engine refuses to coerce too.
+  want_err(sheet, "=SUM(\"a\")", EType)
+  want_err(sheet, "=MAX(\"a\")", EType)
+  want_err(sheet, "=MIN(\"a\")", EType)
+  want_err(sheet, "=AVERAGE(\"a\")", EType)
+  want_err(sheet, "=PRODUCT(\"a\",2)", EType)
+  want_err(sheet, "=SUM(\"5\")", EType)
+  // Text that arrives from a cell is skipped instead: that is what a range
+  // means, and Excel does the same.
+  want_num(sheet, "=SUM(A4)", 0.0)
+  want_num(sheet, "=MAX(A4)", 0.0)
+  // COUNT and COUNTA count values rather than adding them, so a literal is a
+  // value: not a number, but not empty either.
+  want_num(sheet, "=COUNT(\"a\")", 0.0)
+  want_num(sheet, "=COUNTA(\"a\")", 1.0)
+}
