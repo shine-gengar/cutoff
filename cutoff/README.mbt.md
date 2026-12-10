@@ -4,6 +4,14 @@
 
 它不是电子表格产品，不做 xlsx、图表、协同编辑。它只解决一件事——「上游变了，下游哪些要重算」，这也是构建工具、配置器、数据管线共有的问题。表格只是最直观的宿主。
 
+## 安装
+
+```bash
+moon add shine-gengar/cutoff
+```
+
+已发布在 https://mooncakes.io/docs/shine-gengar/cutoff （Apache-2.0），下面是可以直接跑的用法。
+
 ## 最小用法
 
 ```moonbit nocheck

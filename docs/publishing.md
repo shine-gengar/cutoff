@@ -1,0 +1,44 @@
+# 发布到 mooncakes
+
+`shine-gengar/cutoff@0.1.0` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
+
+## 为什么模块叫 `shine-gengar/cutoff`
+
+mooncakes 给每个账号一个独立命名空间，模块名的第一段必须是发布它的那个账号。用 GitHub 登录时账号就是 GitHub 用户名，而仓库也在这个用户名下，所以两者对齐——`cutoff-labs/cutoff` 那种「项目名当组织名」的写法，只有在注册表里真的存在这个账号时才发得出去。
+
+## 一次发布
+
+```bash
+moon login                 # 需要真实终端；成功后写 ~/.moon/credentials.json
+moon fmt && moon check --deny-warn && moon test && moon test --target js
+moon publish --dry-run     # 打印 Server status，并把包解压后再跑一次 moon check
+moon publish
+```
+
+`--dry-run` 不是走个过场：它把 zip 解到一个临时目录、在那里重新 `moon check`，所以能提前发现「本地能编、包里缺文件」。`moon package --list` 可以先看会传哪些文件。
+
+## 名字和版本
+
+- 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
+- **版本号不可复用。** `0.1.0` 发出去之后，改动只能以 `0.1.1` 再发；`moon.mod` 里的 `version` 要先改。
+- 页脚那句文本在 bundle 里，改它要重打 `web/vendor/*.mjs` 的来源戳（见 `docs/performance.md` 旁边那套流程）。
+
+## 包里有什么
+
+`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——96 KB。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
+
+## 消费方验证过一次
+
+发布后在一个全新目录里跑过：
+
+```bash
+moon new consume-check && cd consume-check
+moon add shine-gengar/cutoff
+moon run .        # B1=80 / recomputed=2 / SUMIF=40 / TRIM=[a b]
+```
+
+`moon check` 在 `moon add` 之后直接通过，说明发布出去的包是自足的。
+
+## 想自动化的话
+
+GitHub Actions 里做发布需要把 `~/.moon/credentials.json` 的完整内容放进仓库 secret（例如 `MOONCAKES_CREDENTIALS_JSON`），workflow 里落地成文件再 `moon publish`。凭据只放 secret，不进仓库、不进日志。目前没有加这个 workflow：手动发布一年也就几次，而多一条能拿到令牌的流水线就多一个需要守的东西。
