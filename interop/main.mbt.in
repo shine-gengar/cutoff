@@ -426,6 +426,79 @@ fn dump_sheet(
 }
 
 ///|
+/// Every cell a formula text mentions, with `A1:B2` expanded into the whole
+/// rectangle. Enough to ask "does this cell read a cell that already differs?"
+/// without a dependency graph on this side.
+fn refs_of(text : String) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
+  let n = text.length()
+  let mut i = 0
+  while i < n {
+    let c = text.get_char(i).unwrap_or(' ')
+    if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
+      let start = i
+      while i < n &&
+            ({
+              let d = text.get_char(i).unwrap_or(' ')
+              (d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z')
+            }) {
+        i = i + 1
+      }
+      while i < n &&
+            ({
+              let d = text.get_char(i).unwrap_or(' ')
+              d >= '0' && d <= '9'
+            }) {
+        i = i + 1
+      }
+      match @cutoff.parse_cell_name(text[start:i].to_owned()) {
+        None => ()
+        Some(first) => {
+          out.push(first)
+          if i < n && text.get_char(i).unwrap_or(' ') == ':' {
+            let start2 = i + 1
+            let mut j = start2
+            while j < n &&
+                  ({
+                    let d = text.get_char(j).unwrap_or(' ')
+                    (d >= 'A' && d <= 'Z') || (d >= 'a' && d <= 'z')
+                  }) {
+              j = j + 1
+            }
+            while j < n &&
+                  ({
+                    let d = text.get_char(j).unwrap_or(' ')
+                    d >= '0' && d <= '9'
+                  }) {
+              j = j + 1
+            }
+            match @cutoff.parse_cell_name(text[start2:j].to_owned()) {
+              None => ()
+              Some(second) => {
+                out.push(second)
+                let lo_c = if first.0 < second.0 { first.0 } else { second.0 }
+                let hi_c = if first.0 < second.0 { second.0 } else { first.0 }
+                let lo_r = if first.1 < second.1 { first.1 } else { second.1 }
+                let hi_r = if first.1 < second.1 { second.1 } else { first.1 }
+                for cc in lo_c..<=hi_c {
+                  for rr in lo_r..<=hi_r {
+                    out.push((cc, rr))
+                  }
+                }
+                i = j
+              }
+            }
+          }
+        }
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  out
+}
+
+///|
 fn main {
   let rng = Rng::{ s: 20261212, }
   let sheets = 300
@@ -433,6 +506,15 @@ fn main {
   let counters : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
   let by_name : Map[String, Int32] = Map([])
   let examples : Array[String] = []
+  // A numeric disagreement can be a real difference in the arithmetic, or just a
+  // count over cells that already differ. Those are different findings.
+  let mut num_downstream = 0
+  let mut num_own = 0
+  let own_examples : Array[String] = []
+  // Most of what is left is the `<>` criterion counting text and booleans, which
+  // shows up as a number rather than as a kind difference.
+  let mut num_criteria = 0
+  let mut num_other = 0
   let per_bucket : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
   // "shape differs" means one side has a value and the other an error. Which side,
   // for which function, and with which error, is the question a reviewer asks
@@ -457,6 +539,21 @@ fn main {
     let texts = gen_sheet(rng)
     let ours = eval_cutoff(texts)
     let theirs = eval_mooncalc(texts)
+    // Every cell's verdict first, so a disagreement can be blamed on a cell it
+    // reads rather than on the formula itself.
+    let slots : Map[String, Int32] = Map([])
+    for i in 0..<texts.length() {
+      let s = match compare(ours[i], theirs[i]) {
+        Same => 0
+        Close => 1
+        NumDiff => 2
+        TextDiff => 3
+        KindDiff => 4
+        CycleDiff => 5
+        ShapeDiff => 6
+      }
+      slots[cell_name(i % COLS, i / COLS)] = s
+    }
     for i in 0..<texts.length() {
       cells = cells + 1
       let verdict = compare(ours[i], theirs[i])
@@ -531,6 +628,39 @@ fn main {
             if_shown[ki] = if_shown[ki] + 1
           }
         }
+        if verdict == NumDiff {
+          let mut blamed = false
+          for r in refs_of(texts[i]) {
+            match slots.get(cell_name(r.0, r.1)) {
+              Some(s) => if s > 1 { blamed = true }
+              None => ()
+            }
+          }
+          if blamed {
+            num_downstream = num_downstream + 1
+          } else {
+            num_own = num_own + 1
+            if texts[i].contains("<>") {
+              num_criteria = num_criteria + 1
+            } else {
+              num_other = num_other + 1
+            }
+            if own_examples.length() < 6 {
+              let sb = StringBuilder()
+              for r in refs_of(texts[i]) {
+                let j = r.1 * COLS + r.0
+                if j >= 0 && j < texts.length() {
+                  sb.write_string(
+                    "  \{cell_name(r.0, r.1)}=[\{texts[j]}→\{show_ours(ours[j])}|\{show_theirs(theirs[j])}]",
+                  )
+                }
+              }
+              own_examples.push(
+                "\{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]\{sb.to_string()}",
+              )
+            }
+          }
+        }
         if verdict == NumDiff && dumps.length() < 3 {
           dumps.push(
             "sheet \{dumps.length() + 1}, at \{cell_name(i % COLS, i / COLS)}:\n" +
@@ -574,6 +704,16 @@ fn main {
       "  agreement \{agreed} / \{cells} = \{permille / 10}.\{permille % 10}%  (excluding cycle cells: \{permille_nc / 10}.\{permille_nc % 10}%)",
     )
   }
+  println("")
+  println(
+    "  number differs: \{num_downstream} read a cell that already differs, \{num_own} do not",
+  )
+  for line in own_examples {
+    println("    " + line)
+  }
+  println(
+    "  of those \{num_own}: \{num_criteria} use a <> criterion, \{num_other} something else",
+  )
   println("")
   println("disagreements by function:")
   let pairs : Array[(String, Int32)] = []
