@@ -79,14 +79,17 @@ fn chars_to_string(chars : Array[Char]) -> String {
 }
 
 ///|
-/// Split CSV text into rows of fields: quoted fields, doubled quotes, CRLF or LF.
+/// Split CSV text into rows of fields: quoted fields, doubled quotes, CRLF, LF or
+/// a bare CR (the old Mac convention), and an optional byte order mark.
 pub fn parse_csv(text : String) -> Array[Array[String]] {
   let rows : Array[Array[String]] = []
   let mut row : Array[String] = []
   let mut field : Array[Char] = []
   let mut in_quotes = false
-  let mut i = 0
   let n = text.length()
+  // Excel writes a UTF-8 byte order mark in front of the first field; it is not
+  // part of the first cell's text.
+  let mut i = if n > 0 && ch_at(text, 0) == '\u{FEFF}' { 1 } else { 0 }
   while i < n {
     let c = ch_at(text, i)
     if in_quotes {
@@ -99,6 +102,8 @@ pub fn parse_csv(text : String) -> Array[Array[String]] {
           i = i + 1
         }
       } else {
+        // Inside quotes a CR is data, not a line break: a cell may hold a
+        // window's worth of text.
         field.push(c)
         i = i + 1
       }
@@ -109,13 +114,14 @@ pub fn parse_csv(text : String) -> Array[Array[String]] {
       row.push(chars_to_string(field))
       field = []
       i = i + 1
-    } else if c == '\n' {
+    } else if c == '\r' && i + 1 < n && ch_at(text, i + 1) == '\n' {
+      // CRLF: leave the '\n' below to end the row.
+      i = i + 1
+    } else if c == '\n' || c == '\r' {
       row.push(chars_to_string(field))
       rows.push(row)
       row = []
       field = []
-      i = i + 1
-    } else if c == '\r' {
       i = i + 1
     } else {
       field.push(c)
