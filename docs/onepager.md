@@ -21,13 +21,14 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-11 检索 mooncakes�
 | 区间索引 | 公开材料中未提及 | 按列分桶 + 按目标格，两个方向都可查 |
 | 环 | `incr` 提供 cycle-safe read | 检测并向下游污染，与朴素实现同口径 |
 | 重算报告 | 公开材料中未提及 | `visited / recomputed / skipped / changed` + 逐格 trace |
-| 公开基准 | 未提供 | 10 万格、5000 深链、5000 扇出，`scripts/bench.mjs` 现场跑 |
+| 公开基准 | 未提供 | 10 万格、5000 深链、5000 扇出，`scripts/bench.mjs` 现场跑；引擎侧另有 `moon bench`，不需要 Node |
+
 
 > 表里的「未提及」只表示其公开材料里没写，不代表不支持。这张表用来说明本项目相对已有方案多了什么，不是对它们的评价。更细的分工（含 Excel 兼容引擎与单位检查两个方向）写在 `docs/comparison.md`。
 
 ## 2. 交付物
 
-一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），三个部分：
+一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.1.0`，96 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
 
 1. **内核**：Pratt 解析器 → AST → 依赖图（单元格边 + 区间矩形边）→ DFS 后序拓扑 → 带 early cutoff 的增量重算；
 2. **可验证性**：朴素实现 oracle + 差分对拍（随机工作表 × 随机编辑，逐格比对）+ 基准脚本 + CI；
