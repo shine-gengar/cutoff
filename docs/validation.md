@@ -24,6 +24,7 @@
 | 16 | `=NOT("a")` 把文本当布尔（非空即真），Excel 与 mooncalc 都给 `#VALUE!` | **跨引擎对拍**同一份拆分（「他们拒绝、我们给值」那一列） | `functions_wbtest` 的「text is not a boolean」；已发布为 0.1.5 |
 | 17 | 文本函数把参数里的错误码当字符串用：`=RIGHT(错误格,3)` 返回 `"SE!"` 而不是那个错误 | **跨引擎对拍**把 15 格「他们报错、我们给值」逐例看完 | `functions_wbtest` 的「text functions propagate an error instead of printing its code」；已发布为 0.1.6 |
 | 18 | `=LEFT(,1)` 把省略的**文本**实参读成数字 `0`，Excel 与 mooncalc 都读成空串 | **跨引擎对拍**里那格「文本不同」（`0` 对 `""`） | `functions_wbtest` 的「an omitted text argument is empty, not zero」；已发布为 0.1.7 |
+| 19 | 窗口 ≤ 1100px 时，整个面板被 400 列的表格撑到 2.6 万像素：页面横向溢出，横向滚动条形同虚设 | 新加的 `ui smoke` 滚动断言（第一次跑就红：`bar=hscroll\|38444\|38444\|0`） | `style.css` 的 `minmax(0, 1fr)` 与 `.panel { min-width: 0 }`，再加上那条滚动断言 |
 
 ## 从这张表里能看出的三件事
 
