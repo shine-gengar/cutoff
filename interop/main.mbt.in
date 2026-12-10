@@ -75,10 +75,12 @@ fn gen_literal(rng : Rng) -> String {
 }
 
 ///|
-/// A reference to a cell strictly earlier than `i` in row-major order.
+/// A reference to a cell strictly earlier than `i` in row-major order. Only
+/// called with `i > 0`: the first cell has nothing to point at, and letting it
+/// point at itself is how the previous corpus produced 592 cells that measured
+/// the cycle policy instead of the semantics.
 fn gen_ref_before(rng : Rng, i : Int32) -> String {
-  let bound = if i <= 0 { 1 } else { i }
-  let k = rng.below(bound)
+  let k = rng.below(i)
   cell_name(k % COLS, k / COLS)
 }
 
@@ -121,7 +123,8 @@ fn gen_criteria(rng : Rng) -> String {
 
 ///|
 fn gen_operand(rng : Rng, i : Int32) -> String {
-  if rng.below(100) < 55 {
+  let pick = rng.below(100)
+  if i > 0 && pick < 55 {
     gen_ref_before(rng, i)
   } else {
     gen_literal(rng)
@@ -485,15 +488,27 @@ fn main {
   println("")
   println("  same                 \{counters[0]}")
   println("  close (< 1e-9)       \{counters[1]}")
-  println("  cycle by design      \{counters[5]}")
   println("  number differs       \{counters[2]}")
   println("  text differs         \{counters[3]}")
   println("  error kind differs   \{counters[4]}")
   println("  shape differs        \{counters[6]}")
   println("")
-  println(
-    "  agreement \{agreed} / \{cells} = \{agreed * 1000 / cells / 10}.\{agreed * 1000 / cells % 10}%  (excluding cycle cells: \{if not_cycle == 0 { 100 } else { agreed * 1000 / not_cycle / 10 }}.\{if not_cycle == 0 { 0 } else { agreed * 1000 / not_cycle % 10 }}%)",
-  )
+  let permille = agreed * 1000 / cells
+  if counters[5] == 0 {
+    println(
+      "  agreement \{agreed} / \{cells} = \{permille / 10}.\{permille % 10}%",
+    )
+  } else {
+    println("  cycle cells          \{counters[5]}")
+    let permille_nc = if not_cycle == 0 {
+      1000
+    } else {
+      agreed * 1000 / not_cycle
+    }
+    println(
+      "  agreement \{agreed} / \{cells} = \{permille / 10}.\{permille % 10}%  (excluding cycle cells: \{permille_nc / 10}.\{permille_nc % 10}%)",
+    )
+  }
   println("")
   println("disagreements by function:")
   let pairs : Array[(String, Int32)] = []
