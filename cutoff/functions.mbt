@@ -330,13 +330,16 @@ fn eval_slice(
     let hi = if take > len - lo { len } else { lo + take }
     return VStr(text[lo.to_int():hi.to_int()].to_owned())
   }
-  let take = if args.length() >= 2 {
+  let take = if args.length() == 2 {
     match int_arg(args, 1, values, cols) {
       Err(e) => return VErr(e)
       Ok(x) => x
     }
-  } else {
+  } else if args.length() == 1 {
     1
+  } else {
+    // LEFT/RIGHT take one or two arguments; a third is a mistake, not a hint.
+    return VErr(EValue)
   }
   if take < 0 {
     return VErr(EValue)

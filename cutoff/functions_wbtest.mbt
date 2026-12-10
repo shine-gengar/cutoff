@@ -85,6 +85,7 @@ test "text functions reject nonsense instead of guessing" {
   want_err(sheet, "=LEFT(\"hello\",\"two\")", EType)
   // Arity is checked: no function below accepts an extra argument.
   want_err(sheet, "=UPPER(\"a\",2)", EValue)
+  want_err(sheet, "=LEFT(\"hello\",1,2)", EValue)
   want_err(sheet, "=MID(\"hello\",1)", EValue)
   want_err(sheet, "=MOD(1)", EValue)
   want_err(sheet, "=IFERROR(1)", EValue)
