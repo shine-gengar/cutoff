@@ -39,6 +39,7 @@ if (!browserPath) {
 const httpPort = 9411;
 const debugPort = 9412;
 const profile = mkdtempSync(join(tmpdir(), "cutoff-ui-"));
+const profiles = [profile];
 const downloads = mkdtempSync(join(tmpdir(), "cutoff-dl-"));
 
 let failures = 0;
@@ -85,30 +86,37 @@ class Cdp {
   }
 }
 
-async function main() {
-  const server = spawn(process.execPath, [join(root, "scripts", "serve.mjs"), String(httpPort)], {
-    stdio: "ignore",
-  });
-  await sleep(900);
-
-  const browser = spawn(
+async function launchBrowser(port, profileDir) {
+  // stderr is kept: when the browser refuses to start, the reason is the only
+  // thing that makes a red run actionable, and job logs are not public.
+  const stderr = [];
+  const proc = spawn(
     browserPath,
     [
       "--headless=new",
       "--disable-gpu",
       "--no-first-run",
       "--no-default-browser-check",
-      `--remote-debugging-port=${debugPort}`,
-      `--user-data-dir=${profile}`,
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profileDir}`,
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
-
+  proc.stderr.on("data", (chunk) => {
+    if (stderr.length < 20) stderr.push(String(chunk).trim());
+  });
+  let exited = null;
+  proc.on("exit", (code, signal) => {
+    exited = `exited ${code}${signal ? ` (${signal})` : ""}`;
+  });
   let wsUrl = null;
-  for (let i = 0; i < 60 && !wsUrl; i++) {
+  // 120 * 250ms: a loaded runner can take a while to cold-start a browser, and a
+  // timeout here reads as "the endpoint is missing" rather than "the runner was
+  // slow", which is the wrong diagnosis.
+  for (let i = 0; i < 120 && !wsUrl && !exited; i++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`);
       const list = await res.json();
       const page = list.find((t) => t.type === "page");
       if (page && page.webSocketDebuggerUrl) wsUrl = page.webSocketDebuggerUrl;
@@ -117,7 +125,45 @@ async function main() {
     }
     if (!wsUrl) await sleep(250);
   }
-  if (!wsUrl) throw new Error("could not reach the DevTools endpoint");
+  if (!wsUrl) {
+    // Do not leave a half-started browser behind holding the profile lock: the
+    // retry would then fail for a different reason than the first attempt.
+    try {
+      proc.kill();
+    } catch {
+      /* already gone */
+    }
+    const why = [
+      exited ?? "no DevTools answer within 30s",
+      stderr.length ? stderr.slice(-2).join(" / ") : "",
+    ]
+      .filter(Boolean)
+      .join(": ");
+    throw new Error(`could not reach the DevTools endpoint on port ${port} (${why})`);
+  }
+  return { proc, wsUrl };
+}
+
+async function main() {
+  const server = spawn(process.execPath, [join(root, "scripts", "serve.mjs"), String(httpPort)], {
+    stdio: "ignore",
+  });
+  await sleep(900);
+
+  let launched;
+  try {
+    launched = await launchBrowser(debugPort, profile);
+  } catch (err) {
+    // One retry on a fresh port and a fresh profile: the first browser on a cold
+    // runner is the one that times out, and a second attempt costs a few seconds.
+    console.log(`  retry   ${err.message}`);
+    await sleep(300);
+    const retryProfile = mkdtempSync(join(tmpdir(), "cutoff-ui-"));
+    profiles.push(retryProfile);
+    launched = await launchBrowser(debugPort + 1, retryProfile);
+  }
+  const browser = launched.proc;
+  const wsUrl = launched.wsUrl;
 
   const ws = new WebSocket(wsUrl);
   await new Promise((resolve, reject) => {
@@ -356,7 +402,7 @@ try {
   console.log(`::error title=ui smoke crashed::${message}`);
 }
 
-for (const dir of [profile, downloads]) {
+for (const dir of [...profiles, downloads]) {
   try {
     rmSync(dir, { recursive: true, force: true });
   } catch {
