@@ -398,6 +398,13 @@ fn main {
   let by_name : Map[String, Int32] = Map([])
   let examples : Array[String] = []
   let per_bucket : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
+  // "shape differs" means one side has a value and the other an error. Which side,
+  // for which function, and with which error, is the question a reviewer asks
+  // next, so it is tallied here instead of left as a single number.
+  let shape_side : Array[Int32] = [0, 0, 0]
+  let shape_examples : Array[Array[String]] = [[], [], []]
+  let shape_fn : Map[String, Int32] = Map([])
+  let shape_err : Map[String, Int32] = Map([])
   let dumps : Array[String] = []
   // IF is where the two engines disagree most, and the reasons are not
   // interchangeable: refusing to coerce is a language decision, letting an error
@@ -436,6 +443,28 @@ fn main {
             "[\{verdict_name(verdict)}] \{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]",
           )
           per_bucket[slot_i] = per_bucket[slot_i] + 1
+        }
+        if verdict is ShapeDiff {
+          let ours_err = ours[i] is @cutoff.VErr(_)
+          let theirs_err = theirs[i] is @mooncalc.Value::Err(_)
+          let side = if ours_err { 0 } else if theirs_err { 1 } else { 2 }
+          shape_side[side.to_int()] = shape_side[side.to_int()] + 1
+          if shape_examples[side.to_int()].length() < 3 {
+            shape_examples[side.to_int()].push(
+              "\{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]",
+            )
+          }
+          let tag = match side {
+            0 => "we error: "
+            1 => "they error: "
+            _ => "neither: "
+          }
+          let fkey = tag + fn_name_of(texts[i])
+          shape_fn[fkey] = shape_fn.get(fkey).unwrap_or(0) + 1
+          if ours_err {
+            let ekey = show_ours(ours[i])
+            shape_err[ekey] = shape_err.get(ekey).unwrap_or(0) + 1
+          }
         }
         if texts[i].has_prefix("=IF(") {
           let k = if_kind(texts, ours, theirs, i)
@@ -520,6 +549,54 @@ fn main {
   while i < pairs.length() && i < 12 {
     println("  \{pairs[i].0}: \{pairs[i].1}")
     i = i + 1
+  }
+  println("")
+  println("shape differences: a value on one side, an error on the other")
+  println("  we raise, they give a value:  \{shape_side[0]}")
+  println("  they raise, we give a value:  \{shape_side[1]}")
+  println("  neither is an error:          \{shape_side[2]}")
+  let mut s2 = 0
+  while s2 < 3 {
+    for line in shape_examples[s2.to_int()] {
+      println("    " + line)
+    }
+    s2 = s2 + 1
+  }
+  let shape_pairs : Array[(String, Int32)] = []
+  for k, v in shape_fn {
+    shape_pairs.push((k, v))
+  }
+  shape_pairs.sort_by((a, b) => {
+    if a.1 > b.1 {
+      -1
+    } else if a.1 < b.1 {
+      1
+    } else {
+      0
+    }
+  })
+  let mut s = 0
+  while s < shape_pairs.length() && s < 10 {
+    println("  \{shape_pairs[s].0}: \{shape_pairs[s].1}")
+    s = s + 1
+  }
+  let err_pairs : Array[(String, Int32)] = []
+  for k, v in shape_err {
+    err_pairs.push((k, v))
+  }
+  err_pairs.sort_by((a, b) => {
+    if a.1 > b.1 {
+      -1
+    } else if a.1 < b.1 {
+      1
+    } else {
+      0
+    }
+  })
+  let mut e = 0
+  while e < err_pairs.length() && e < 6 {
+    println("  our error \{err_pairs[e].0}: \{err_pairs[e].1}")
+    e = e + 1
   }
   println("")
   println("")
