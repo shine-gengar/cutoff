@@ -70,6 +70,26 @@ pub struct RangeDep {
 }
 
 ///|
+/// Numbers about the engine's own bookkeeping, for the console's self-check
+/// panel: how many rectangles the indexes hold, how many slots are tombstones,
+/// how lumpy the per-column buckets are. Every field is a value the engine can
+/// report in O(columns) or better, so reading them does not disturb what it is
+/// measuring.
+pub struct SheetStats {
+  // Slots in the rectangle array: live rectangles plus tombstones.
+  ranges : Int32
+  // Slots whose target is negative — removed but not yet compacted away.
+  tombstones : Int32
+  // Largest number of rectangles sharing one column bucket.
+  max_bucket : Int32
+  // Columns that have at least one rectangle.
+  buckets : Int32
+  gen : Int32
+  // Recomputed cells since this sheet was built.
+  recomputes : Int32
+}
+
+///|
 /// A workbook: the values, the source text of every cell, the dependency edges
 /// and the two range indexes.
 pub struct Sheet {
@@ -902,6 +922,155 @@ pub fn trace_edges(
     }
   }
   out
+}
+
+///|
+/// How far the ring search may walk before giving up. A loop through the cell a
+/// person selected is short; the bound keeps a pathological one from turning a
+/// click into a full traversal.
+const RING_WALK_CAP : Int32 = 256
+
+///|
+fn on_path(path : Array[Int32], node : Int32) -> Bool {
+  for i in 0..<path.length() {
+    if path[i] == node {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// The loop that runs through this cell, in path order, starting at the cell
+/// asked for. Empty when the cell is not on a ring — including when it is merely
+/// *polluted* by one: `in_cycle` is true for both, and "on the loop" and "fed by
+/// the loop" are different facts about a cell.
+///
+/// Derived rather than stored. A ring is a property of the current graph, not of
+/// one sweep: storing the loop a sweep found would make the panel forget it the
+/// next time an unrelated cell changed, while the `#CYCLE!` in the grid stayed.
+/// So this walks precedents that are `in_cycle` and stops when an edge comes back
+/// to the cell it started from; a polluted cell has no such edge and yields
+/// nothing.
+pub fn cycle_path(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
+  let start = match idx_of(sheet, col, row) {
+    Some(i) => i
+    None => return out
+  }
+  if !sheet.in_cycle[start] {
+    return out
+  }
+  let stack : Array[Int32] = [start]
+  let cursor : Array[Int32] = [0]
+  let precs : Array[Array[Int32]] = [precedent_list(sheet, start)]
+  let mut steps = 0
+  let mut found = false
+  while stack.length() > 0 && !found && steps < RING_WALK_CAP {
+    steps = steps + 1
+    let top = stack.length() - 1
+    let ci = cursor[top]
+    let list = precs[top]
+    if ci < list.length() {
+      cursor[top] = ci + 1
+      let p = list[ci]
+      if p == start {
+        // The path from the start back to the node plus this edge is the ring.
+        found = true
+      } else if sheet.in_cycle[p] && !on_path(stack, p) {
+        stack.push(p)
+        cursor.push(0)
+        precs.push(precedent_list(sheet, p))
+      }
+    } else {
+      ignore(stack.pop())
+      ignore(cursor.pop())
+      ignore(precs.pop())
+    }
+  }
+  if found {
+    for node in stack {
+      out.push((node % sheet.cols, node / sheet.cols))
+    }
+  }
+  out
+}
+
+///|
+/// What the console's self-check panel shows. O(columns), so a render can read it
+/// without measuring something it disturbs.
+pub fn sheet_stats(sheet : Sheet) -> SheetStats {
+  let mut max_bucket = 0
+  let mut buckets = 0
+  for bucket in sheet.range_by_col {
+    let size = bucket.length()
+    if size > 0 {
+      buckets = buckets + 1
+    }
+    if size > max_bucket {
+      max_bucket = size
+    }
+  }
+  SheetStats::{
+    ranges: sheet.ranges.length(),
+    tombstones: sheet.dead_ranges.to_int(),
+    max_bucket,
+    buckets,
+    gen: sheet.gen.to_int(),
+    recomputes: sheet.total_recomputes.to_int(),
+  }
+}
+
+///|
+test "the ring is reported in order and the pollution is not part of it" {
+  let sheet = new_sheet(4, 4)
+  ignore(set_cell(sheet, 0, 0, "=B1"))
+  ignore(set_cell(sheet, 1, 0, "=C1"))
+  ignore(set_cell(sheet, 2, 0, "=A1"))
+  ignore(set_cell(sheet, 0, 1, "=A1+1"))
+  let ring = cycle_path(sheet, 1, 0)
+  assert_eq(ring.length(), 3)
+  // Starts at the cell that was asked for, then follows the path.
+  assert_eq(ring[0], (1, 0))
+  assert_eq(ring[1], (2, 0))
+  assert_eq(ring[2], (0, 0))
+  // A2 consumes the loop and is #CYCLE!, but it is not on the loop.
+  assert_eq(cycle_path(sheet, 0, 1).length(), 0)
+  assert_true(is_error(value_at(sheet, 0, 1)))
+}
+
+///|
+test "breaking the loop forgets the ring" {
+  let sheet = new_sheet(3, 3)
+  ignore(set_cell(sheet, 0, 0, "=B1"))
+  ignore(set_cell(sheet, 1, 0, "=A1"))
+  assert_eq(cycle_path(sheet, 0, 0).length(), 2)
+  ignore(set_cell(sheet, 1, 0, "7"))
+  assert_eq(cycle_path(sheet, 0, 0).length(), 0)
+}
+
+///|
+test "stats count rectangles, tombstones and the busiest bucket" {
+  let sheet = new_sheet(6, 8)
+  for r in 0..<4 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  ignore(set_cell(sheet, 4, 0, "=SUM(A1:A4)"))
+  ignore(set_cell(sheet, 4, 1, "=AVERAGE(A1:A4)"))
+  let s = sheet_stats(sheet)
+  assert_eq(s.ranges, 2)
+  assert_eq(s.tombstones, 0)
+  assert_eq(s.buckets, 1)
+  assert_eq(s.max_bucket, 2)
+  // Rewriting a formula drops its old rectangle; the slot stays as a tombstone.
+  ignore(set_cell(sheet, 4, 1, "=SUM(A1:A4)"))
+  let after = sheet_stats(sheet)
+  assert_true(after.tombstones > 0)
+  assert_true(after.recomputes > 0)
 }
 
 ///|

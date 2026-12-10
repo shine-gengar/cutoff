@@ -47,6 +47,49 @@ fn measure_col_width(width : Int32) -> Int32 {
 }
 
 ///|
+/// Marks the cells of the loop that runs through the selection, if there is one.
+/// The loop comes from `cycle_path`, so a cell that merely consumes the loop is
+/// not dotted — the grid says `#CYCLE!` there, which is a different fact.
+fn ring_marks(a : App, first : Int32, width : Int32) -> Array[Bool] {
+  let path = @engine.cycle_path(a.sheet, a.sel_col, a.sel_row)
+  let cells : Array[Int32] = []
+  for p in path {
+    cells.push(p.1 * a.sheet.cols + p.0)
+  }
+  mark_visible(cells, a.sheet.cols, first, width, a.sheet.rows)
+}
+
+///|
+/// The loop through the selected cell, spelled out as `B2 → C2 → B2`. Empty when
+/// the cell is not on one, which is also when the grid draws no dashed edges.
+fn ring_note_html(a : App) -> String {
+  let path = @engine.cycle_path(a.sheet, a.sel_col, a.sel_row)
+  if path.length() == 0 {
+    return ""
+  }
+  let sb = StringBuilder()
+  sb.write_string("<strong>环</strong> ")
+  for p in path {
+    sb.write_string(@engine.cell_name(p.0, p.1))
+    sb.write_string(" → ")
+  }
+  sb.write_string(@engine.cell_name(path[0].0, path[0].1))
+  sb.write_string("（\{path.length()} 格）")
+  sb.to_string()
+}
+
+///|
+/// The engine's own bookkeeping, read straight from the sheet: how many
+/// rectangles the two indexes hold, how many slots are tombstones waiting for
+/// compaction, how lumpy the column buckets are. Nothing here is estimated —
+/// that is the point of the panel.
+fn stats_html(a : App) -> String {
+  let s = @engine.sheet_stats(a.sheet)
+  let dead = if s.tombstones > 0 { "（墓碑 \{s.tombstones}）" } else { "" }
+  "\{s.ranges} 条矩形\{dead} · 最大桶 \{s.max_bucket} · 有矩形的列 \{s.buckets}<br>generation \{s.gen} · 累计重算 \{s.recomputes} 格"
+}
+
+///|
 fn value_class(v : @engine.Value) -> String {
   match v {
     @engine.VErr(_) => "err"
@@ -130,10 +173,10 @@ pub fn shell_html(version : String) -> String {
     "<p class=\"hint\">双击单元格可直接编辑，<kbd>Enter</kbd> 提交、<kbd>Esc</kbd> 取消、<kbd>Tab</kbd> 提交并右移；<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 移动，<kbd>Del</kbd> 清空，<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销、<kbd>Ctrl</kbd>+<kbd>Y</kbd> 重做。选中格子时，<span class=\"k-pred\">蓝框</span>是它的输入，<span class=\"k-succ\">橙框</span>是它的下游。内容自动存到浏览器本地，也可以导出 CSV。<span class=\"persist\" id=\"persist-note\"></span></p></section>",
   )
   sb.write_string(
-    "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\" aria-live=\"polite\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\" aria-live=\"polite\"></div></section>",
+    "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\" aria-live=\"polite\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\" aria-live=\"polite\"></div><div class=\"stats\" id=\"stats\"></div></section>",
   )
   sb.write_string(
-    "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p></section>",
+    "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p><p class=\"ring-note\" id=\"ring-note\"></p></section>",
   )
   sb.write_string(
     "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol></section>",
@@ -279,6 +322,7 @@ pub fn render_grid(a : App) -> Unit {
     width,
     a.sheet.rows,
   )
+  let ring = ring_marks(a, first, width)
   let mut writes = 0
   for r in 0..<a.sheet.rows {
     for i in 0..<width {
@@ -297,6 +341,7 @@ pub fn render_grid(a : App) -> Unit {
       let single = sc1 == sc2 && sr1 == sr2
       let cls = value_class(v) +
         (if in_sel { " sel" } else { "" }) +
+        (if ring[slot] { " ring" } else { "" }) +
         (if !single {
           ""
         } else if preds[slot] {
@@ -490,6 +535,10 @@ pub fn render_side(a : App) -> Unit {
   if !absent(timing) {
     set_html(timing, timing_html(a))
   }
+  let stats = qs("#stats")
+  if !absent(stats) {
+    set_html(stats, stats_html(a))
+  }
   let gen = qs("#gen")
   if !absent(gen) {
     set_html(gen, "generation \{rep.gen}")
@@ -497,6 +546,10 @@ pub fn render_side(a : App) -> Unit {
   let graph = qs("#graph")
   if !absent(graph) {
     set_html(graph, graph_html(a))
+  }
+  let ring_note = qs("#ring-note")
+  if !absent(ring_note) {
+    set_html(ring_note, ring_note_html(a))
   }
   let prov = qs("#prov")
   if !absent(prov) {

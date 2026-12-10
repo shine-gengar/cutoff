@@ -634,6 +634,37 @@ async function main() {
     `F2=${await cellText(5, 1)}`,
   );
 
+  // --- the loop, and the engine's own numbers ------------------------------
+  // 循环引用 writes =C2 into B2 and =B2 into C2: a two-cell ring, which the grid
+  // marks with dashed edges and the panel spells out. A cell beside it must stay
+  // unmarked — "on the loop" and "fed by the loop" are different facts.
+  await evaluate(`document.querySelector('[data-inject="cycle"]').click()`);
+  await sleep(400);
+  await pick(1, 1);
+  const ringNote = await text("#ring-note");
+  check(
+    "a cycle is spelled out as the loop it is",
+    ringNote.includes("环") && ringNote.includes("B2") && ringNote.includes("C2"),
+    `note=${ringNote}`,
+  );
+  const ringClasses = await evaluate(`(() => {
+    const cls = (c, r) => document.querySelector('td[data-c="' + c + '"][data-r="' + r + '"]').className;
+    return [cls(1, 1), cls(2, 1), cls(3, 1)];
+  })()`);
+  check(
+    "the loop's cells carry the dashed outline, a cell beside it does not",
+    ringClasses[0].includes("ring") &&
+      ringClasses[1].includes("ring") &&
+      !ringClasses[2].includes("ring"),
+    JSON.stringify(ringClasses),
+  );
+  const statsText = await text("#stats");
+  check(
+    "the engine reports its own bookkeeping",
+    /条矩形/.test(statsText) && /最大桶/.test(statsText) && /generation/.test(statsText),
+    `stats=${statsText}`,
+  );
+
   // --- the linked report page ----------------------------------------------
   // The README and the footer both point at ./interop.html as "the independent
   // verification you can open". That is only true if the file travels with the

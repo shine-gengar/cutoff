@@ -419,6 +419,15 @@ tr:nth-child(even) td {
   background: #0e1724;
 }
 
+/* Cells of the loop that runs through the selection. Put before `td.sel` so a
+   selected cell keeps its solid outline; a dashed red edge can only mean "this
+   cell is on the ring", never "the loop feeds this cell" — that one is #CYCLE!.
+*/
+td.ring {
+  outline: 2px dashed var(--cycle);
+  outline-offset: -2px;
+}
+
 td.sel {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -616,6 +625,24 @@ kbd {
 
 .timing .win {
   color: var(--ok);
+}
+
+.ring-note {
+  margin: 6px 0 0;
+  color: var(--cycle);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  min-height: 15px;
+}
+
+/* ---------- engine bookkeeping ---------- */
+
+.stats {
+  margin-top: 8px;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
 }
 
 /* ---------- graph ---------- */

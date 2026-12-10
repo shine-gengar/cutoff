@@ -10,6 +10,8 @@ pub fn col_of_letters(String) -> Int32?
 
 pub fn csv_from_sheet(Sheet) -> String
 
+pub fn cycle_path(Sheet, Int32, Int32) -> Array[(Int32, Int32)]
+
 pub fn demo_chain_rows() -> Array[(Int32, Int32, String)]
 
 pub fn demo_grid_rows(Int32, Int32) -> Array[(Int32, Int32, String)]
@@ -63,6 +65,8 @@ pub fn recompute_all(Sheet) -> RecalcReport
 pub fn set_cell(Sheet, Int32, Int32, String) -> RecalcReport
 
 pub fn set_cells(Sheet, Array[(Int32, Int32, String)]) -> RecalcReport
+
+pub fn sheet_stats(Sheet) -> SheetStats
 
 pub fn shift_formula(String, Int32, Int32) -> String
 
@@ -176,6 +180,15 @@ pub struct Sheet {
   mut gen : Int32
   mut total_recomputes : Int32
   // private fields
+}
+
+pub struct SheetStats {
+  ranges : Int32
+  tombstones : Int32
+  max_bucket : Int32
+  buckets : Int32
+  gen : Int32
+  recomputes : Int32
 }
 
 pub struct TraceEntry {
