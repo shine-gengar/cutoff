@@ -60,7 +60,7 @@ fn value_class(v : @engine.Value) -> String {
 pub fn shell_html(version : String) -> String {
   let sb = StringBuilder()
   sb.write_string(
-    "<header class=\"topbar\"><div class=\"brand\"><span class=\"mark\" aria-hidden=\"true\">◧</span><div><h1>Cutoff</h1><p>MoonBit 增量计算引擎 · 可视化验证台</p></div></div><div class=\"badges\"><span class=\"badge\">MoonBit → ESM</span><span class=\"badge ghost\">v\{html_escape(version)}</span></div></header>",
+    "<header class=\"topbar\"><div class=\"brand\"><span class=\"mark\" aria-hidden=\"true\">◧</span><div><h1>Cutoff</h1><p>MoonBit 增量计算引擎 · 一次编辑：重算了哪些、跳过了哪些、为什么</p></div></div><div class=\"badges\"><span class=\"badge\">MoonBit → ESM</span><span class=\"badge ghost\">v\{html_escape(version)}</span></div></header>",
   )
   sb.write_string(
     "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn\" aria-pressed=\"false\" data-demo=\"invoice\">发票</button><button class=\"btn\" aria-pressed=\"false\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" aria-pressed=\"false\" data-demo=\"grid\">10 万格</button></div>",

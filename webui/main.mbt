@@ -910,15 +910,20 @@ pub fn boot() -> Unit {
         },
         0.0,
       )
-    None => {
-      if !try_restore() {
-        load_demo("invoice")
+    None =>
+      if try_restore() {
+        match query_value(query, "edit") {
+          Some(spec) => apply_edit_query(spec)
+          None => ()
+        }
+      } else {
+        // A first visit lands on the scenario that shows what the engine is for —
+        // an edit whose propagation stops at B1 (recompute 2, skip 10) — rather
+        // than on a table that looks like any other invoice. Returning visitors
+        // still get their own workbook back.
+        load_demo("chain")
+        apply_edit_query("A1=42")
       }
-      match query_value(query, "edit") {
-        Some(spec) => apply_edit_query(spec)
-        None => ()
-      }
-    }
   }
 }
 

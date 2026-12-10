@@ -171,6 +171,23 @@ async function main() {
 
   console.log("ui smoke test");
 
+  // --- the default landing -----------------------------------------------
+  // A first visit (no ?demo=, nothing stored) has to land on the scenario that
+  // shows what the engine is for, not on a table that looks like any invoice.
+  navigation.length = 0;
+  const landing = waitForLoad();
+  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/` });
+  await landing;
+  await waitFor(gridReady);
+  await sleep(300);
+  const landingMeta = await text("#sheet-meta");
+  const landingCounters = await text("#counters");
+  check(
+    "the first visit lands on the cutoff demo",
+    landingMeta.includes("12 × 6") && landingCounters.includes("10"),
+    `meta=${landingMeta} counters=${landingCounters}`,
+  );
+
   // --- load the invoice scenario -------------------------------------------
   navigation.length = 0;
   const loaded = waitForLoad();
