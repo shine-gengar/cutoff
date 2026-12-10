@@ -126,6 +126,50 @@ fn mark_visible(
 }
 
 ///|
+/// The `<col>` list for the current column width. Rewritten on its own when only
+/// the width changes, so a reflow does not cost a table rebuild.
+fn grid_colgroup(a : App, width : Int32) -> String {
+  let sb = StringBuilder()
+  sb.write_string("<col style=\"width:\{ROWHEAD_W}px\">")
+  for i in 0..<width {
+    sb.write_string("<col style=\"width:\{a.cw}px\">")
+    ignore(i)
+  }
+  sb.to_string()
+}
+
+///|
+/// The table shape without any cell content: colgroup, header row, and one empty
+/// `<td>` per visible cell carrying nothing but its coordinates. Written once per
+/// structural change; `render_grid` fills it in afterwards.
+fn grid_skeleton(a : App, first : Int32, width : Int32) -> String {
+  let sb = StringBuilder()
+  sb.write_string("<colgroup>")
+  sb.write_string(grid_colgroup(a, width))
+  sb.write_string("</colgroup><thead><tr><th class=\"corner\"></th>")
+  for i in 0..<width {
+    sb.write_string("<th>\{@engine.letters_of_col(first + i)}</th>")
+  }
+  sb.write_string("</tr></thead><tbody>")
+  for r in 0..<a.sheet.rows {
+    sb.write_string("<tr><th>\{r + 1}</th>")
+    for i in 0..<width {
+      sb.write_string("<td data-c=\"\{first + i}\" data-r=\"\{r}\"></td>")
+    }
+    sb.write_string("</tr>")
+  }
+  sb.write_string("</tbody>")
+  sb.to_string()
+}
+
+///|
+/// Paints the grid. The table is rebuilt only when its *structure* changes — sheet
+/// shape, visible width, first column, column width — and after that a render
+/// writes just the cells whose text, value class, selection or dependency
+/// highlight differs from what is already on screen. Rewriting the whole table on
+/// every keystroke was the largest remaining cost in the page: on the 100k-cell
+/// demo it meant 3000 `<td>` nodes destroyed and recreated for an edit that
+/// changed seven cells.
 pub fn render_grid(a : App) -> Unit {
   let grid = qs("#grid")
   if absent(grid) {
@@ -140,6 +184,32 @@ pub fn render_grid(a : App) -> Unit {
   let first = if a.col_offset > max_first { max_first } else { a.col_offset }
   a.col_offset = first
   a.cw = measure_col_width(width)
+  let slots = width * a.sheet.rows
+  // Column width is deliberately NOT part of the key: it is measured from the
+  // scroll container, and the container's own width settles one frame after a
+  // demo switch (a horizontal scrollbar appears). Putting it in the key made that
+  // one reflow rebuild every cell; instead a changed width rewrites the colgroup,
+  // which is thirteen elements.
+  let key = "\{a.sheet.cols}|\{a.sheet.rows}|\{width}|\{first}"
+  let rebuild = key != a.grid_key || a.grid_cells.length() != slots.to_int()
+  if rebuild {
+    set_html(grid, grid_skeleton(a, first, width))
+    a.grid_cells = []
+    for td in qsa(grid, "td") {
+      a.grid_cells.push(td)
+    }
+    a.grid_sig = Array::make(slots, "")
+    a.grid_key = key
+    a.grid_cw = a.cw
+  } else if a.grid_cw != a.cw {
+    let cols = grid_colgroup(a, width)
+    let cg = qs("#grid colgroup")
+    if !absent(cg) {
+      set_html(cg, cols)
+    }
+    a.grid_cw = a.cw
+  }
+  a.dom_rebuild = rebuild
   // Dependency highlight: outline what the selected cell reads (blue) and what
   // reads it (orange). Recomputed on every render, so it follows edits.
   let preds = mark_visible(
@@ -156,48 +226,47 @@ pub fn render_grid(a : App) -> Unit {
     width,
     a.sheet.rows,
   )
-  let sb = StringBuilder()
-  sb.write_string("<colgroup><col style=\"width:\{ROWHEAD_W}px\">")
-  for i in 0..<width {
-    sb.write_string("<col style=\"width:\{a.cw}px\">")
-    ignore(i)
-  }
-  sb.write_string("</colgroup><thead><tr><th class=\"corner\"></th>")
-  for i in 0..<width {
-    sb.write_string("<th>\{@engine.letters_of_col(first + i)}</th>")
-  }
-  sb.write_string("</tr></thead><tbody>")
+  let mut writes = 0
   for r in 0..<a.sheet.rows {
-    sb.write_string("<tr><th>\{r + 1}</th>")
     for i in 0..<width {
       let c = first + i
+      // A cell being edited holds an <input>; the patch must not overwrite it.
+      if a.editing && c == a.edit_col && r == a.edit_row {
+        continue
+      }
+      let slot = r * width + i
       let v = @engine.value_at(a.sheet, c, r)
       let text = @engine.text_at(a.sheet, c, r)
-      let sel = if c == a.sel_col && r == a.sel_row { " sel" } else { "" }
-      let slot = r * width + i
-      let hl = if preds[slot] {
-        " hl-pred"
-      } else if succs[slot] {
-        " hl-succ"
-      } else {
-        ""
-      }
+      let cls = value_class(v) +
+        (if c == a.sel_col && r == a.sel_row { " sel" } else { "" }) +
+        (if preds[slot] {
+          " hl-pred"
+        } else if succs[slot] {
+          " hl-succ"
+        } else {
+          ""
+        })
       // A tooltip on every cell costs one attribute per rendered cell and repeats
       // text that is already on screen; only the ones that get elided need one.
-      let tip = if text.length() > 12 {
-        " title=\"\{html_escape(text)}\""
-      } else {
-        ""
+      let tip = if text.length() > 12 { html_escape(text) } else { "" }
+      let shown = @engine.to_text(v)
+      let sig = "\{cls}|\{tip}|\{shown}"
+      if rebuild || a.grid_sig[slot] != sig {
+        let td = a.grid_cells[slot]
+        set_attr(td, "class", cls)
+        set_text(td, shown)
+        set_attr(td, "title", tip)
+        a.grid_sig[slot] = sig
+        writes = writes + 1
       }
-      sb.write_string(
-        "<td class=\"\{value_class(v)}\{sel}\{hl}\" data-c=\"\{c}\" data-r=\"\{r}\"\{tip}>\{html_escape(@engine.to_text(v))}</td>",
-      )
     }
-    sb.write_string("</tr>")
   }
-  sb.write_string("</tbody>")
+  a.dom_writes = writes
+  // The write count belongs next to the grid it describes, and it is updated
+  // here rather than in render_status because selecting a cell re-renders the
+  // grid without going through status.
+  write_meta(a)
   set_width(grid, (ROWHEAD_W + width * a.cw).to_double())
-  set_html(grid, sb.to_string())
   sync_hscroll(a)
 }
 
@@ -226,14 +295,24 @@ pub fn sync_hscroll(a : App) -> Unit {
 }
 
 ///|
-pub fn render_status(a : App) -> Unit {
+/// What the grid panel's heading says: the sheet shape and how many cells the last
+/// render actually wrote. Both are measured; neither is estimated.
+fn meta_html(a : App) -> String {
+  let rebuilt = if a.dom_rebuild { "（整表重建）" } else { "" }
+  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}"
+}
+
+///|
+fn write_meta(a : App) -> Unit {
   let meta = qs("#sheet-meta")
   if !absent(meta) {
-    set_html(
-      meta,
-      "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格",
-    )
+    set_html(meta, meta_html(a))
   }
+}
+
+///|
+pub fn render_status(a : App) -> Unit {
+  write_meta(a)
   let note = qs("#persist-note")
   if !absent(note) {
     set_html(note, html_escape(a.note))
@@ -334,6 +413,8 @@ fn timing_html(a : App) -> String {
     sb.write_string(
       "<div class=\"row\"><span>本次增量</span><span>\{fixed2(a.last_ms)} ms</span></div>",
     )
+    // The grid is patched, not rebuilt: the count lives in the grid heading, next
+    // to the sheet shape it describes.
   }
   if a.has_cmp {
     let ratio = a.cmp_full_ms /

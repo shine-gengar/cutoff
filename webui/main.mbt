@@ -48,6 +48,17 @@ pub struct App {
   mut undo : Array[(Int32, Int32, String)]
   mut redo : Array[(Int32, Int32, String)]
   mut resize_pending : Bool
+  // What the grid currently shows. `grid_key` summarises the structure (sheet
+  // shape, visible width, first column, column width): when it changes the table
+  // is rebuilt and the `<td>` handles are re-queried. Otherwise a render writes
+  // only the cells whose text or class actually differs, which is the difference
+  // between 3000 node writes and a handful on the 100k-cell demo.
+  mut grid_key : String
+  mut grid_cells : Array[Elem]
+  mut grid_sig : Array[String]
+  mut grid_cw : Int32
+  mut dom_writes : Int32
+  mut dom_rebuild : Bool
 }
 
 ///|
@@ -80,6 +91,12 @@ fn new_app() -> App {
     undo: [],
     redo: [],
     resize_pending: false,
+    grid_key: "",
+    grid_cells: [],
+    grid_sig: [],
+    grid_cw: 0,
+    dom_writes: 0,
+    dom_rebuild: true,
   }
 }
 
@@ -311,6 +328,13 @@ fn begin_edit(col : Int32, row : Int32) -> Unit {
   a.editing = true
   a.edit_col = col
   a.edit_row = row
+  // The cell is about to hold an <input>, so whatever the patch believes is on
+  // screen there is wrong. An empty signature is not one any cell can produce,
+  // which forces the next render to write this cell back.
+  let slot = row * visible_cols(a) + (col - a.col_offset)
+  if slot >= 0 && slot < a.grid_sig.length() {
+    a.grid_sig[slot.to_int()] = ""
+  }
   add_class(td, "editing")
   set_html(
     td,

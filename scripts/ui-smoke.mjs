@@ -185,6 +185,16 @@ async function main() {
   await sleep(300);
   check("Enter commits the edit", (await text(B2)) === "40", `B2=${await text(B2)}`);
   check("dependent cell recomputed", Number(await text(D2)) === 796, `D2=${await text(D2)}`);
+  // The grid is patched, not rebuilt. One edit on a 168-cell sheet must touch a
+  // handful of cells; before this was measured here, every keystroke rewrote the
+  // whole table.
+  const metaEdit = await text("#sheet-meta");
+  const writesEdit = Number((/渲染写入 (\d+) 格/.exec(metaEdit) || [])[1]);
+  check(
+    "an edit patches the grid instead of rebuilding it",
+    writesEdit > 0 && writesEdit <= 20 && !metaEdit.includes("整表重建"),
+    `meta=${metaEdit}`,
+  );
 
   // --- Escape reverts ------------------------------------------------------
   const beforeEsc = await text(C2);
@@ -264,6 +274,29 @@ async function main() {
   await evaluate(`document.getElementById("reset").click()`);
   await sleep(700);
   check("reset brings the demo back", (await text(B2)) === "12", `B2=${await text(B2)}`);
+
+  // --- incremental render on the 100k sheet --------------------------------
+  // The headline claim of the patched renderer: an edit on a 3000-cell window
+  // writes a handful of nodes, not the whole table.
+  await evaluate(`document.querySelector('[data-demo="grid"]').click()`);
+  await waitFor(`document.querySelectorAll("#grid td").length === 3000`, 20000);
+  await sleep(400);
+  const gridMeta = await text("#sheet-meta");
+  check("the 100k demo paints a full window", gridMeta.includes("100,000"), `meta=${gridMeta}`);
+  const A1 = 'td[data-c="0"][data-r="0"]';
+  await dblclick(A1);
+  await sleep(150);
+  await evaluate(`document.querySelector("td.editing input").value = "123"`);
+  await key("td.editing input", "Enter");
+  await sleep(500);
+  const gridMetaAfter = await text("#sheet-meta");
+  const writes100k = Number((/渲染写入 (\d+) 格/.exec(gridMetaAfter) || [])[1]);
+  check(
+    "an edit on the 100k sheet patches a handful of cells",
+    writes100k > 0 && writes100k <= 20 && !gridMetaAfter.includes("整表重建"),
+    `meta=${gridMetaAfter}`,
+  );
+  check("the edited cell shows its new value", (await text(A1)) === "123", `A1=${await text(A1)}`);
 
   ws.close();
   browser.kill();

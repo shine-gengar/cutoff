@@ -35,6 +35,17 @@ extern "js" fn set_html(el : Elem, html : String) -> Unit =
   #| (el, html) => { el.innerHTML = html; }
 
 ///|
+/// Every `<td>` under `el`, in document order. Used once per structural rebuild,
+/// so an incremental render can write into existing nodes instead of replacing
+/// the table.
+extern "js" fn qsa(el : Elem, sel : String) -> FixedArray[Elem] =
+  #| (el, sel) => Array.from(el.querySelectorAll(sel))
+
+///|
+extern "js" fn set_text(el : Elem, t : String) -> Unit =
+  #| (el, t) => { el.textContent = t; }
+
+///|
 extern "js" fn get_attr(el : Elem, name : String) -> String =
   #| (el, name) => { const v = el.getAttribute(name); return v === null ? "" : String(v); }
 
