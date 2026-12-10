@@ -233,6 +233,14 @@ async function main() {
     landingMeta.includes("12 × 6") && landingCounters.includes("10"),
     `meta=${landingMeta} counters=${landingCounters}`,
   );
+  // The heading carries the measured first-paint time, not an estimate: the bug
+  // this guards against is a number that silently disappears or stops being
+  // written at all.
+  check(
+    "the first paint is timed",
+    /首屏 [0-9]+\.[0-9] ms/.test(landingMeta),
+    `meta=${landingMeta}`,
+  );
 
   // --- load the invoice scenario -------------------------------------------
   navigation.length = 0;

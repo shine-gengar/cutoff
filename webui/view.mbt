@@ -295,11 +295,25 @@ pub fn sync_hscroll(a : App) -> Unit {
 }
 
 ///|
-/// What the grid panel's heading says: the sheet shape and how many cells the last
-/// render actually wrote. Both are measured; neither is estimated.
+/// One decimal place, without going through the engine's cell-number formatting:
+/// this is a millisecond count, not a value.
+fn one_decimal(x : Double) -> String {
+  let scaled : Int32 = (x * 10.0 + 0.5).to_int()
+  "\{scaled / 10}.\{scaled % 10}"
+}
+
+///|
+/// What the grid panel's heading says: the sheet shape, how many cells the last
+/// render actually wrote, and how long the first paint took. All three are
+/// measured; none is estimated.
 fn meta_html(a : App) -> String {
   let rebuilt = if a.dom_rebuild { "（整表重建）" } else { "" }
-  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}"
+  let boot = if a.boot_ms < 0.0 {
+    ""
+  } else {
+    " · 首屏 \{one_decimal(a.boot_ms)} ms"
+  }
+  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{boot}"
 }
 
 ///|

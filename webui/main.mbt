@@ -59,6 +59,9 @@ pub struct App {
   mut grid_cw : Int32
   mut dom_writes : Int32
   mut dom_rebuild : Bool
+  // Milliseconds from `boot()` to the first painted grid. -1 until it is measured,
+  // so the heading says nothing rather than "0 ms".
+  mut boot_ms : Double
 }
 
 ///|
@@ -97,6 +100,7 @@ fn new_app() -> App {
     grid_cw: 0,
     dom_writes: 0,
     dom_rebuild: true,
+    boot_ms: -1.0,
   }
 }
 
@@ -890,6 +894,7 @@ fn apply_edit_query(spec : String) -> Unit {
 /// events, then loads a scenario (or the saved workbook).
 #export_name("boot")
 pub fn boot() -> Unit {
+  let t0 = now_ms()
   let root = by_id("app")
   if absent(root) {
     return
@@ -907,6 +912,7 @@ pub fn boot() -> Unit {
             Some(spec) => apply_edit_query(spec)
             None => ()
           }
+          finish_boot(t0)
         },
         0.0,
       )
@@ -916,6 +922,7 @@ pub fn boot() -> Unit {
           Some(spec) => apply_edit_query(spec)
           None => ()
         }
+        finish_boot(t0)
       } else {
         // A first visit lands on the scenario that shows what the engine is for —
         // an edit whose propagation stops at B1 (recompute 2, skip 10) — rather
@@ -923,8 +930,18 @@ pub fn boot() -> Unit {
         // still get their own workbook back.
         load_demo("chain")
         apply_edit_query("A1=42")
+        finish_boot(t0)
       }
   }
+}
+
+///|
+/// Stops the first-paint clock and rewrites the heading once, so the number in it
+/// is measured rather than estimated.
+fn finish_boot(t0 : Double) -> Unit {
+  let a = app()
+  a.boot_ms = now_ms() - t0
+  render_status(a)
 }
 
 ///|
