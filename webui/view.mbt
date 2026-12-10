@@ -373,7 +373,12 @@ fn meta_html(a : App) -> String {
   } else {
     " · 渲染 \{one_decimal(a.render_ms)} ms"
   }
-  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{boot}\{selection_summary(a)}"
+  let fps = if a.scroll_gap_ms < 0.0 {
+    ""
+  } else {
+    " · 滚动中位帧间隔 \{one_decimal(a.scroll_gap_ms)} ms"
+  }
+  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{fps}\{boot}\{selection_summary(a)}"
 }
 
 ///|

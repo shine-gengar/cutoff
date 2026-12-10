@@ -72,6 +72,11 @@ pub struct App {
   mut dom_rebuild : Bool
   mut render_ms : Double
   mut boot_ms : Double
+  mut scroll_gap_ms : Double
+  mut fps_on : Bool
+  mut fps_gaps : Array[Double]
+  mut fps_last : Double
+  mut fps_start : Double
 }
 
 #external

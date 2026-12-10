@@ -68,6 +68,13 @@ pub struct App {
   // grid. -1 until measured, so the heading says nothing rather than "0 ms".
   mut render_ms : Double
   mut boot_ms : Double
+  // Median gap between paints during the last scroll burst, and the sampling state
+  // that produces it. -1 until a scroll has happened.
+  mut scroll_gap_ms : Double
+  mut fps_on : Bool
+  mut fps_gaps : Array[Double]
+  mut fps_last : Double
+  mut fps_start : Double
 }
 
 ///|
@@ -111,6 +118,11 @@ fn new_app() -> App {
     dom_rebuild: true,
     render_ms: -1.0,
     boot_ms: -1.0,
+    scroll_gap_ms: -1.0,
+    fps_on: false,
+    fps_gaps: [],
+    fps_last: 0.0,
+    fps_start: 0.0,
   }
 }
 
@@ -724,6 +736,37 @@ fn on_dblclick(ev : Event) -> Unit {
 }
 
 ///|
+/// The selection as tab-separated text, which is what every spreadsheet pastes.
+fn selection_tsv(a : App) -> String {
+  let (c1, r1, c2, r2) = sel_rect(a)
+  let sb = StringBuilder()
+  for r in r1..<=r2 {
+    for c in c1..<=c2 {
+      if c > c1 {
+        sb.write_char('\t')
+      }
+      sb.write_string(@engine.text_at(a.sheet, c, r))
+    }
+    if r < r2 {
+      sb.write_char('\n')
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn copy_selection() -> Unit {
+  let a = app()
+  let (c1, r1, c2, r2) = sel_rect(a)
+  ignore(write_clipboard(selection_tsv(a)))
+  let cols = c2 - c1 + 1
+  let rows = r2 - r1 + 1
+  toast(
+    "已复制 \{cols} × \{rows} = \{cols * rows} 格（制表符分隔）",
+  )
+}
+
+///|
 fn on_keydown(ev : Event) -> Unit {
   let a = app()
   let target = ev_target(ev)
@@ -765,6 +808,11 @@ fn on_keydown(ev : Event) -> Unit {
     }
     return
   }
+  if ev_ctrl(ev) && (key == "c" || key == "C") {
+    prevent_default(ev)
+    copy_selection()
+    return
+  }
   if key == "Delete" {
     prevent_default(ev)
     set_cell_ui(a.sel_col, a.sel_row, "")
@@ -772,16 +820,32 @@ fn on_keydown(ev : Event) -> Unit {
   }
   if key == "ArrowUp" {
     prevent_default(ev)
-    select_cell(a.sel_col, a.sel_row - 1)
+    if ev_shift(ev) {
+      extend_selection(a.sel_col2, a.sel_row2 - 1)
+    } else {
+      select_cell(a.sel_col, a.sel_row - 1)
+    }
   } else if key == "ArrowDown" {
     prevent_default(ev)
-    select_cell(a.sel_col, a.sel_row + 1)
+    if ev_shift(ev) {
+      extend_selection(a.sel_col2, a.sel_row2 + 1)
+    } else {
+      select_cell(a.sel_col, a.sel_row + 1)
+    }
   } else if key == "ArrowLeft" {
     prevent_default(ev)
-    select_cell(a.sel_col - 1, a.sel_row)
+    if ev_shift(ev) {
+      extend_selection(a.sel_col2 - 1, a.sel_row2)
+    } else {
+      select_cell(a.sel_col - 1, a.sel_row)
+    }
   } else if key == "ArrowRight" {
     prevent_default(ev)
-    select_cell(a.sel_col + 1, a.sel_row)
+    if ev_shift(ev) {
+      extend_selection(a.sel_col2 + 1, a.sel_row2)
+    } else {
+      select_cell(a.sel_col + 1, a.sel_row)
+    }
   }
 }
 
@@ -821,6 +885,48 @@ fn on_hscroll(ev : Event) -> Unit {
   if clamped != a.col_offset {
     a.col_offset = clamped
     render_grid(a)
+  }
+  // The bar only fires while the user is dragging it, so this is also where a
+  // scroll burst starts: sample the frames it produces and put the number in the
+  // heading.
+  start_fps_sample()
+}
+
+///|
+/// Counts paints for 400ms after a scroll begins. `requestAnimationFrame` fires
+/// once per painted frame, so the count is what the user actually saw, not what a
+/// timer could schedule.
+fn start_fps_sample() -> Unit {
+  let a = app()
+  if a.fps_on {
+    return
+  }
+  a.fps_on = true
+  a.fps_gaps = []
+  a.fps_start = now_ms()
+  a.fps_last = a.fps_start
+  sample_fps_frame()
+}
+
+///|
+fn sample_fps_frame() -> Unit {
+  let a = app()
+  let now = now_ms()
+  a.fps_gaps.push(now - a.fps_last)
+  a.fps_last = now
+  let elapsed = now - a.fps_start
+  if elapsed >= 400.0 {
+    a.fps_on = false
+    let gaps = a.fps_gaps
+    gaps.sort_by((x, y) => if x < y { -1 } else if x > y { 1 } else { 0 })
+    a.scroll_gap_ms = if gaps.length() == 0 {
+      0.0
+    } else {
+      gaps[gaps.length() / 2]
+    }
+    render_status(a)
+  } else {
+    on_frame(sample_fps_frame)
   }
 }
 

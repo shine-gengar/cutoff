@@ -110,6 +110,36 @@ extern "js" fn click_el(el : Elem) -> Unit =
   #| (el) => { el.click(); }
 
 ///|
+/// Runs `cb` before the browser's next paint. Used to sample how many frames a
+/// scroll actually produces; a `setTimeout` loop would measure the timer, not the
+/// paint.
+extern "js" fn on_frame(cb : () -> Unit) -> Unit =
+  #| (cb) => { requestAnimationFrame(() => cb()); }
+
+///|
+/// Writes text to the system clipboard. The async clipboard API needs a secure
+/// context (localhost and https qualify) and can refuse; the textarea fallback is
+/// what `document.execCommand("copy")` still offers when it does.
+extern "js" fn write_clipboard(text : String) -> Bool =
+  #| (text) => {
+  #|   if (navigator.clipboard && navigator.clipboard.writeText) {
+  #|     navigator.clipboard.writeText(text).catch(() => {});
+  #|     return true;
+  #|   }
+  #|   const el = document.createElement("textarea");
+  #|   el.value = text;
+  #|   el.setAttribute("readonly", "");
+  #|   el.style.position = "fixed";
+  #|   el.style.opacity = "0";
+  #|   document.body.appendChild(el);
+  #|   el.select();
+  #|   let ok = false;
+  #|   try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  #|   el.remove();
+  #|   return ok;
+  #| }
+
+///|
 extern "js" fn add_class(el : Elem, c : String) -> Unit =
   #| (el, c) => { el.classList.add(c); }
 

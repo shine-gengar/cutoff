@@ -199,6 +199,17 @@ async function main() {
     evaluate(
       `document.querySelector(${JSON.stringify(target)}).dispatchEvent(new KeyboardEvent("keydown",{key:${JSON.stringify(k)},bubbles:true}))`,
     );
+  // Keyboard events with modifiers, on the body: the page delegates keydown on
+  // the document, so Ctrl+C and Shift+Arrow are the same event a user produces.
+  const keyWith = (k, mods = {}) => {
+    const extra = Object.entries(mods)
+      .map(([name, value]) => `${name}:${value}`)
+      .join(",");
+    const init = `{key:${JSON.stringify(k)}${extra ? `,${extra}` : ""},bubbles:true}`;
+    return evaluate(
+      `document.body.dispatchEvent(new KeyboardEvent("keydown",${init}))`,
+    );
+  };
   // The page defers a `?demo=` load by one task so the shell can paint first, so a
   // fixed sleep races the grid on a busy runner. Poll for the thing we need.
   const waitFor = async (expression, timeout = 10000) => {
@@ -280,6 +291,38 @@ async function main() {
   const collapsed = await text("#sheet-meta");
   check("a click collapses the selection", !/选区/.test(collapsed), `meta=${collapsed}`);
 
+  // Ctrl+C copies the rectangle as tab-separated text -- the shape every
+  // spreadsheet pastes -- and says so in the toast.
+  await evaluate(`(() => {
+    const q = (s) => document.querySelector(s);
+    q('td[data-c="0"][data-r="0"]').dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    q('td[data-c="2"][data-r="2"]').dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  })()`);
+  await sleep(200);
+  await keyWith("c", { ctrlKey: true });
+  await sleep(300);
+  const copyToast = await text("#toast");
+  check(
+    "Ctrl+C copies the selection",
+    /已复制 3 × 3 = 9 格/.test(copyToast),
+    `toast=${copyToast}`,
+  );
+
+  // Shift+arrows grow the rectangle from the anchor, without a mouse.
+  await evaluate(`document.querySelector('td[data-c="1"][data-r="1"]').click()`);
+  await sleep(200);
+  for (const k of ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown"]) {
+    await keyWith(k, { shiftKey: true });
+  }
+  await sleep(300);
+  const shiftMeta = await text("#sheet-meta");
+  check(
+    "Shift+arrows extend the selection",
+    /选区 3 × 3 = 9 格/.test(shiftMeta),
+    `meta=${shiftMeta}`,
+  );
+
   // --- double-click editing ------------------------------------------------
   await dblclick(B2);
   await sleep(150);
@@ -335,15 +378,6 @@ async function main() {
   );
 
   // --- undo / redo ---------------------------------------------------------
-  const keyWith = (k, mods = {}) => {
-    const extra = Object.entries(mods)
-      .map(([name, value]) => `${name}:${value}`)
-      .join(",");
-    const init = `{key:${JSON.stringify(k)}${extra ? `,${extra}` : ""},bubbles:true}`;
-    return evaluate(
-      `document.body.dispatchEvent(new KeyboardEvent("keydown",${init}))`,
-    );
-  };
   await keyWith("z", { ctrlKey: true });
   await sleep(400);
   check("Ctrl+Z undoes the last edit", (await text(C2)) === "", `C2=${await text(C2)}`);
@@ -457,6 +491,18 @@ async function main() {
     "a scroll re-renders and is timed",
     /渲染 [0-9]+\.[0-9] ms/.test(scrollMeta),
     `meta=${scrollMeta}`,
+  );
+  // The frame sampler runs for 400ms after a scroll; poll for its number instead
+  // of sleeping a guess.
+  let fpsMeta = await text("#sheet-meta");
+  for (let i = 0; i < 20 && !/滚动中位帧间隔/.test(fpsMeta); i++) {
+    await sleep(250);
+    fpsMeta = await text("#sheet-meta");
+  }
+  check(
+    "a scroll reports its median frame gap",
+    /滚动中位帧间隔 [0-9]+\.[0-9] ms/.test(fpsMeta),
+    `meta=${fpsMeta}`,
   );
 
   ws.close();
