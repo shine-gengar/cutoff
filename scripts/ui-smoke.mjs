@@ -346,7 +346,14 @@ try {
   await main();
 } catch (err) {
   failures++;
-  console.error(`ui smoke test crashed: ${err.message}`);
+  // A crash is not a failed check, so it would otherwise leave no annotation at
+  // all: job logs need admin rights, annotations do not. Keep the message on one
+  // line and short enough to survive an annotation.
+  const message = String(err && err.message ? err.message : err)
+    .replace(/\r?\n/g, " ")
+    .slice(0, 400);
+  console.error(`ui smoke test crashed: ${message}`);
+  console.log(`::error title=ui smoke crashed::${message}`);
 }
 
 for (const dir of [profile, downloads]) {
