@@ -470,6 +470,7 @@ fn floor_double(x : Double) -> Double {
 fn eval_ast(ast : Ast, values : Array[Value], cols : Int32) -> Value {
   match ast {
     ALit(v) => v
+    AOmitted => VNum(0.0)
     ARef(c, r) => read_cell(values, cols, c, r)
     ARange(_, _, _, _) => VErr(EType)
     AUnary(op, inner) =>

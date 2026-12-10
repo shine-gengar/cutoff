@@ -26,7 +26,10 @@ pub enum UnOp {
 }
 
 ///|
-/// A parsed formula: literal, cell, range, call, binary or unary node.
+/// A parsed formula: literal, cell, range, call, binary, unary, or an argument
+/// slot the caller left empty. Excel reads the empty slot as zero, so the parser
+/// keeps a node for it (`=IF(a,,b)`) instead of rejecting the formula; see
+/// `parse_args` in `parser.mbt`.
 pub enum Ast {
   ALit(Value)
   ARef(Int32, Int32)
@@ -34,6 +37,7 @@ pub enum Ast {
   AUnary(UnOp, Ast)
   ABinary(BinOp, Ast, Ast)
   ACall(String, Array[Ast])
+  AOmitted
 }
 
 ///|
@@ -44,6 +48,7 @@ fn collect_refs(
 ) -> Unit {
   match ast {
     ALit(_) => ()
+    AOmitted => ()
     ARef(c, r) => cells.push((c, r))
     ARange(c1, r1, c2, r2) => ranges.push((c1, r1, c2, r2))
     AUnary(_, a) => collect_refs(a, cells, ranges)
@@ -81,6 +86,7 @@ fn bin_op_text(op : BinOp) -> String {
 fn ast_text(ast : Ast) -> String {
   match ast {
     ALit(v) => to_text(v)
+    AOmitted => ""
     ARef(c, r) => cell_name(c, r)
     ARange(c1, r1, c2, r2) => "\{cell_name(c1, r1)}:\{cell_name(c2, r2)}"
     AUnary(op, a) =>

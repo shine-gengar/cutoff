@@ -197,3 +197,71 @@ test "a criteria formula is wired into the dependency graph" {
   assert_eq(outside.visited, 1)
   assert_true(value_eq(value_at(sheet, 6, 0), VNum(13.0)))
 }
+
+///|
+test "an omitted argument reads as zero, inside a call only" {
+  let sheet = fixture()
+  // Excel's rule: an empty slot between commas is the number 0.
+  want_num(sheet, "=IF(1>0,,2)", 0.0)
+  want_num(sheet, "=IF(1>2,,2)", 2.0)
+  want_num(sheet, "=IF(1>0,5,)", 5.0)
+  want_num(sheet, "=SUM(1,,2)", 3.0)
+  want_num(sheet, "=SUM(,)", 0.0)
+  // Two empty slots in one call is still a call with two arguments.
+  want_num(sheet, "=IF(1>2,,)", 0.0)
+  // A dangling operator is not an empty slot: it stays a syntax error.
+  want_err(sheet, "=1+", EParse)
+  want_err(sheet, "=SUM(1 2)", EParse)
+  // The parser keeps the slot instead of inventing a literal, so the formula
+  // text round-trips with the hole still in it.
+  let kept = match parse_formula("=IF(1>0,,2)") {
+    Ok(ACall(_, args)) => args.length() == 3 && args[1] is AOmitted
+    _ => false
+  }
+  assert_true(
+    kept,
+    msg="the second argument of =IF(1>0,,2) is not kept as omitted",
+  )
+  let text = match parse_formula("=IF(1>0,,2)") {
+    Ok(ast) => ast_text(ast)
+    Err(_) => "#PARSE!"
+  }
+  assert_eq(text, "IF((1>0),,2)")
+}
+
+///|
+test "SUMIF adds the matching cells of a sum_range" {
+  let sheet = new_sheet(8, 8)
+  // A is the criterion column, B the numbers, C the same shape with a text hole,
+  // D the same shape with a broken cell in the second row.
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "2"))
+  ignore(set_cell(sheet, 0, 2, "3"))
+  ignore(set_cell(sheet, 0, 3, "x"))
+  ignore(set_cell(sheet, 1, 0, "10"))
+  ignore(set_cell(sheet, 1, 1, "20"))
+  ignore(set_cell(sheet, 1, 2, "30"))
+  ignore(set_cell(sheet, 1, 3, "40"))
+  ignore(set_cell(sheet, 2, 0, "10"))
+  ignore(set_cell(sheet, 2, 1, "y"))
+  ignore(set_cell(sheet, 2, 2, "30"))
+  ignore(set_cell(sheet, 2, 3, "40"))
+  ignore(set_cell(sheet, 3, 0, "10"))
+  ignore(set_cell(sheet, 3, 1, "=1/0"))
+  ignore(set_cell(sheet, 3, 2, "30"))
+  ignore(set_cell(sheet, 3, 3, "40"))
+  // Rows 2 and 3 of A match ">1", so rows 2 and 3 of B are added.
+  want_num(sheet, "=SUMIF(A1:A4,\">1\",B1:B4)", 50.0)
+  // The two-argument form still adds what it matched in the criterion range.
+  want_num(sheet, "=SUMIF(A1:A4,\">1\")", 5.0)
+  // Text in a matched sum cell adds nothing; a broken one is the result.
+  want_num(sheet, "=SUMIF(A1:A4,\">1\",C1:C4)", 30.0)
+  want_err(sheet, "=SUMIF(A1:A4,\">1\",D1:D4)", EDiv0)
+  // A positional pair has to line up. Excel stretches a single cell across the
+  // rectangle; this engine says the call is ambiguous instead of guessing.
+  want_err(sheet, "=SUMIF(A1:A4,\">1\",B1)", EValue)
+  // COUNTIF has no third argument.
+  want_err(sheet, "=COUNTIF(A1:A4,\">1\",B1:B4)", EValue)
+  // The criterion still decides who is counted, not the sum range.
+  want_num(sheet, "=COUNTIF(A1:A4,\">1\")", 2.0)
+}

@@ -175,6 +175,10 @@ fn parse_unary(p : Parser) -> Result[Ast, ParseError] {
 }
 
 ///|
+/// Argument list of a call. A slot with nothing in it is kept as `AOmitted`
+/// rather than rejected: `=IF(a,,b)` and `=SUM(1,,2)` are empty arguments in
+/// Excel, which reads them as zero. Only a slot can be empty — a dangling
+/// operator (`=1+`) is still a syntax error.
 fn parse_args(p : Parser) -> Result[Array[Ast], ParseError] {
   let args : Array[Ast] = []
   if is_rparen(peek(p)) {
@@ -183,9 +187,13 @@ fn parse_args(p : Parser) -> Result[Array[Ast], ParseError] {
   }
   let mut go = true
   while go {
-    match parse_expr(p, 0) {
-      Err(e) => return Err(e)
-      Ok(a) => args.push(a)
+    match peek(p) {
+      TComma | TRParen => args.push(AOmitted)
+      _ =>
+        match parse_expr(p, 0) {
+          Err(e) => return Err(e)
+          Ok(a) => args.push(a)
+        }
     }
     match peek(p) {
       TComma => advance(p)

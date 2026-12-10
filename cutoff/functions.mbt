@@ -248,17 +248,25 @@ fn crit_is_ne(op : CritOp) -> Bool {
 }
 
 ///|
-/// `SUMIF(range, criteria)` and `COUNTIF(range, criteria)`. There is no third
-/// `sum_range` argument yet: the positional correspondence it implies needs a
-/// shape compatibility rule that would silently do the wrong thing on mismatched
-/// ranges, and guessing is worse than reporting `#VALUE!`.
+/// `SUMIF(range, criteria)` and `SUMIF(range, criteria, sum_range)`, plus
+/// `COUNTIF(range, criteria)`.
+///
+/// The third argument is positional: cell *i* of `sum_range` is added when cell
+/// *i* of `range` matches, so the two must have the same shape. Excel stretches a
+/// single-cell `sum_range` across the matched rectangle; this engine reports
+/// `#VALUE!` instead, because guessing which cells were meant is worse than
+/// saying the call is ambiguous.
+///
+/// A matched cell that holds an error makes the result that error, as in Excel. An
+/// error inside the *criterion* range never matches and is skipped — that
+/// difference is what the cross-engine comparison pointed out (docs/interop.md).
 fn eval_criteria_fn(
   name : String,
   args : Array[Ast],
   values : Array[Value],
   cols : Int32,
 ) -> Value {
-  if args.length() != 2 {
+  if args.length() < 2 || args.length() > (if name == "SUMIF" { 3 } else { 2 }) {
     return VErr(EValue)
   }
   let crit = match crit_parse(eval_ast(args[1], values, cols)) {
@@ -266,6 +274,15 @@ fn eval_criteria_fn(
     Ok(c) => c
   }
   let picked = collect_values([args[0]], values, cols)
+  let targets = if args.length() == 3 {
+    let sums = collect_values([args[2]], values, cols)
+    if sums.length() != picked.length() {
+      return VErr(EValue)
+    }
+    Some(sums)
+  } else {
+    None
+  }
   // An error cell is not a candidate for any criterion: it is skipped rather
   // than propagated. That is Excel's behaviour, it is what COUNT and COUNTA do
   // with a broken cell, and the cross-engine comparison is what pointed the
@@ -276,9 +293,18 @@ fn eval_criteria_fn(
     let v = picked[i]
     if crit_match(crit, v) {
       hits = hits + 1
-      match v {
-        VNum(x) => sum = sum + x
-        _ => ()
+      match targets {
+        Some(t) =>
+          match t[i] {
+            VNum(x) => sum = sum + x
+            VErr(e) => return VErr(e)
+            _ => ()
+          }
+        None =>
+          match v {
+            VNum(x) => sum = sum + x
+            _ => ()
+          }
       }
     }
   }
