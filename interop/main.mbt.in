@@ -103,6 +103,25 @@ fn gen_range_before(rng : Rng, i : Int32) -> String? {
 }
 
 ///|
+/// Two rectangles of the same shape, both strictly above `i`: the criterion range
+/// and the sum range of a three-argument `SUMIF`. Same shape keeps the positional
+/// pairing unambiguous, which is the rule this engine enforces.
+fn gen_range_pair(rng : Rng, i : Int32) -> (String, String)? {
+  let row = i / COLS
+  if row == 0 {
+    return None
+  }
+  let lo = rng.below(row)
+  let h = 1 + rng.below(row - lo)
+  let w = 1 + rng.below(COLS)
+  let c1 = rng.below(COLS - w + 1)
+  let c2 = rng.below(COLS - w + 1)
+  let first = cell_name(c1, lo) + ":" + cell_name(c1 + w - 1, lo + h - 1)
+  let second = cell_name(c2, lo) + ":" + cell_name(c2 + w - 1, lo + h - 1)
+  Some((first, second))
+}
+
+///|
 fn gen_criteria(rng : Rng) -> String {
   let pick = rng.below(100)
   if pick < 30 {
@@ -146,14 +165,31 @@ fn gen_formula(rng : Rng, i : Int32) -> String {
       None => "=" + name + "(" + gen_operand(rng, i) + ")"
     }
   } else if pick < 70 {
-    // Criterion matching: the part of the semantic surface the first pass did
-    // not touch at all.
-    match gen_range_before(rng, i) {
-      Some(r) => {
-        let name = if rng.below(2) == 0 { "SUMIF" } else { "COUNTIF" }
-        "=" + name + "(" + r + "," + gen_criteria(rng) + ")"
+    // Criterion matching, including the three-argument SUMIF: both engines have
+    // it now, so the corpus can cover the criterion semantics of the sum range
+    // as well as the count.
+    if rng.below(2) == 0 {
+      match gen_range_pair(rng, i) {
+        Some(pair) => {
+          let (crit_range, sum_range) = pair
+          "=SUMIF(" +
+          crit_range +
+          "," +
+          gen_criteria(rng) +
+          "," +
+          sum_range +
+          ")"
+        }
+        None => "=" + gen_operand(rng, i)
       }
-      None => "=" + gen_operand(rng, i)
+    } else {
+      match gen_range_before(rng, i) {
+        Some(r) => {
+          let name = if rng.below(2) == 0 { "SUMIF" } else { "COUNTIF" }
+          "=" + name + "(" + r + "," + gen_criteria(rng) + ")"
+        }
+        None => "=" + gen_operand(rng, i)
+      }
     }
   } else if pick < 85 {
     let names = ["ABS", "INT", "LEN", "UPPER", "LOWER", "TRIM", "NOT"]
