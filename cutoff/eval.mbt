@@ -437,7 +437,12 @@ fn eval_call(
     }
     VStr(sb.to_string())
   } else {
-    VErr(EName)
+    // Text, criterion-matching, and error-handling functions live in
+    // functions.mbt. The aggregates stay here because they share `Acc`.
+    match eval_extra(name, args, values, cols) {
+      Some(v) => v
+      None => VErr(EName)
+    }
   }
 }
 

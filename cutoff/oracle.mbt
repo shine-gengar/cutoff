@@ -149,19 +149,27 @@ fn gen_op(g : Rng) -> String {
 ///|
 fn gen_atom(g : Rng, cols : Int32, rows : Int32) -> String {
   let pick = rng_range(g, 100)
-  if pick < 55 {
+  if pick < 50 {
     let col = rng_range(g, cols)
     let row = rng_range(g, rows)
     cell_name(col, row)
-  } else if pick < 75 {
+  } else if pick < 68 {
     let n = rng_range(g, 20) - 5
     "\{n}"
-  } else if pick < 85 {
+  } else if pick < 78 {
     "SUM(\{cell_name(rng_range(g, cols), rng_range(g, rows))}:\{cell_name(rng_range(g, cols), rng_range(g, rows))})"
-  } else if pick < 92 {
+  } else if pick < 84 {
+    // A rectangle plus a criterion: the differential test has to agree on the
+    // dependency edge as well as on the value.
+    let a = cell_name(rng_range(g, cols), rng_range(g, rows))
+    let b = cell_name(rng_range(g, cols), rng_range(g, rows))
+    "SUMIF(\{a}:\{b},\">\{rng_range(g, 5)}\")"
+  } else if pick < 90 {
     "IF(\{gen_atom(g, cols, rows)}\{gen_op(g)}\{gen_atom(g, cols, rows)},\{rng_range(g, 9)},\{rng_range(g, 9)})"
-  } else {
+  } else if pick < 95 {
     "ROUND(\{rng_range(g, 100)}.{rng_range(g, 99)},\{rng_range(g, 3)})"
+  } else {
+    "LEFT(\{cell_name(rng_range(g, cols), rng_range(g, rows))},\{rng_range(g, 4)})"
   }
 }
 

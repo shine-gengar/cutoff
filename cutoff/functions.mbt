@@ -1,0 +1,450 @@
+// The function catalogue beyond the core aggregates.
+//
+// Every function here is a pure function of its arguments and the sheet, so the
+// incremental engine and the naive oracle cannot disagree about it: both call
+// straight into `eval_ast`. What each one has to get right is therefore its
+// *semantics*, not its scheduling — which is why each one has a row in
+// `functions_wbtest.mbt` rather than a paragraph in a design document.
+//
+// Three rules hold across the whole file, and they are the ones a spreadsheet
+// user will actually trip over:
+//
+//   1. An error in an argument is propagated unchanged, except by `IFERROR`.
+//   2. Arity is checked: too many or too few arguments is `#VALUE!`, never a
+//      silently ignored argument.
+//   3. `MID`/`LEFT`/`RIGHT`/`LEN` count UTF-16 code units, so a Chinese
+//      character is one unit and an emoji is two. That is what the rest of the
+//      engine does (`ch_at`), and being consistent with it beats being right
+//      about grapheme clusters.
+
+///|
+/// Lowercase equivalent, ASCII only, mirroring `upper_of` in util.mbt.
+fn lower_of(c : Char) -> Char {
+  let lower = "abcdefghijklmnopqrstuvwxyz"
+  let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  let mut i = 0
+  while i < 26 {
+    if ch_at(upper, i) == c {
+      return ch_at(lower, i)
+    }
+    i = i + 1
+  }
+  c
+}
+
+///|
+/// ASCII-only case mapping, for the same reason `upper_string` is: the engine
+/// has no Unicode tables and would rather be honest than half-right.
+fn map_case(s : String, up : Bool) -> String {
+  let sb = StringBuilder()
+  for c in s {
+    sb.write_char(if up { upper_of(c) } else { lower_of(c) })
+  }
+  sb.to_string()
+}
+
+///|
+/// Spreadsheet `TRIM`: leading and trailing spaces go, and every run of spaces
+/// inside collapses to one. Tabs and newlines are left alone, matching Excel.
+fn trim_spaces(s : String) -> String {
+  let sb = StringBuilder()
+  let mut pending = false
+  let mut started = false
+  for c in s {
+    if c == ' ' {
+      if started {
+        pending = true
+      }
+    } else {
+      if pending {
+        sb.write_char(' ')
+        pending = false
+      }
+      sb.write_char(c)
+      started = true
+    }
+  }
+  sb.to_string()
+}
+
+///|
+/// One argument as an integer, for the `n` in `LEFT`/`RIGHT`/`MID`. Values are
+/// clamped before the cast so a huge double cannot overflow the conversion.
+fn int_arg(
+  args : Array[Ast],
+  i : Int32,
+  values : Array[Value],
+  cols : Int32,
+) -> Result[Int32, ErrKind] {
+  match to_num(eval_ast(args[i], values, cols)) {
+    Err(e) => Err(e)
+    Ok(x) =>
+      if x != x {
+        Err(EValue)
+      } else if x > 1.0e9 {
+        Ok(1000000000)
+      } else if x < -1.0e9 {
+        Ok(-1000000000)
+      } else {
+        Ok(x.to_int())
+      }
+  }
+}
+
+///|
+/// The right-hand side of a `SUMIF`/`COUNTIF` criterion.
+priv enum CritOp {
+  COpEq
+  COpNe
+  COpLt
+  COpLe
+  COpGt
+  COpGe
+}
+
+///|
+/// A parsed criterion: an operator plus either a number or a piece of text.
+/// `is_blank` distinguishes the criteria `""` and an empty argument from the
+/// number 0, which is the difference between counting empty cells and counting
+/// zeroes.
+priv struct Crit {
+  op : CritOp
+  num : Double
+  text : String
+  is_num : Bool
+  is_blank : Bool
+}
+
+///|
+fn crit_of_number(op : CritOp, x : Double) -> Crit {
+  Crit::{ op, num: x, text: "", is_num: true, is_blank: false, }
+}
+
+///|
+fn crit_of_text(op : CritOp, s : String) -> Crit {
+  Crit::{ op, num: 0.0, text: s, is_num: false, is_blank: s.length() == 0, }
+}
+
+///|
+/// Parses `">=3"`, `"<>x"`, `"hello"`, `3`, `TRUE`. A two-character operator is
+/// checked before the one-character one, so `>=` never parses as `>` followed by
+/// the text `=3`.
+fn crit_parse(v : Value) -> Result[Crit, ErrKind] {
+  match v {
+    VErr(e) => Err(e)
+    VNum(x) => Ok(crit_of_number(COpEq, x))
+    VBool(b) => Ok(crit_of_text(COpEq, if b { "TRUE" } else { "FALSE" }))
+    VBlank => Ok(crit_of_text(COpEq, ""))
+    VStr(s) => {
+      let t = trim_spaces_edges(s)
+      let mut op = COpEq
+      let mut rest = t
+      if t.length() >= 2 && ch_at(t, 0) == '<' && ch_at(t, 1) == '=' {
+        op = COpLe
+        rest = t[2:].trim().to_owned()
+      } else if t.length() >= 2 && ch_at(t, 0) == '>' && ch_at(t, 1) == '=' {
+        op = COpGe
+        rest = t[2:].trim().to_owned()
+      } else if t.length() >= 2 && ch_at(t, 0) == '<' && ch_at(t, 1) == '>' {
+        op = COpNe
+        rest = t[2:].trim().to_owned()
+      } else if t.length() >= 1 && ch_at(t, 0) == '>' {
+        op = COpGt
+        rest = t[1:].trim().to_owned()
+      } else if t.length() >= 1 && ch_at(t, 0) == '<' {
+        op = COpLt
+        rest = t[1:].trim().to_owned()
+      } else if t.length() >= 1 && ch_at(t, 0) == '=' {
+        op = COpEq
+        rest = t[1:].trim().to_owned()
+      }
+      match parse_num(rest) {
+        Some(x) => Ok(crit_of_number(op, x))
+        None => Ok(crit_of_text(op, rest))
+      }
+    }
+  }
+}
+
+///|
+/// Trims leading and trailing whitespace only; `trim_spaces` would also rewrite
+/// the inside of a text criterion, which is not what a user typed.
+fn trim_spaces_edges(s : String) -> String {
+  let mut lo = 0
+  let mut hi = s.length()
+  while lo < hi && is_space(ch_at(s, lo)) {
+    lo = lo + 1
+  }
+  while hi > lo && is_space(ch_at(s, hi - 1)) {
+    hi = hi - 1
+  }
+  s[lo:hi].to_owned()
+}
+
+///|
+/// -1, 0 or 1 for the three outcomes of an ordering comparison.
+fn order_of(a : Double, b : Double) -> Int32 {
+  if a < b {
+    -1
+  } else if a > b {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+fn crit_holds(op : CritOp, ord : Int32) -> Bool {
+  match op {
+    COpEq => ord == 0
+    COpNe => ord != 0
+    COpLt => ord < 0
+    COpLe => ord <= 0
+    COpGt => ord > 0
+    COpGe => ord >= 0
+  }
+}
+
+///|
+/// Does one cell value satisfy a criterion? Comparisons happen inside a type:
+/// a number criterion compares with numbers, and every other kind of cell is
+/// only ever "not equal" to it. So `COUNTIF(range,"<>1")` counts the numbers that
+/// are not 1 *and* every text cell — which is what a user means by "not 1" —
+/// while `COUNTIF(range,">1")` never drags text in. An error cell never matches;
+/// the caller has already turned a range containing an error into that error.
+fn crit_match(c : Crit, v : Value) -> Bool {
+  match v {
+    VErr(_) => false
+    VBlank => crit_is_eq(c.op) && c.is_blank
+    VNum(x) =>
+      if c.is_num {
+        crit_holds(c.op, order_of(x, c.num))
+      } else {
+        crit_is_ne(c.op)
+      }
+    other =>
+      if c.is_num {
+        crit_is_ne(c.op)
+      } else {
+        crit_holds(c.op, str_cmp(to_text(other), c.text))
+      }
+  }
+}
+
+///|
+fn crit_is_eq(op : CritOp) -> Bool {
+  match op {
+    COpEq => true
+    _ => false
+  }
+}
+
+///|
+fn crit_is_ne(op : CritOp) -> Bool {
+  match op {
+    COpNe => true
+    _ => false
+  }
+}
+
+///|
+/// `SUMIF(range, criteria)` and `COUNTIF(range, criteria)`. There is no third
+/// `sum_range` argument yet: the positional correspondence it implies needs a
+/// shape compatibility rule that would silently do the wrong thing on mismatched
+/// ranges, and guessing is worse than reporting `#VALUE!`.
+fn eval_criteria_fn(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  if args.length() != 2 {
+    return VErr(EValue)
+  }
+  let crit = match crit_parse(eval_ast(args[1], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(c) => c
+  }
+  let picked = collect_values([args[0]], values, cols)
+  // An error anywhere in the range wins, exactly as it does for SUM: a total
+  // that quietly skipped a broken cell would be the worse answer.
+  for i in 0..<picked.length() {
+    match picked[i] {
+      VErr(e) => return VErr(e)
+      _ => ()
+    }
+  }
+  let mut hits = 0
+  let mut sum = 0.0
+  for i in 0..<picked.length() {
+    let v = picked[i]
+    if crit_match(crit, v) {
+      hits = hits + 1
+      match v {
+        VNum(x) => sum = sum + x
+        _ => ()
+      }
+    }
+  }
+  if name == "COUNTIF" {
+    VNum(hits.to_double())
+  } else {
+    VNum(sum)
+  }
+}
+
+///|
+/// `LEFT(text, n)`, `RIGHT(text, n)`, `MID(text, start, n)`. `n` defaults to 1
+/// for both ends, as in Excel; a negative count is `#VALUE!` rather than an
+/// inferred direction, and counts past the end of the string clamp.
+fn eval_slice(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  if args.length() < 1 || args.length() > 3 {
+    return VErr(EValue)
+  }
+  let text = to_text(eval_ast(args[0], values, cols))
+  let len = text.length()
+  if name == "MID" {
+    if args.length() != 3 {
+      return VErr(EValue)
+    }
+    let start = match int_arg(args, 1, values, cols) {
+      Err(e) => return VErr(e)
+      Ok(x) => x
+    }
+    let take = match int_arg(args, 2, values, cols) {
+      Err(e) => return VErr(e)
+      Ok(x) => x
+    }
+    if start < 1 || take < 0 {
+      return VErr(EValue)
+    }
+    let lo = start - 1
+    if lo >= len || take == 0 {
+      return VStr("")
+    }
+    let hi = if take > len - lo { len } else { lo + take }
+    return VStr(text[lo.to_int():hi.to_int()].to_owned())
+  }
+  let take = if args.length() >= 2 {
+    match int_arg(args, 1, values, cols) {
+      Err(e) => return VErr(e)
+      Ok(x) => x
+    }
+  } else {
+    1
+  }
+  if take < 0 {
+    return VErr(EValue)
+  }
+  let n = if take > len { len } else { take }
+  if name == "RIGHT" {
+    VStr(text[(len - n).to_int():len.to_int()].to_owned())
+  } else {
+    VStr(text[:n.to_int()].to_owned())
+  }
+}
+
+///|
+/// `PRODUCT(a, b, ...)`: multiplication with SUM's rules — blanks and text are
+/// skipped, errors propagate, and no numeric argument at all yields 0 the way
+/// Excel does, rather than the empty product 1 that would surprise a user.
+fn eval_product(
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  let picked = collect_values(args, values, cols)
+  let mut acc = 1.0
+  let mut numeric = 0
+  for i in 0..<picked.length() {
+    match picked[i] {
+      VErr(e) => return VErr(e)
+      VNum(x) => {
+        acc = acc * x
+        numeric = numeric + 1
+      }
+      _ => ()
+    }
+  }
+  if numeric == 0 {
+    VNum(0.0)
+  } else {
+    VNum(acc)
+  }
+}
+
+///|
+/// `MOD(a, b)`: the remainder with the sign of the divisor, which is what
+/// `a - b*floor(a/b)` gives and what `%` does not for negative operands.
+fn eval_mod(a : Double, b : Double) -> Value {
+  if b == 0.0 {
+    VErr(EDiv0)
+  } else {
+    VNum(a - b * floor_double(a / b))
+  }
+}
+
+///|
+/// Dispatch for everything not handled in `eval_call`. Returning `None` leaves
+/// the name to be reported as `#NAME?`.
+fn eval_extra(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value? {
+  if name == "SUMIF" || name == "COUNTIF" {
+    return Some(eval_criteria_fn(name, args, values, cols))
+  }
+  if name == "LEFT" || name == "RIGHT" || name == "MID" {
+    return Some(eval_slice(name, args, values, cols))
+  }
+  if name == "PRODUCT" {
+    return Some(eval_product(args, values, cols))
+  }
+  if name == "IFERROR" {
+    if args.length() != 2 {
+      return Some(VErr(EValue))
+    }
+    let v = eval_ast(args[0], values, cols)
+    return Some(
+      match v {
+        VErr(_) => eval_ast(args[1], values, cols)
+        _ => v
+      },
+    )
+  }
+  if name == "MOD" {
+    if args.length() != 2 {
+      return Some(VErr(EValue))
+    }
+    let a = match to_num(eval_ast(args[0], values, cols)) {
+      Err(e) => return Some(VErr(e))
+      Ok(x) => x
+    }
+    let b = match to_num(eval_ast(args[1], values, cols)) {
+      Err(e) => return Some(VErr(e))
+      Ok(x) => x
+    }
+    return Some(eval_mod(a, b))
+  }
+  if name == "UPPER" || name == "LOWER" || name == "TRIM" {
+    if args.length() != 1 {
+      return Some(VErr(EValue))
+    }
+    let s = to_text(eval_ast(args[0], values, cols))
+    if name == "UPPER" {
+      return Some(VStr(map_case(s, true)))
+    }
+    if name == "LOWER" {
+      return Some(VStr(map_case(s, false)))
+    }
+    return Some(VStr(trim_spaces(s)))
+  }
+  None
+}

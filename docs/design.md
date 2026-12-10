@@ -64,7 +64,8 @@
 | `cutoff/engine.mbt` | 表结构、边与索引、一次编辑的完整流程、报告 |
 | `cutoff/refs.mbt` | 从 AST 提取依赖（单元格 + 区间） |
 | `cutoff/parser.mbt` / `lexer.mbt` | 递归下降解析、优先级、深度上限 |
-| `cutoff/eval.mbt` | 求值与 15 个函数 |
+| `cutoff/eval.mbt` | 求值、聚合、比较与 `IF` |
+| `cutoff/functions.mbt` | 文本、条件计数、`PRODUCT`/`MOD`/`IFERROR` |
 | `cutoff/value.mbt` | 值类型、错误、比较与格式化 |
 | `cutoff/csv.mbt` | CSV 导入导出（不依赖 DOM，所以留在引擎侧） |
 | `cutoff/oracle.mbt` | 朴素全量实现，只用于对拍 |

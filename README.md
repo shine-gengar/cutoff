@@ -13,7 +13,7 @@
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
 ```bash
-moon test                    # 44 个测试
+moon test                    # 52 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
@@ -121,7 +121,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端——窄屏会自动减少可见列数（最少 4 列），但这不是一个移动端产品。
 
-公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，15 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、IF、AND、OR、NOT、ABS、ROUND、INT、LEN、CONCAT；`AVG` 是 `AVERAGE` 的别名）。`^` 的指数限定为整数且不超过 64。`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
+公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，26 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、COUNTIF、PRODUCT、IF、IFERROR、AND、OR、NOT、ABS、ROUND、INT、MOD、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64。`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
 区间索引是按列分桶加目标格索引，不是区间树。矩形数量到几百这个量级没问题，上万条要换数据结构，`engine.mbt` 里注了改哪里。
 
@@ -173,7 +173,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **怎么验证 AI 写的代码**
 
-- 44 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、以及表格尺寸上限的边界；
+- 52 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、以及表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 17 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
