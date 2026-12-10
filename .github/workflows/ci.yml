@@ -113,10 +113,12 @@ jobs:
         run: node scripts/ui-smoke.mjs
 
   # Compares this engine's answers with buguoshixc/mooncalc on the same sheets.
-  # It reports rather than gates: a disagreement is a fact about two
-  # implementations, and docs/interop.md classifies them. The harness lives as
-  # templates because a directory with a moon.pkg inside this module would pull
-  # mooncalc into the published dependency graph.
+  # The harness gates the *recorded* numbers, not the agreement rate: a
+  # disagreement is a fact about two implementations and docs/interop.md
+  # classifies them, but a number moving silently is the failure this job
+  # catches. The harness lives as templates because a directory with a
+  # moon.pkg inside this module would pull mooncalc into the published
+  # dependency graph.
   interop:
     name: cross-engine comparison (ubuntu-latest)
     runs-on: ubuntu-latest
@@ -126,7 +128,7 @@ jobs:
       - name: Install MoonBit toolchain
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
-      - name: evaluate the same sheets with both engines
+      - name: evaluate the same sheets with both engines, and hold the numbers
         shell: bash
         run: |
           set -uo pipefail

@@ -499,6 +499,41 @@ fn refs_of(text : String) -> Array[(Int32, Int32)] {
 }
 
 ///|
+///|
+/// Every number docs/interop.md quotes, in one line:
+///
+///   evaluations | same | close | number | text | error kind | cycles | shape |
+///   we raise | they raise | neither | top six functions
+///
+/// The gate compares this against a recorded string instead of eleven `if`s: any
+/// single number moving stops CI, and the two lines it prints say which one.
+fn signature(
+  cells : Int32,
+  counters : Array[Int32],
+  shape_side : Array[Int32],
+  by_func : Array[(String, Int32)],
+) -> String {
+  let sb = StringBuilder()
+  sb.write_string("\{cells}")
+  let mut i = 0
+  while i < counters.length() {
+    sb.write_string("|\{counters[i]}")
+    i = i + 1
+  }
+  let mut j = 0
+  while j < shape_side.length() {
+    sb.write_string("|\{shape_side[j]}")
+    j = j + 1
+  }
+  let mut k = 0
+  while k < by_func.length() && k < 6 {
+    sb.write_string("|\{by_func[k].0}=\{by_func[k].1}")
+    k = k + 1
+  }
+  sb.to_string()
+}
+
+///|
 fn main {
   let rng = Rng::{ s: 20261212, }
   let sheets = 300
@@ -837,6 +872,32 @@ fn main {
   println("")
   for d in dumps {
     println(d)
+  }
+  // ---------------------------------------------------------------- gate
+  //
+  // This harness used to report and never judge, because a disagreement is a fact
+  // about two implementations rather than a bug. That left the *numbers* unguarded:
+  // a dependency bump or a corpus edit could move them and nothing would notice.
+  // The gate pins every figure docs/interop.md quotes. It still does not claim
+  // either engine is right — it claims the recorded disagreement has not changed
+  // without someone deciding that it should.
+  //
+  // If this fails: run the harness, read which number moved, decide whether it was
+  // the corpus or one engine's semantics, write that down in docs/interop.md, and
+  // only then update the recorded line below.
+  let recorded = "6000|5612|4|17|1|128|0|238|211|15|12|operator=198|IF=61|PRODUCT=19|MIN=18|MAX=16|SUM=12"
+  let now = signature(cells, counters, shape_side, pairs)
+  println("")
+  println("gate: every number docs/interop.md quotes, against what was recorded")
+  println("  recorded  " + recorded)
+  println("  this run  " + now)
+  if now == recorded {
+    println("  GATE: ok - no number moved")
+  } else {
+    println(
+      "  GATE: CHANGED - read the difference, explain it in docs/interop.md, then update the recorded line",
+    )
+    fail("the cross-engine numbers moved")
   }
 }
 

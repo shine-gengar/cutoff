@@ -264,10 +264,10 @@
         每一格都是在本机用 <code>cutoff@0.1.7</code> 与 <code>buguoshixc/mooncalc@0.5.0</code> 现跑出来的。
       </p>
 
-      <h2>先说结论：有对错的只有四处，两处站我们这边</h2>
+      <h2>先说结论：有对错的只有五处，两处站我们这边</h2>
       <p>
-        93.6% 是过程量，评审真正要的是「不一致的地方，谁对」。下面四行是这次对拍里所有需要判断的格子；
-        Excel 那一列写的是它的规则，不是我们的偏好。
+        93.6% 是过程量，评审真正要的是「不一致的地方，谁对」。下面五行是这次对拍里所有需要判断的格子；
+        Excel 那一列写的是它的规则或公开实测，不是我们的偏好。
       </p>
       <table>
         <thead>
@@ -298,6 +298,17 @@
             <td><strong>我们</strong>：3</td>
           </tr>
           <tr>
+            <td>判据里的数字文本：<code>=COUNTIF(A1:B1,"&gt;0")</code>，A1=<code>=TRIM("2")</code>（文本）、B1=5</td>
+            <td><code>1</code></td>
+            <td><code>2</code></td>
+            <td><code>COUNTIF</code> 对数字型判据先把文本当数字试一次：像数字的按数字比，转不了才算不满足</td>
+            <td>
+              <strong>他们</strong>：Excel 把「看起来像数字的文本」当数字（社区实测
+              <code>=COUNTIF(范围,"000123")</code> 对 <code>{"123";123;"0123"}</code> 返回 3）；
+              我们按文本比，少数了一格
+            </td>
+          </tr>
+          <tr>
             <td>聚合里的文本：<code>=AVERAGE(A1:D1)</code>，范围里有文本</td>
             <td><code>1.333333</code></td>
             <td><code>#VALUE!</code></td>
@@ -319,7 +330,7 @@
       <p class="verdict">
         <span class="win">两处站我们这边</span>
         <span class="self">一处是我们刻意收紧</span>
-        <span class="loss">一处我们确实输</span>
+        <span class="loss">两处我们确实输</span>
       </p>
       <p>
         刻意收紧不等于不知道 Excel 怎么算：README 里写明的语义约定是「<code>SUMIF</code>/<code>COUNTIF</code>
@@ -466,7 +477,9 @@
       <p>
         Excel 里 <code>&lt;&gt;4</code> 会数上非空的文本（它确实不等于 4），空单元格不算——所以是 3；mooncalc 只数数字，所以是 2。
         而 <code>&gt;0</code> 这一行反过来：<code>=TRIM("2")</code> 是<strong>数字文本</strong>，他们当数字比（数到 2 格），
-        我们不（1 格）。同一个函数的两半各错一半，所以「判据语义」不是谁更严，是两边对「类型什么时候被忽略」的取法不同。
+        我们不（1 格）。这一格<strong>对他们有利</strong>，而且有旁证：Excel 的 <code>COUNTIF</code> 会把看起来像数字的文本当数字
+        （社区实测 <code>=COUNTIF(范围,"000123")</code> 对 <code>{"123";123;"0123"}</code> 返回 3），而转换失败的普通文本不满足 <code>&gt;0</code>。
+        所以同一个函数的两半一边站我们、一边站他们——「判据语义」不是谁更严，是两边对「类型什么时候被忽略」的取法不同。
         语料里 9 格 <code>SUMIF</code> 的分歧全部来自 <code>&lt;&gt;</code> 这一半：
         <code>=SUMIF(A1:C1,"&lt;&gt;0",B1:D1)</code> 我们 <code>5</code>、他们 <code>1</code>。
       </p>
@@ -641,7 +654,7 @@ cd "$tmp" &amp;&amp; moon run .</code></pre>
       <p>
         程序会打印 6000 次求值的分类计数、按函数名排序的分歧数、以及每一类的样例；
         「一方是值、一方是错误」的格子会按<strong>谁先拒绝</strong>再分一次，<code>IF</code> 的分歧还会按<strong>原因</strong>分桶。
-        <strong>它不是门禁</strong>：分歧是事实，不是失败——这一条也是它作为证据的前提。
+        <strong>它现在是门禁</strong>，但守的不是「一致率要多高」，而是「记录过的差异不许悄悄变」：harness 末尾把这份报告引用的每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）拼成一行与记录值比对，动一个就非零退出——先读差异、写进报告，再改那一行。
       </p>
     </main>
 
