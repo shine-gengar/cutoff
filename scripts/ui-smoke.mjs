@@ -505,6 +505,73 @@ async function main() {
     `meta=${fpsMeta}`,
   );
 
+  // --- the linked report page ----------------------------------------------
+  // The README and the footer both point at ./interop.html as "the independent
+  // verification you can open". That is only true if the file travels with the
+  // page and the console actually links to it, so check both here — against the
+  // same web/ directory Pages uploads, not against the repository.
+  const footerLink = await evaluate(
+    `(() => { const a = document.querySelector('footer a[href="./interop.html"]'); return a ? a.textContent : ""; })()`,
+  );
+  check(
+    "the console links to the cross-engine report",
+    footerLink.includes("对拍"),
+    `link=${footerLink}`,
+  );
+  const reportState = await evaluate(`(async () => {
+    const res = await fetch("./interop.html");
+    if (!res.ok) return "status:" + res.status;
+    const body = await res.text();
+    const shared = ["93.6%", "5616", "384"].filter((s) => body.includes(s));
+    return shared.length === 3 && body.includes("./style.css") ? "ok" : "body:" + shared.join(",");
+  })()`);
+  check(
+    "the report page is served and shares the console's stylesheet and numbers",
+    reportState === "ok",
+    `report=${reportState}`,
+  );
+
+  // --- the narrow window, both pages ---------------------------------------
+  // A table that cannot wrap widens the whole document: that is how the console
+  // broke at <=1100px once (docs/validation.md, entry 19). Both pages have to
+  // stay at window width, so measure scrollWidth rather than trusting the CSS.
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 430,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await sleep(600);
+  const consoleOverflow = await evaluate(
+    `document.documentElement.scrollWidth - document.documentElement.clientWidth`,
+  );
+  check(
+    "the console fits a 430px window",
+    consoleOverflow <= 1,
+    `overflow=${consoleOverflow}px`,
+  );
+  const reportLoad = waitForLoad();
+  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/interop.html` });
+  await reportLoad;
+  await sleep(400);
+  const narrowReport = await evaluate(`(() => {
+    const d = document.documentElement;
+    return {
+      overflow: d.scrollWidth - d.clientWidth,
+      sections: document.querySelectorAll(".doc h2").length,
+    };
+  })()`);
+  check(
+    "the report page fits a 430px window",
+    narrowReport.overflow <= 1,
+    `overflow=${narrowReport.overflow}px`,
+  );
+  check(
+    "the report page rendered its sections",
+    narrowReport.sections >= 10,
+    `h2=${narrowReport.sections}`,
+  );
+
   ws.close();
   browser.kill();
   server.kill();

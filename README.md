@@ -8,6 +8,8 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 > 上面这段是脚本生成的：`node scripts/make-demo-gif.mjs` 用无头浏览器驱动真实页面截帧，再用 Pillow 合成 GIF。改了界面就重跑，不会出现截图与代码对不上的情况。
 
+**[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；剩下 384 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面。
+
 ## 跑起来
 
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
@@ -89,7 +91,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 解析、求值、地址换算、引擎行为各有单测。主要的防线是差分测试：随机生成工作表和编辑序列，每次编辑后拿引擎和一份朴素实现逐格比对，值、错误、空都要一致。朴素实现不用图也不用 cutoff，就是反复扫"前驱都算完了吗"，直到不再变化。
 
-页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，17 项断言。
+页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，36 项断言。
 
 CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建、`moon bench` 和 `scripts/bench.mjs`，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上。
 
@@ -148,7 +150,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 │   ├── csv.mbt          CSV 导入导出
 │   └── *_wbtest.mbt     测试
 ├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
-├── web/                 页面产物：index.html、style.css、vendor/*.mjs
+├── web/                 页面产物：index.html、interop.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
 ├── scripts/             build-web / serve / bench
@@ -178,10 +180,10 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 - 61 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、以及表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
-- 31 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、拖拽框选、Ctrl+C 复制、Shift+方向键延展、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔），以及四条断言盯着页面上那几个数字；
+- 36 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、拖拽框选、Ctrl+C 复制、Shift+方向键延展、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔）；四条断言盯着页面上那几个数字，两条盯着页脚（对拍页真的在发布目录里、并且和报告用的是同一批数字），三条盯着 430px 的窄窗口（两个页面都不得被内容撑宽——正是当初让控制台的横向滚动条形同虚设的那种 bug）；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
-- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)。
+- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)；给评审看的是同一份报告的页面版 [`web/interop.html`](web/interop.html)，线上入口在首页页脚。
 - **这套检查实际抓到过什么**：19 条，写在 [`docs/validation.md`](docs/validation.md)（症状 / 谁先抓到 / 现在由谁守着）。
 
 **边界**

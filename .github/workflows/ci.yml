@@ -80,6 +80,21 @@ jobs:
           grep -q "NOTICE.txt" web/vendor/ui.mjs
           grep -q "NOTICE.txt" web/vendor/cutoff.mjs
 
+      # docs/interop.md is the report; web/interop.html is the same report as a
+      # page. The site is served straight from web/ with no generator, so the two
+      # are kept in sync by hand — and this checks the part that must not drift:
+      # the numbers a reader will quote. Anyone citing 93.6% has to find the same
+      # 93.6%, the same denominator and the same bucket sizes on both sides.
+      - name: the interop page and the report agree on the numbers
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          test -s web/interop.html
+          grep -q "style.css" web/interop.html
+          for n in "93.6%" "5616" "6000" "384" "238" "128" "61"; do
+            grep -q "$n" docs/interop.md || { echo "::error::docs/interop.md lacks $n"; exit 1; }
+            grep -q "$n" web/interop.html || { echo "::error::web/interop.html lacks $n"; exit 1; }
+          done
+
   ui-smoke:
     name: ui smoke (ubuntu-latest)
     runs-on: ubuntu-latest

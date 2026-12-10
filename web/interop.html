@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cutoff · 跨引擎对拍：cutoff 与 mooncalc</title>
+    <meta
+      name="description"
+      content="同一批 6000 次求值同时交给 cutoff@0.1.7 与 buguoshixc/mooncalc@0.5.0：一致 5616 格（93.6%），384 格分歧按四类登记，每类给一个最小复现。"
+    />
+    <meta name="theme-color" content="#0b0f17" />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1724'/%3E%3Cpath d='M10 8h12v16H10z' fill='none' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M10 8h6v16h-6z' fill='%234cc9f0' fill-opacity='.35'/%3E%3C/svg%3E"
+    />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Cutoff · 跨引擎对拍：cutoff 与 mooncalc" />
+    <meta
+      property="og:description"
+      content="同一批 6000 次求值，两个独立实现，一致率 93.6%。剩下 384 格按四类登记，每类一个最小复现。"
+    />
+    <meta property="og:url" content="https://shine-gengar.github.io/cutoff/interop.html" />
+    <meta property="og:image" content="https://shine-gengar.github.io/cutoff/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Same first-frame background as index.html, so opening this page from a
+         slow connection does not flash white. -->
+    <style>
+      html {
+        background: #0b0f17;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      /* This page reuses the console's stylesheet for the palette, the top bar
+         and the footer. Only what a document needs is added here, and every rule
+         is scoped to `.doc`, so nothing the console renders can be affected. */
+      .topbar a.mark,
+      .topbar a.badge {
+        text-decoration: none;
+      }
+
+      .doc {
+        /* style.css lays `main` out as a two-column console; a document is one
+           column of prose, so both the grid and the padding are replaced. */
+        display: block;
+        max-width: 940px;
+        margin: 0 auto;
+        padding: 26px 28px 44px;
+      }
+
+      .doc h2 {
+        margin: 34px 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--text);
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .doc h3 {
+        margin: 22px 0 6px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #d9e5fa;
+      }
+
+      .doc p,
+      .doc li {
+        color: #d3dff3;
+        font-size: 13.5px;
+        line-height: 1.75;
+      }
+
+      .doc p {
+        margin: 11px 0;
+      }
+
+      .doc ul,
+      .doc ol {
+        margin: 10px 0;
+        padding-left: 22px;
+      }
+
+      .doc li {
+        margin: 5px 0;
+      }
+
+      .doc .lead {
+        font-size: 15px;
+        color: var(--text);
+        background: linear-gradient(180deg, var(--panel), #121a29);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--accent);
+        border-radius: 10px;
+        padding: 14px 16px;
+      }
+
+      .doc a {
+        color: var(--accent);
+        text-decoration: none;
+        border-bottom: 1px solid rgba(76, 201, 240, 0.3);
+      }
+
+      .doc a:hover {
+        border-bottom-color: var(--accent);
+      }
+
+      .doc code {
+        color: #cfe3ff;
+        font-size: 12.5px;
+      }
+
+      /* The console's tables are a spreadsheet (fixed layout, one line per
+         cell). These are prose tables: they wrap, and the header is not sticky. */
+      .doc table {
+        table-layout: auto;
+        width: 100%;
+        margin: 14px 0 18px;
+        border-collapse: collapse;
+        font-family: var(--sans);
+        font-size: 13px;
+      }
+
+      .doc th,
+      .doc td {
+        white-space: normal;
+        height: auto;
+        padding: 8px 11px;
+        text-align: left;
+        vertical-align: top;
+        border: 1px solid #1f2a3e;
+        overflow: visible;
+      }
+
+      .doc thead th {
+        position: static;
+        min-width: 0;
+        background: #18222f;
+        color: var(--muted);
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      .doc tbody th {
+        position: static;
+        min-width: 0;
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+      }
+
+      .doc tr:nth-child(even) td {
+        background: #0e1724;
+      }
+
+      .doc td code,
+      .doc th code {
+        font-size: 12px;
+      }
+
+      .doc pre {
+        margin: 12px 0;
+        padding: 12px 14px;
+        overflow-x: auto;
+        background: #0c1320;
+        border: 1px solid var(--line);
+        border-left: 3px solid #2b4a63;
+        border-radius: 8px;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: #d8e3f7;
+      }
+
+      .doc pre code {
+        color: inherit;
+        font-size: inherit;
+      }
+
+      /* A one-line verdict strip under a table: win / deliberate / loss. */
+      .verdict {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0 0;
+      }
+
+      .verdict span {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .verdict .win {
+        border-color: #1d5c44;
+        color: #6fe0a8;
+      }
+
+      .verdict .self {
+        border-color: #2b4a63;
+        color: var(--accent);
+      }
+
+      .verdict .loss {
+        border-color: #5c2233;
+        color: #f5779a;
+      }
+
+      @media (max-width: 760px) {
+        /* Five columns of prose and formulas cannot fit a phone. Scrolling the
+           table inside its own box keeps the page itself at viewport width —
+           the same bug the console hit with a 400-column grid (validation 19). */
+        .doc table {
+          display: block;
+          overflow-x: auto;
+        }
+
+        .doc th,
+        .doc td {
+          min-width: 118px;
+        }
+      }
+
+      @media (max-width: 700px) {
+        .doc {
+          padding: 18px 16px 32px;
+        }
+
+        .doc th,
+        .doc td {
+          padding: 7px 8px;
+          font-size: 12.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <a class="mark" href="./" aria-label="回到验证台">◧</a>
+        <div>
+          <h1>跨引擎对拍</h1>
+          <p>
+            cutoff 与 buguoshixc/mooncalc 对同一批 6000 次求值：一致 5616 格，分歧 384 格
+          </p>
+        </div>
+      </div>
+      <div class="badges">
+        <span class="badge">一致率 93.6%</span>
+        <a class="badge ghost" href="./">← 回到验证台</a>
+      </div>
+    </header>
+
+    <main class="doc">
+      <p class="lead">
+        同一批输入喂给两个独立实现，然后<strong>把分歧分类</strong>，而不是把它们藏起来。
+        这份页面是 <code>docs/interop.md</code> 的可读版：数字、分类与最小复现与那份报告一一对应，
+        每一格都是在本机用 <code>cutoff@0.1.7</code> 与 <code>buguoshixc/mooncalc@0.5.0</code> 现跑出来的。
+      </p>
+
+      <h2>先说结论：有对错的只有四处，两处站我们这边</h2>
+      <p>
+        93.6% 是过程量，评审真正要的是「不一致的地方，谁对」。下面四行是这次对拍里所有需要判断的格子；
+        Excel 那一列写的是它的规则，不是我们的偏好。
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>输入</th>
+            <th>cutoff</th>
+            <th>mooncalc</th>
+            <th>Excel 的规则</th>
+            <th>谁更接近</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>比较里类型不同：<code>=11&lt;B1</code>，B1 = <code>=1&gt;0</code>（布尔）</td>
+            <td><code>#TYPE!</code></td>
+            <td><code>TRUE</code></td>
+            <td>跨类型比较不报错，按类型排序：数字 &lt; 文本 &lt; <code>FALSE</code> &lt; <code>TRUE</code></td>
+            <td>
+              <strong>答案他们对我们错，但理由是两套</strong>：他们按文本比（<code>"11" &lt; "TRUE"</code>），
+              Excel 按类型序。我们的 <code>#TYPE!</code> 是刻意收紧，见下面 A 类
+            </td>
+          </tr>
+          <tr>
+            <td>判据数不数文本：<code>=COUNTIF(A2:D2,"&lt;&gt;4")</code>，A2=1、B2=<code>"a"</code>、C2=5、D2=4</td>
+            <td><code>3</code></td>
+            <td><code>2</code></td>
+            <td><code>&lt;&gt;</code> 数所有<strong>非空</strong>且不等于 4 的格，文本也算（<code>"a"</code> 确实不等于 4），空格子不算</td>
+            <td><strong>我们</strong>：3</td>
+          </tr>
+          <tr>
+            <td>聚合里的文本：<code>=AVERAGE(A1:D1)</code>，范围里有文本</td>
+            <td><code>1.333333</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>范围里来的文本<strong>跳过</strong>；写死的字面量不跳，<code>=MAX("a")</code> 是 <code>#VALUE!</code></td>
+            <td>
+              <strong>我们</strong>：Excel 对「格子里的文本」与「公式里的文本」有两条规则，0.1.4 照抄了；
+              他们只用了严的那条
+            </td>
+          </tr>
+          <tr>
+            <td>数字转文本的精度：<code>=LOWER(10.8866666666667)</code></td>
+            <td><code>10.886667</code></td>
+            <td><code>10.8866666666667</code></td>
+            <td>转文本保留 15 位有效数字</td>
+            <td><strong>他们</strong>：我们按 6 位小数截断。这条不是语义分歧，是真的不如他们，也最容易改</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="verdict">
+        <span class="win">两处站我们这边</span>
+        <span class="self">一处是我们刻意收紧</span>
+        <span class="loss">一处我们确实输</span>
+      </p>
+      <p>
+        刻意收紧不等于不知道 Excel 怎么算：README 里写明的语义约定是「<code>SUMIF</code>/<code>COUNTIF</code>
+        的判据只在同一类型里比较」，代价就是这类比较与 Excel 不同；而他们在那里的答案与 Excel 相同，靠的是按文本比，
+        不是按类型序。剩下的两类（「同一个拒绝两个错误名」128 格、「一方是值一方是错误」238 格）下面逐类拆：
+        前者两边都拒绝，后者九成是上表第一行那个决定的<em>下游</em>。
+      </p>
+
+      <h2>为什么要做这件事</h2>
+      <p>
+        <code>docs/comparison.md</code> 说 mooncalc 与本项目「重叠在问题定义、分开在产物」。这句话是自述，需要有人验。
+        最直接的验法不是读对方的代码，而是<strong>把同一批输入喂给两个引擎，然后把分歧分类</strong>。
+      </p>
+      <p>
+        这也是规则里「生态增量」要的那类证据：不是我说自己算得对，是拿另一个引擎当参照物，再把不一致的地方一条条判给某一方。
+        前七条判给了我们——它们是这份报告的直接产出，不是我自己发现的。
+      </p>
+
+      <h2>语料</h2>
+      <ul>
+        <li>300 张表 × 20 格 = <strong>6000 次求值</strong>，固定种子，可复现；</li>
+        <li>
+          每格要么是字面量，要么是随机公式：算术与比较、<code>A1:B3</code> 区间、
+          SUM / AVERAGE / MIN / MAX / COUNT / COUNTA / PRODUCT / ABS / INT / LEN / UPPER / LOWER / TRIM / NOT /
+          ROUND / MOD / LEFT / RIGHT / IF，以及 <strong>SUMIF / COUNTIF</strong>
+          （判据：<code>"&gt;n"</code>、<code>"&lt;n"</code>、<code>"&lt;&gt;n"</code>、<code>""</code>、数字、文本）；
+        </li>
+        <li>
+          <code>SUMIF</code> 的<strong>第三参数</strong>也在语料里：判据区间与求和区间同形状、都在当前行之上。
+          两个引擎都实现了它，所以这里量的是它的语义，不是「谁有谁没有」；
+        </li>
+        <li>
+          <strong>没有环，一个都没有</strong>：每个引用都指向行序更早的格子，第一格根本不生成引用，所以整张表是 DAG。
+        </li>
+      </ul>
+      <p>
+        前两版语料都做不到最后这条，而且两次是同一个毛病：第一格的引用范围写成「至少取一格」，于是它能取到自己。
+        第一版放任自引用，911 格落在「环向下游传播」这一类，一致率 78.2%；第二版把范围收紧到「更早的格子」，
+        但第一格仍会取到自己，592 格环差异，一致率 84.3%（把环排除在分母外才是 93.5%）。
+        现在第一格不生成引用：<strong>6000 格全部是语义比较，没有一格在量环的策略</strong>。
+      </p>
+
+      <h2>结果</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>判定</th>
+            <th>格数</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>完全一致</td><td><strong>5612</strong></td><td>数值按位相等、文本相等、错误码同类</td></tr>
+          <tr><td>近似一致（&lt; 1e-9）</td><td>4</td><td></td></tr>
+          <tr><td>数值不同</td><td>17</td><td>其中 8 格是下游，见下</td></tr>
+          <tr><td>文本不同</td><td>1</td><td>数字转文本的精度</td></tr>
+          <tr><td>错误类型不同</td><td>128</td><td>主要是 <code>#TYPE!</code> 对 <code>#VALUE!</code></td></tr>
+          <tr><td>值的类型不同</td><td>238</td><td>一方是值、另一方是错误</td></tr>
+        </tbody>
+      </table>
+      <p><strong>一致率 93.6%（6000 格中 5616 格一致，384 格有分歧）。</strong></p>
+      <p>
+        分歧按函数名分布（前 12）：<code>operator</code> 198、<code>IF</code> 61、<code>PRODUCT</code> 19、
+        <code>MIN</code> 18、<code>MAX</code> 16、<code>SUM</code> 12、<code>AVERAGE</code> 11、
+        <code>SUMIF</code> 9、<code>COUNTIF</code> 7、<code>COUNT</code> 7、<code>ROUND</code> 7、<code>MOD</code> 6。
+      </p>
+
+      <h2>这次对拍改掉的七件事</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>修的东西</th>
+            <th>之前</th>
+            <th>现在</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>COUNT</code> / <code>COUNTA</code> 被坏格子污染</td>
+            <td><code>=COUNT(A1:A2)</code>，A2 是 <code>#DIV/0!</code> → 整个聚合成错误</td>
+            <td><code>1</code>：错误值不是数字，<code>COUNTA</code> 还把它算作非空；其余聚合仍然传播</td>
+          </tr>
+          <tr>
+            <td><code>SUMIF</code> / <code>COUNTIF</code> 里的错误格子</td>
+            <td><code>=COUNTIF(A1:A2,"&lt;&gt;0")</code> → <code>#DIV/0!</code></td>
+            <td><code>1</code>：错误值不可能满足任何判据，跳过</td>
+          </tr>
+          <tr>
+            <td>省略的实参（0.1.3）</td>
+            <td><code>=IF(a,,b)</code> 整个判成 <code>#PARSE!</code></td>
+            <td>解析成一个空槽，求值为 <code>0</code>，与 Excel 一致</td>
+          </tr>
+          <tr>
+            <td>聚合里的文本字面量（0.1.4）</td>
+            <td><code>=MAX("a")</code> → <code>0</code>（当空格子）</td>
+            <td><code>#TYPE!</code>；而<strong>格子里来的文本</strong>仍然跳过——Excel 就是两条规则</td>
+          </tr>
+          <tr>
+            <td>布尔上下文里的文本（0.1.5）</td>
+            <td><code>=NOT("a")</code> → <code>FALSE</code>（非空即真）</td>
+            <td><code>#TYPE!</code>：<code>IF</code> 的条件、<code>AND</code>/<code>OR</code>/<code>NOT</code> 的参数里文本一律拒绝</td>
+          </tr>
+          <tr>
+            <td>文本函数把错误码当字符串（0.1.6）</td>
+            <td><code>=RIGHT(错误格,3)</code> 把 <code>#PARSE!</code> 切开，返回 <code>"SE!"</code></td>
+            <td>原样返回那个错误；<code>LEN</code>/<code>UPPER</code>/<code>LOWER</code>/<code>TRIM</code>/<code>LEFT</code>/<code>RIGHT</code>/<code>MID</code> 都改了</td>
+          </tr>
+          <tr>
+            <td>省略的文本实参（0.1.7）</td>
+            <td><code>=LEFT(,1)</code> → <code>0</code>（把空槽当数字）</td>
+            <td><code>""</code>；而 <code>=IF(cond,,x)</code> 的省略分支仍然是 <code>0</code>——两种默认值分开</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        前两条把一致率从 <strong>87.8%（<code>cutoff@0.1.0</code>）推到 91.0%</strong>，也就是 193 格，
+        <strong>它们是这次对拍的直接产出</strong>；后五条又把它推到 93.6%。
+        口径提醒：0.1.4 把 <code>SUMIF</code> 第三参数加进生成器，语料换过，所以跨语料的百分比不能直接相减。
+      </p>
+
+      <h2>剩下四类分歧</h2>
+      <p>每一类都配一个最小复现：输入与两个引擎的答案，都是在本机用 0.1.7 与 0.5.0 现跑出来的。</p>
+
+      <h3>A. 比较里遇到不同类型：他们按文本比，我们拒绝</h3>
+      <pre><code>=11&lt;B1      B1==1&gt;0，所以 B1 是布尔     cutoff=[#TYPE!]   mooncalc=[TRUE]
+=A1&gt;B1      A1="a"，B1=2                cutoff=[#TYPE!]   mooncalc=[TRUE]</code></pre>
+      <p>
+        按数字比不可能成立（<code>11&lt;1</code> 为假），按文本比正好（<code>"11" &lt; "TRUE"</code>、<code>"a" &gt; "2"</code>）。
+        我们是刻意收紧的：同样的输入不会因为隐式转换悄悄变一个意思。
+        代价是这类比较与 Excel 也不一致——Excel 的规则是「文本 &gt; 任何数字」，比这里更宽。
+      </p>
+
+      <h3>B. 数字转文本的精度：我们 6 位小数，他们全精度</h3>
+      <pre><code>=LOWER(10.8866666666667)   cutoff=[10.886667]   mooncalc=[10.8866666666667]</code></pre>
+      <p>
+        这不是语义分歧，是显示精度：对拍比的是<strong>值的文本</strong>，所以它被算进来了。
+        Excel 站在他们那边，这一条写在这里而不是藏起来。
+      </p>
+
+      <h3>C. 判据里的类型：文本算不算，数字文本算不算</h3>
+      <pre><code>=COUNTIF(A2:D2,"&lt;&gt;4")   A2=1, B2="a", C2=5, D2=4   cutoff=[3]   mooncalc=[2]
+=COUNTIF(A2:D2,"&gt;2")    同一行                     cutoff=[1]   mooncalc=[1]
+=COUNTIF(A1:B1,"&gt;0")    A1==TRIM("2")（文本），B1=5   cutoff=[1]   mooncalc=[2]</code></pre>
+      <p>
+        Excel 里 <code>&lt;&gt;4</code> 会数上非空的文本（它确实不等于 4），空单元格不算——所以是 3；mooncalc 只数数字，所以是 2。
+        而 <code>&gt;0</code> 这一行反过来：<code>=TRIM("2")</code> 是<strong>数字文本</strong>，他们当数字比（数到 2 格），
+        我们不（1 格）。同一个函数的两半各错一半，所以「判据语义」不是谁更严，是两边对「类型什么时候被忽略」的取法不同。
+        语料里 9 格 <code>SUMIF</code> 的分歧全部来自 <code>&lt;&gt;</code> 这一半：
+        <code>=SUMIF(A1:C1,"&lt;&gt;0",B1:D1)</code> 我们 <code>5</code>、他们 <code>1</code>。
+      </p>
+
+      <h3>D. 同一个拒绝，两个错误名</h3>
+      <pre><code>=INT("9")      cutoff=[#TYPE!]   mooncalc=[#VALUE!]
+=1+"a"         cutoff=[#TYPE!]   mooncalc=[#VALUE!]</code></pre>
+      <p>
+        两边都拒绝，只是一个叫类型错误、一个叫值错误。128 格「错误类型不同」绝大多数是这一类：
+        <strong>它不是语义分歧</strong>，是对错误的分类方式不同。
+      </p>
+
+      <h2>17 格数值不同：一半是下游</h2>
+      <p>
+        一个数不一样的格子，可能是真的算错了，也可能只是在数一批本身就不一样的格子。
+        harness 把每一格的引用展开（区间按矩形展开），再看它读到的格子里有没有已经不一致的：
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th>格数</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>读到了一格已经不一致（下游）</td><td><strong>8</strong></td></tr>
+          <tr><td>不读任何不一致的格子</td><td><strong>9</strong></td></tr>
+          <tr><td>└ 其中判据里带 <code>&lt;&gt;</code></td><td>7</td></tr>
+          <tr><td>└ 另外 2 格</td><td>见下</td></tr>
+        </tbody>
+      </table>
+      <p>
+        上游那 8 格长这样：<code>=COUNT(A3:D3)</code> 我们 <code>1</code>、他们 <code>3</code>，
+        因为同一行的 A3、B3、C3 在他们那边是数字、在我们这边是 <code>#TYPE!</code>——
+        <strong>分歧本身是 A 类的，只是被一个 COUNT 数了出来</strong>。
+      </p>
+      <p>
+        不读上游的 9 格，7 格是 C 类判据（<code>=COUNTIF(D2:D2,"&lt;&gt;3")</code> 对文本给 1 和 0）。剩下 2 格是单元格模型：
+      </p>
+      <pre><code>=COUNTA(B1:C1)                    C1 = =IF(29&gt;A1,,A1)   cutoff=[2]   mooncalc=[1]
+=COUNTIF(B1:D4,"&gt;0")              范围里有 =TRIM(C1) 这种空文本   cutoff=[3]   mooncalc=[4]</code></pre>
+      <p>
+        第一格：省略的实参我们读成数字 <code>0</code>，他们读成空，于是 <code>COUNTA</code> 数出 2 和 1
+        （Excel 站在我们这边，<code>=IF(TRUE,,5)</code> 就是 0）。第二格是 <code>&gt;</code> 判据撞上空文本，
+        两边对「空文本算不算 &gt; 0」的取法不同。两条都记在下面。
+      </p>
+
+      <h2>238 格「值的类型不同」：谁先拒绝</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>方向</th>
+            <th>格数</th>
+            <th>按函数（前几）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>我们拒绝，他们给值</td>
+            <td><strong>211</strong></td>
+            <td><code>operator</code> 117、<code>IF</code> 35、<code>MIN</code> 11、<code>MAX</code> 8、<code>SUM</code> 8、<code>PRODUCT</code> 7、<code>ROUND</code> 5、<code>AVERAGE</code> 5</td>
+          </tr>
+          <tr><td>他们拒绝，我们给值</td><td><strong>15</strong></td><td>空聚合与文本函数的边角</td></tr>
+          <tr><td>两边都不是错误（两种值类型）</td><td><strong>12</strong></td><td><code>IF</code> 6、<code>operator</code> 6</td></tr>
+        </tbody>
+      </table>
+      <p>
+        我们这边拒绝的 211 格<strong>全部是 <code>#TYPE!</code></strong>，也就是 A 类那一个决定：不比较、不运算类型不同的两个值。
+        所以这个桶的九成不是新东西。
+      </p>
+      <p>15 格方向相反的例子：</p>
+      <pre><code>=MIN()                 cutoff=[0]          mooncalc=[#VALUE!]
+=AVERAGE(A1:D1)        A1:D1 里有文本      cutoff=[1.333333]   mooncalc=[#VALUE!]</code></pre>
+      <p>
+        他们的聚合一遇到空参数或范围里的文本就报错，我们跳过（Excel 也跳过范围里的文本，所以这两格更接近我们；
+        <code>=MIN()</code> 在 Excel 里根本写不出来）。12 格「两边都不是错误」是 <code>VBlank</code> 对 <code>0</code>：
+        <code>=IF(5&gt;B2,B2,D1)</code> 里 D1 是空格子，我们把空带出来，他们变成 <code>0</code>。
+      </p>
+
+      <h2>IF 的 61 处分歧：#TYPE! 与命名，没有求值顺序</h2>
+      <p>
+        <code>IF</code> 是运算符之外分歧最多的函数（61 格）。拆开之前，一个很自然的猜想是：两个引擎对 <code>IF</code>
+        的求值顺序不同——先算条件还是先算分支、错误从哪一侧漏出来。harness 按<strong>原因</strong>给这 61 格分类，
+        结果是这个猜想<strong>一格证据都没有</strong>。
+      </p>
+      <p>
+        分类不靠读文本猜。对每一格做一次反事实实验：把这张表里<strong>它上方所有出错的格子换成 <code>0</code></strong>，
+        重算一遍——如果同一个错误照样出现，它就是这一格自己的实参造成的；如果不再出现，它就是顺着引用传下来的。
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>原因</th>
+            <th>格数</th>
+            <th>属于哪种决定</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>自己的实参不成立（全是 <code>#TYPE!</code> 类型不匹配）</td><td>28</td><td>语言决定（强转）</td></tr>
+          <tr><td>两边都报错，错误是这一格自己的</td><td>15</td><td>诊断命名</td></tr>
+          <tr><td>上游的错误传给我们，他们给出值</td><td>7</td><td>传播</td></tr>
+          <tr><td>我们是空格子，他们给 <code>0</code></td><td>6</td><td>单元格模型</td></tr>
+          <tr><td>两边都报错，我们的错误来自上游</td><td>5</td><td>诊断命名 + 传播</td></tr>
+          <tr><td>他们报错，我们给出值</td><td><strong>0</strong></td><td>求值顺序</td></tr>
+          <tr><td>两个数值或两段文本不同</td><td><strong>0</strong></td><td>真·值差异</td></tr>
+        </tbody>
+      </table>
+      <ul>
+        <li>
+          <strong>28 格（46%）是自己的实参不成立</strong>：全部是 <code>#TYPE!</code>——我们拒绝让类型不同的两个值比大小
+          （<code>=IF("b c"&gt;A1,A1,A1)</code>，我们 <code>#TYPE!</code>、他们 <code>6</code>）。
+        </li>
+        <li>
+          <strong>20 格两边都报错</strong>：15 格的错误是这一格自己的（<code>=IF(&gt;A1,15.39,8)</code>，条件不完整：
+          我们 <code>#PARSE!</code>、他们 <code>#VALUE!</code>），5 格来自上游。都是<strong>同一个错误两个名字</strong>。
+        </li>
+        <li><strong>6 格是「空对 0」</strong>：<code>=IF(5&gt;B2,B2,D1)</code> 里 D1 是空单元格，我们把空带出来，他们变成 0。</li>
+        <li><strong>7 格是上游的错误传进来</strong>：我们把引用的 <code>#TYPE!</code> 原样带出，他们那边那个上游格子算出了值。</li>
+        <li>
+          <strong>0 格是求值顺序，0 格是真值差异。</strong> 0.1.3 的表里这一类还有 4 格，我当时写成「他们先算没选中的分支」；
+          换语料后归零，而直接复现 <code>=IF(8&gt;17,A1,7)</code>（A1 是 <code>#DIV/0!</code>）显示<strong>两边都取 7</strong>——
+          都只算被选中的分支。所以那 4 格更可能是别的原因的下游，这个解释没有证据，撤回。
+        </li>
+      </ul>
+
+      <h2>这份对拍不证明什么</h2>
+      <ul>
+        <li>
+          <strong>不证明我们算得对</strong>。它只说明「两个独立实现在 93.6% 的格子上给出同一个答案，其余差异能被归类」；
+          上面 A / C 两类是逐例判断，不是统计结论。
+        </li>
+        <li>
+          <strong>不覆盖增量路径</strong>。两边都是全量重算；增量与全量的一致性由仓库内的差分对拍负责
+          （<code>cutoff/diff_wbtest.mbt</code>）。
+        </li>
+        <li><strong>不覆盖 26 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 18 个。</li>
+        <li>
+          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.1.7</code>，不是工作树——一个目录里带
+          <code>moon.pkg</code> 就会被上层模块当成自己的包编译，把 mooncalc 拖进发布依赖图。所以它验证的是
+          「别人 <code>moon add</code> 拿到的那份」，这也正是「独立验证」应有的口径。
+        </li>
+      </ul>
+
+      <h2>如果继续做</h2>
+      <ol>
+        <li>
+          <strong>判据里的空文本</strong>：<code>=COUNTIF(B1:D4,"&gt;0")</code> 我们 3、他们 4——
+          差别在 <code>=TRIM(C1)</code> 这种空文本算不算大于 0；要先决定空文本在比较里的位置，再谈谁对；
+        </li>
+        <li>
+          <strong>他们的聚合对空参数更严</strong>：<code>=MIN()</code> 我们 0、他们 <code>#VALUE!</code>
+          （Excel 里写不出来），<code>=AVERAGE</code> 撞上范围里的文本也是他们报错、我们跳过。
+          要不要跟着报错，要看「空参数」是不是该算作没有实参；
+        </li>
+        <li>
+          <strong>数字转文本</strong>：把 <code>fmt_num</code> 的 6 位小数换成最短往返表示，
+          这一条能把 B 类那 1 格拿回来，也让导出的 CSV 更接近 Excel。
+        </li>
+      </ol>
+
+      <h2>怎么复现</h2>
+      <p>
+        三个文件是<strong>模板</strong>，不是这个仓库里可编译的包：一个目录只要带着 <code>moon.pkg</code>，
+        就会被上层模块当成自己的包去编译，而这里需要的依赖（<code>buguoshixc/mooncalc</code>）不应该进入
+        <code>shine-gengar/cutoff</code> 的依赖图——本项目与它是并列关系，不是上下游。
+      </p>
+      <pre><code>tmp=$(mktemp -d)
+cp interop/main.mbt.in   "$tmp/main.mbt"
+cp interop/moon.pkg.in   "$tmp/moon.pkg"
+cp interop/moon.mod.in   "$tmp/moon.mod"
+cd "$tmp" &amp;&amp; moon run .</code></pre>
+      <p>
+        程序会打印 6000 次求值的分类计数、按函数名排序的分歧数、以及每一类的样例；
+        「一方是值、一方是错误」的格子会按<strong>谁先拒绝</strong>再分一次，<code>IF</code> 的分歧还会按<strong>原因</strong>分桶。
+        <strong>它不是门禁</strong>：分歧是事实，不是失败——这一条也是它作为证据的前提。
+      </p>
+    </main>
+
+    <footer class="footer">
+      <span>
+        对拍 harness：<code>interop/</code> · 每次 push 由 CI 的 <code>interop</code> job 重跑 ·
+        报告原文 <code>docs/interop.md</code>
+      </span>
+      <span>
+        <a href="./">验证台</a> ·
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/interop.md">报告原文</a> ·
+        <a href="./LICENSE.txt">Apache-2.0</a> · <a href="./NOTICE.txt">NOTICE</a>
+      </span>
+    </footer>
+  </body>
+</html>
