@@ -144,6 +144,9 @@ pub fn shell_html(version : String) -> String {
   sb.write_string(
     "<footer class=\"footer\"><span>引擎：<code>shine-gengar/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span><span><a href=\"./interop.html\">跟 mooncalc 对拍（93.6%）</a> · 所有计数与耗时均来自本次调用，无预置数据 · <a href=\"./LICENSE.txt\">Apache-2.0</a> · <a href=\"./NOTICE.txt\">NOTICE</a></span></footer>",
   )
+  sb.write_string(
+    "<div class=\"fill-handle hidden\" id=\"fill-handle\" role=\"button\" aria-label=\"拖到目标格填充\"></div>",
+  )
   sb.write_string("<div class=\"toast\" id=\"toast\"></div>")
   sb.to_string()
 }
@@ -323,6 +326,27 @@ pub fn render_grid(a : App) -> Unit {
   write_meta(a)
   set_width(grid, (ROWHEAD_W + width * a.cw).to_double())
   sync_hscroll(a)
+  place_fill_handle(a)
+}
+
+///|
+/// Pins the fill handle to the bottom-right corner of the selection. The position
+/// comes from the cell's measured rectangle, not from arithmetic on column widths,
+/// so it stays correct while the table is scrolled or the window resizes — and it
+/// hides instead of drifting when the corner cell is scrolled out of view.
+fn place_fill_handle(a : App) -> Unit {
+  let handle = qs("#fill-handle")
+  if absent(handle) {
+    return
+  }
+  let (_, _, c2, r2) = sel_rect(a)
+  let td = qs(td_selector(c2, r2))
+  if absent(td) {
+    toggle_class(handle, "hidden", true)
+    return
+  }
+  toggle_class(handle, "hidden", false)
+  set_fixed(handle, rect_right(td) - 4.0, rect_bottom(td) - 4.0)
 }
 
 ///|

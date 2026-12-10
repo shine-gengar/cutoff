@@ -98,6 +98,95 @@ pub fn cell_name(col : Int32, row : Int32) -> String {
 }
 
 ///|
+/// Moves every cell reference in a formula by `(dcol, drow)`: what a fill handle
+/// does when it drags `=A1*2` one row down into `=A2*2`.
+///
+/// Literals are returned untouched, and so is any text that does not start with
+/// `=`. Inside a formula the scan copies string literals verbatim — `"A1"` is
+/// data, not a reference — and then treats exactly the lexer's idea of a name
+/// (`letters`, digits, `_`, `.`) as a candidate, so a token only shifts when
+/// `parse_cell_name` accepts it. That is why `A1.5` survives: the lexer reads it
+/// as one name and the parser rejects it as an address too. `1E5` is the other
+/// side of the same rule — the lexer sees the number `1` and then the name `E5`,
+/// so it shifts, which is consistent with how the engine already reads it.
+///
+/// A reference that would leave the sheet becomes `#REF!`, which is Excel's own
+/// text. Our parser has no error literal, so the engine surfaces it as `#PARSE!`
+/// — a known rough edge, written down here instead of being silent.
+pub fn shift_formula(text : String, dcol : Int32, drow : Int32) -> String {
+  if text.length() == 0 || ch_at(text, 0) != '=' {
+    return text
+  }
+  let n = text.length()
+  let sb = StringBuilder()
+  let mut i = 0
+  while i < n {
+    let c = ch_at(text, i)
+    if c == '"' {
+      sb.write_char(c)
+      i = i + 1
+      while i < n {
+        let ch = ch_at(text, i)
+        sb.write_char(ch)
+        i = i + 1
+        if ch == '"' {
+          break
+        }
+      }
+    } else if is_alpha(c) || c == '_' {
+      let start = i
+      while i < n &&
+            (
+              is_alnum(ch_at(text, i)) ||
+              ch_at(text, i) == '_' ||
+              ch_at(text, i) == '.'
+            ) {
+        i = i + 1
+      }
+      let token = text[start:i].to_owned()
+      match parse_cell_name(token) {
+        Some(pos) => {
+          let col = pos.0 + dcol
+          let row = pos.1 + drow
+          if col < 0 || row < 0 {
+            sb.write_string("#REF!")
+          } else {
+            sb.write_string(cell_name(col, row))
+          }
+        }
+        None => sb.write_string(token)
+      }
+    } else {
+      sb.write_char(c)
+      i = i + 1
+    }
+  }
+  sb.to_string()
+}
+
+///|
+test "shift_formula moves refs and leaves data alone" {
+  assert_eq(shift_formula("=A1*2", 0, 1), "=A2*2")
+  assert_eq(shift_formula("=SUM(A1:B3)", 1, 0), "=SUM(B1:C3)")
+  assert_eq(shift_formula("=A1+B1", 0, 2), "=A3+B3")
+  // Not a formula: the text stays exactly as typed.
+  assert_eq(shift_formula("A1", 0, 1), "A1")
+  assert_eq(shift_formula("", 1, 1), "")
+  // A reference inside a string literal is data.
+  assert_eq(shift_formula("=\"A1\"&A2", 0, 1), "=\"A1\"&A3")
+  // Not cell addresses to the parser, so not shifted.
+  assert_eq(shift_formula("=A1.5", 0, 1), "=A1.5")
+  // A name token is a reference exactly when the parser says so: the lexer reads
+  // `1E5` as the number 1 followed by the name E5, and so does this scan.
+  assert_eq(shift_formula("=1E5", 0, 1), "=1E6")
+  // Leaving the sheet from the top row is Excel's #REF!.
+  assert_eq(shift_formula("=A1", 0, -1), "=#REF!")
+  assert_eq(shift_formula("=A1", -1, 0), "=#REF!")
+  // Growth past Z is still a valid name; the engine bounds-checks at eval.
+  assert_eq(shift_formula("=Z1", 1, 0), "=AA1")
+}
+
+///|
 test "cell addressing" {
   assert_eq(parse_cell_name("A1"), Some((0, 0)))
   assert_eq(parse_cell_name("B3"), Some((1, 2)))

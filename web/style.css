@@ -473,6 +473,26 @@ kbd {
   color: var(--muted);
 }
 
+/* ---------- fill handle ---------- */
+
+/* The handle is pinned with `position: fixed` and moved from the corner cell's
+   measured rectangle, so it is not part of any cell's patched content. */
+.fill-handle {
+  position: fixed;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1px solid #0b1018;
+  background: var(--accent);
+  cursor: crosshair;
+  z-index: 6;
+  touch-action: none;
+}
+
+.fill-handle.hidden {
+  display: none;
+}
+
 /* ---------- counters ---------- */
 
 .counters {

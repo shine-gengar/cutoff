@@ -41,6 +41,40 @@ test "rectangle consumers are reached through the column index" {
 }
 
 ///|
+test "set_cells applies a batch in one sweep" {
+  let sheet = new_sheet(4, 4)
+  ignore(set_cell(sheet, 0, 3, "=SUM(A1:A3)"))
+  let gen_before = sheet.gen
+  let report = set_cells(sheet, [(0, 0, "1"), (0, 1, "2"), (0, 2, "3")])
+  // One sweep, not three: the generation counter moves once, and every cell the
+  // sweep recomputed belongs to this one report.
+  assert_eq(report.gen, gen_before + 1)
+  assert_eq(sheet.gen, report.gen)
+  assert_eq(report.changed, 4)
+  assert_true(value_eq(value_at(sheet, 0, 3), VNum(6.0)))
+}
+
+///|
+test "set_cells keeps going when one cell does not parse" {
+  let sheet = new_sheet(3, 3)
+  let report = set_cells(sheet, [(0, 0, "1"), (1, 0, "=1+"), (2, 0, "=A1+1")])
+  // The first failure is reported, and the rest of the batch still lands — that
+  // is what pasting a block with one broken formula has to do.
+  assert_true(report.parse_msg.length() > 0)
+  assert_true(is_error(value_at(sheet, 1, 0)))
+  assert_true(value_eq(value_at(sheet, 2, 0), VNum(2.0)))
+}
+
+///|
+test "a batch entirely outside the sheet is a no-op" {
+  let sheet = new_sheet(3, 3)
+  let report = set_cells(sheet, [(99, 99, "x"), (-1, 0, "y")])
+  assert_eq(report.visited, 0)
+  assert_eq(report.changed, 0)
+  assert_eq(report.parse_msg, "")
+}
+
+///|
 test "provenance stays bounded on a wide fan-in" {
   let sheet = new_sheet(20, 20)
   for r in 0..<20 {

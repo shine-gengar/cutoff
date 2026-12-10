@@ -505,6 +505,119 @@ async function main() {
     `meta=${fpsMeta}`,
   );
 
+  // --- paste and fill ------------------------------------------------------
+  // Both are one edit as far as the user is concerned, so both go through the
+  // engine's batch write and leave one history entry. Column F is empty in the
+  // invoice demo, which keeps these assertions independent of the edits above.
+  await evaluate(`document.querySelector('[data-demo="invoice"]').click()`);
+  await waitFor(
+    `/12 × 14/.test(document.getElementById("sheet-meta").textContent)`,
+    8000,
+  );
+  await sleep(300);
+  const cellSel = (c, r) => `td[data-c="${c}"][data-r="${r}"]`;
+  const cellText = (c, r) => text(cellSel(c, r));
+  const pick = async (c, r) => {
+    await evaluate(`document.querySelector(${JSON.stringify(cellSel(c, r))}).click()`);
+    await sleep(150);
+  };
+  // A synthetic paste event: same property the browser fills in, so the page's
+  // own handler runs end to end (nothing here reaches into internal state).
+  const paste = async (target, block) => {
+    await evaluate(`(() => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", ${JSON.stringify(block)});
+      const ev = new Event("paste", { bubbles: true });
+      ev.clipboardData = dt;
+      (${target}).dispatchEvent(ev);
+    })()`);
+    await sleep(400);
+  };
+
+  await pick(5, 0);
+  await paste("document", "10\t20\t30");
+  const pasted = [cellText(5, 0), cellText(6, 0), cellText(7, 0)];
+  check(
+    "a pasted row lands across the row it was pasted into",
+    (await Promise.all(pasted)).join(",") === "10,20,30",
+    `got=${(await Promise.all(pasted)).join(",")}`,
+  );
+
+  await pick(5, 1);
+  await paste("document", "=F1*2");
+  check("a pasted formula evaluates", (await cellText(5, 1)) === "20", `F2=${await cellText(5, 1)}`);
+  check(
+    "the fill handle sits on the selection corner",
+    await evaluate(`(() => {
+      const h = document.getElementById("fill-handle");
+      return Boolean(h) && !h.classList.contains("hidden") && h.getBoundingClientRect().width > 0;
+    })()`),
+  );
+  const fillTarget = await evaluate(`(() => {
+    const r = document.querySelector('td[data-c="5"][data-r="4"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  await evaluate(`document.getElementById("fill-handle").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))`);
+  await evaluate(
+    `document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: ${fillTarget.x}, clientY: ${fillTarget.y} }))`,
+  );
+  await sleep(500);
+  const filled = [];
+  for (let r = 1; r <= 4; r++) filled.push(await cellText(5, r));
+  check(
+    "dragging the handle repeats the formula with shifted references",
+    filled.join(",") === "20,40,80,160",
+    `got=${filled.join(",")}`,
+  );
+  await keyWith("z", { ctrlKey: true });
+  await sleep(500);
+  const undone = [];
+  for (let r = 1; r <= 4; r++) undone.push(await cellText(5, r));
+  check(
+    "one undo takes the whole fill back",
+    undone.join(",") === "20,,,",
+    `got=${undone.join(",")}`,
+  );
+  check(
+    "the log names the fill as one edit",
+    (await text("#log")).includes("填充"),
+    `log=${(await text("#log")).slice(0, 120)}`,
+  );
+  // Delete clears the whole rectangle, not just the anchor cell.
+  await evaluate(`(() => {
+    const q = (s) => document.querySelector(s);
+    q('td[data-c="5"][data-r="0"]').dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    q('td[data-c="6"][data-r="0"]').dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  })()`);
+  await sleep(250);
+  await keyWith("Delete");
+  await sleep(450);
+  const clearedRow = [await cellText(5, 0), await cellText(6, 0), await cellText(7, 0)];
+  check(
+    "Delete clears the whole selection",
+    clearedRow.join(",") === ",,30",
+    `row=${clearedRow.join(",")}`,
+  );
+  await keyWith("z", { ctrlKey: true });
+  await sleep(450);
+  const restoredRow = [await cellText(5, 0), await cellText(6, 0)];
+  check(
+    "one undo restores the cleared block",
+    restoredRow.join(",") === "10,20",
+    `row=${restoredRow.join(",")}`,
+  );
+
+  // A paste aimed at the formula bar is a text-field paste: the page must leave
+  // it alone instead of writing the clipboard into cells.
+  await evaluate(`document.getElementById("formula-input").click()`);
+  await paste(`document.getElementById("formula-input")`, "999");
+  check(
+    "a paste aimed at the formula bar does not rewrite cells",
+    (await cellText(5, 1)) === "20",
+    `F2=${await cellText(5, 1)}`,
+  );
+
   // --- the linked report page ----------------------------------------------
   // The README and the footer both point at ./interop.html as "the independent
   // verification you can open". That is only true if the file travels with the

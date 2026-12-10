@@ -210,3 +210,44 @@ extern "js" fn today() -> String =
 ///|
 extern "js" fn set_attr(el : Elem, name : String, value : String) -> Unit =
   #| (el, name, value) => { el.setAttribute(name, value); }
+
+///|
+/// The text a paste carries. A real paste exposes `clipboardData`; the smoke test
+/// assigns the same property to a synthetic event, so both paths read the same
+/// place. An empty result means "this paste had no text", and the caller leaves
+/// the event alone so an input can handle it.
+extern "js" fn ev_clipboard_text(ev : Event) -> String =
+  #| (ev) => {
+  #|   const dt = ev.clipboardData;
+  #|   if (!dt || !dt.getData) return "";
+  #|   const v = dt.getData("text/plain");
+  #|   return v === undefined || v === null ? "" : String(v);
+  #| }
+
+///|
+extern "js" fn ev_client_x(ev : Event) -> Double =
+  #| (ev) => (typeof ev.clientX === "number" ? ev.clientX : 0)
+
+///|
+extern "js" fn ev_client_y(ev : Event) -> Double =
+  #| (ev) => (typeof ev.clientY === "number" ? ev.clientY : 0)
+
+///|
+extern "js" fn element_from_point(x : Double, y : Double) -> Elem =
+  #| (x, y) => document.elementFromPoint(x, y)
+
+///|
+extern "js" fn rect_right(el : Elem) -> Double =
+  #| (el) => el.getBoundingClientRect().right
+
+///|
+extern "js" fn rect_bottom(el : Elem) -> Double =
+  #| (el) => el.getBoundingClientRect().bottom
+
+///|
+/// Pins an element to a viewport coordinate. The fill handle is `position: fixed`
+/// so it can sit on the corner of a cell without becoming a child of the table:
+/// the cells are patched by signature, and a handle inside one would have to be
+/// part of that signature.
+extern "js" fn set_fixed(el : Elem, x : Double, y : Double) -> Unit =
+  #| (el, x, y) => { el.style.left = x + "px"; el.style.top = y + "px"; }

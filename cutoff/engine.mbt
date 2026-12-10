@@ -810,6 +810,40 @@ pub fn set_cell(
 }
 
 ///|
+/// Writes a batch of cells and recalculates once.
+///
+/// A paste or a fill-handle drag touches dozens of cells and the user made *one*
+/// edit: running a sweep per cell would pay the affected-set walk and the trace
+/// bookkeeping for every one of them, and the log would report forty edits where
+/// one happened. `set_cell` is still the right call for a single cell — it skips
+/// the extra index bookkeeping when the sheet bounds reject a coordinate.
+///
+/// The parse message of the first cell that fails is what the report carries; the
+/// rest of the batch still lands, which is what a spreadsheet does.
+pub fn set_cells(
+  sheet : Sheet,
+  edits : Array[(Int32, Int32, String)],
+) -> RecalcReport {
+  let roots : Array[Int32] = []
+  let mut msg = ""
+  for k in 0..<edits.length() {
+    let e = edits[k]
+    let m = install_cell(sheet, e.0, e.1, e.2)
+    if m.length() > 0 && msg.length() == 0 {
+      msg = m
+    }
+    match idx_of(sheet, e.0, e.1) {
+      Some(i) => roots.push(i)
+      None => ()
+    }
+  }
+  if roots.length() == 0 {
+    return empty_report()
+  }
+  sweep(sheet, roots, false, msg, 0)
+}
+
+///|
 /// Full recalculation: every formula cell, no cutoff. This is the control group
 /// the UI compares an incremental edit against — the numbers come from the same
 /// engine, never from an estimate.

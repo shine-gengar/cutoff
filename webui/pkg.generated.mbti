@@ -61,8 +61,9 @@ pub struct App {
   mut toast_gen : Int32
   mut save_gen : Int32
   mut playing : Bool
-  mut undo : Array[(Int32, Int32, String)]
-  mut redo : Array[(Int32, Int32, String)]
+  mut undo : Array[Array[(Int32, Int32, String)]]
+  mut redo : Array[Array[(Int32, Int32, String)]]
+  mut filling : Bool
   mut resize_pending : Bool
   mut grid_key : String
   mut grid_cells : Array[Elem]

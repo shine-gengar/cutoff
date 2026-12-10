@@ -50,8 +50,14 @@ pub struct App {
   mut toast_gen : Int32
   mut save_gen : Int32
   mut playing : Bool
-  mut undo : Array[(Int32, Int32, String)]
-  mut redo : Array[(Int32, Int32, String)]
+  // One entry per user edit, and an entry is a *group* of (col, row, previous
+  // text) triples: a single-cell edit is a group of one, a paste or a fill is a
+  // group of many, and undo pops one group either way — the user made one edit
+  // either way.
+  mut undo : Array[Array[(Int32, Int32, String)]]
+  mut redo : Array[Array[(Int32, Int32, String)]]
+  // True between mousedown on the fill handle and the mouseup that lands it.
+  mut filling : Bool
   mut resize_pending : Bool
   // What the grid currently shows. `grid_key` summarises the structure (sheet
   // shape, visible width, first column, column width): when it changes the table
@@ -109,6 +115,7 @@ fn new_app() -> App {
     playing: false,
     undo: [],
     redo: [],
+    filling: false,
     resize_pending: false,
     grid_key: "",
     grid_cells: [],
@@ -251,12 +258,12 @@ fn ensure_col_visible(a : App, col : Int32) -> Unit {
 }
 
 ///|
-/// Applies an edit without touching the history stacks. Undo and redo go through
+/// Applies a batch without touching the history stacks. Undo and redo go through
 /// this as well, so replaying an edit does not record another history entry.
-fn apply_cell(col : Int32, row : Int32, text : String, op : String) -> Unit {
+fn apply_group(edits : Array[(Int32, Int32, String)], op : String) -> Unit {
   let a = app()
   let t0 = now_ms()
-  let rep = @engine.set_cell(a.sheet, col, row, text)
+  let rep = @engine.set_cells(a.sheet, edits)
   a.last_ms = now_ms() - t0
   a.has_cmp = false
   a.report = rep
@@ -271,21 +278,24 @@ fn apply_cell(col : Int32, row : Int32, text : String, op : String) -> Unit {
 }
 
 ///|
-fn push_history(
-  stack : Array[(Int32, Int32, String)],
-  item : (Int32, Int32, String),
-) -> Array[(Int32, Int32, String)] {
+/// Appends one history entry. An entry is a group of (col, row, previous text)
+/// triples: a single-cell edit is a group of one, a paste or a fill is a group of
+/// many, and undo pops one group either way.
+fn push_group(
+  stack : Array[Array[(Int32, Int32, String)]],
+  group : Array[(Int32, Int32, String)],
+) -> Array[Array[(Int32, Int32, String)]] {
   // Oldest first, newest last: undo takes the tail. Bounded so a long session
   // cannot grow without limit; the oldest entry is dropped at the cap.
-  let next : Array[(Int32, Int32, String)] = []
+  let next : Array[Array[(Int32, Int32, String)]] = []
   for i in 0..<stack.length() {
     next.push(stack[i])
   }
-  next.push(item)
+  next.push(group)
   if next.length() <= 100 {
     return next
   }
-  let capped : Array[(Int32, Int32, String)] = []
+  let capped : Array[Array[(Int32, Int32, String)]] = []
   let mut i = 1
   while i < next.length() {
     capped.push(next[i])
@@ -301,15 +311,39 @@ fn edit_label(col : Int32, row : Int32, text : String) -> String {
 }
 
 ///|
-fn set_cell_ui(col : Int32, row : Int32, text : String) -> Unit {
+fn group_label(group : Array[(Int32, Int32, String)]) -> String {
+  if group.length() == 1 {
+    let g = group[0]
+    return edit_label(g.0, g.1, g.2)
+  }
+  "\{group.length()} 格"
+}
+
+///|
+/// The one history-aware write path: drop the edits that would change nothing,
+/// record what the cells held as one group, then apply the batch in one sweep.
+fn apply_edits_ui(edits : Array[(Int32, Int32, String)], op : String) -> Unit {
   let a = app()
-  let old = @engine.text_at(a.sheet, col, row)
-  if old == text {
+  let before : Array[(Int32, Int32, String)] = []
+  let changed : Array[(Int32, Int32, String)] = []
+  for e in edits {
+    let old = @engine.text_at(a.sheet, e.0, e.1)
+    if old != e.2 {
+      before.push((e.0, e.1, old))
+      changed.push(e)
+    }
+  }
+  if changed.length() == 0 {
     return
   }
-  a.undo = push_history(a.undo, (col, row, old))
+  a.undo = push_group(a.undo, before)
   a.redo = []
-  apply_cell(col, row, text, edit_label(col, row, text))
+  apply_group(changed, op)
+}
+
+///|
+fn set_cell_ui(col : Int32, row : Int32, text : String) -> Unit {
+  apply_edits_ui([(col, row, text)], edit_label(col, row, text))
 }
 
 ///|
@@ -319,16 +353,14 @@ fn undo_edit() -> Unit {
     toast("没有可撤销的编辑")
     return
   }
-  let item = a.undo[a.undo.length() - 1]
+  let group = a.undo[a.undo.length() - 1]
   ignore(a.undo.pop())
-  let current = @engine.text_at(a.sheet, item.0, item.1)
-  a.redo = push_history(a.redo, (item.0, item.1, current))
-  apply_cell(
-    item.0,
-    item.1,
-    item.2,
-    "撤销 \{edit_label(item.0, item.1, item.2)}",
-  )
+  let redo_group : Array[(Int32, Int32, String)] = []
+  for item in group {
+    redo_group.push((item.0, item.1, @engine.text_at(a.sheet, item.0, item.1)))
+  }
+  a.redo = push_group(a.redo, redo_group)
+  apply_group(group, "撤销 \{group_label(group)}")
 }
 
 ///|
@@ -338,16 +370,14 @@ fn redo_edit() -> Unit {
     toast("没有可重做的编辑")
     return
   }
-  let item = a.redo[a.redo.length() - 1]
+  let group = a.redo[a.redo.length() - 1]
   ignore(a.redo.pop())
-  let current = @engine.text_at(a.sheet, item.0, item.1)
-  a.undo = push_history(a.undo, (item.0, item.1, current))
-  apply_cell(
-    item.0,
-    item.1,
-    item.2,
-    "重做 \{edit_label(item.0, item.1, item.2)}",
-  )
+  let undo_group : Array[(Int32, Int32, String)] = []
+  for item in group {
+    undo_group.push((item.0, item.1, @engine.text_at(a.sheet, item.0, item.1)))
+  }
+  a.undo = push_group(a.undo, undo_group)
+  apply_group(group, "重做 \{group_label(group)}")
 }
 
 ///|
@@ -766,6 +796,212 @@ fn copy_selection() -> Unit {
   )
 }
 
+// ---------------------------------------------------------------- paste / fill
+
+///|
+/// Splits a pasted block the way every spreadsheet writes it: rows by newline,
+/// cells by tab. A trailing newline is a clipboard convention, not an empty row.
+fn split_block(text : String) -> Array[String] {
+  let out : Array[String] = []
+  let n = text.length()
+  let mut start = 0
+  let mut i = 0
+  while i < n {
+    if ch_at(text, i) == '\n' {
+      out.push(strip_cr(text[start:i].to_owned()))
+      start = i + 1
+    }
+    i = i + 1
+  }
+  if start < n {
+    out.push(strip_cr(text[start:n].to_owned()))
+  }
+  out
+}
+
+///|
+fn strip_cr(s : String) -> String {
+  let n = s.length()
+  if n > 0 && ch_at(s, n - 1) == '\r' {
+    s[:n - 1].to_owned()
+  } else {
+    s
+  }
+}
+
+///|
+fn split_tabs(s : String) -> Array[String] {
+  let out : Array[String] = []
+  let n = s.length()
+  let mut start = 0
+  let mut i = 0
+  while i < n {
+    if ch_at(s, i) == '\t' {
+      out.push(s[start:i].to_owned())
+      start = i + 1
+    }
+    i = i + 1
+  }
+  out.push(s[start:n].to_owned())
+  out
+}
+
+///|
+/// How many cells one paste or fill may write. A clipboard block is normally a
+/// few dozen cells; the cap is there so a stray "copy the whole sheet" cannot
+/// freeze the page inside one sweep that cannot be cancelled.
+const MAX_BLOCK : Int32 = 4000
+
+///|
+/// Writes a clipboard block at the selection's anchor cell. Text that falls
+/// outside the sheet is dropped rather than resizing it: the sheet belongs to the
+/// scenario, and growing it under a paste would be a surprise.
+fn paste_block(text : String) -> Unit {
+  let a = app()
+  let rows = split_block(text)
+  let edits : Array[(Int32, Int32, String)] = []
+  let mut max_c = a.sel_col
+  let mut max_r = a.sel_row
+  for r in 0..<rows.length() {
+    let cells = split_tabs(rows[r.to_int()])
+    for c in 0..<cells.length() {
+      let col = a.sel_col + c
+      let row = a.sel_row + r
+      if col < a.sheet.cols && row < a.sheet.rows && edits.length() < MAX_BLOCK {
+        edits.push((col, row, cells[c.to_int()]))
+        if col > max_c {
+          max_c = col
+        }
+        if row > max_r {
+          max_r = row
+        }
+      }
+    }
+  }
+  if edits.length() == 0 {
+    toast("粘贴内容超出工作表范围")
+    return
+  }
+  // Select what was pasted: the block is what the user wants to look at now, and
+  // a fill or a second paste starts from it.
+  a.sel_col2 = max_c
+  a.sel_row2 = max_r
+  let cols = max_c - a.sel_col + 1
+  let nrows = max_r - a.sel_row + 1
+  apply_edits_ui(edits, "粘贴 \{cols} × \{nrows} 格")
+  toast("粘贴 \{edits.length()} 格（\{cols} × \{nrows}）")
+}
+
+///|
+/// Modular index that stays non-negative, so a fill that runs right or down keeps
+/// cycling the source block instead of indexing off its front.
+fn wrap_index(v : Int32, n : Int32) -> Int32 {
+  let m = v % n
+  if m < 0 {
+    m + n
+  } else {
+    m
+  }
+}
+
+///|
+/// Fill-handle drag: repeat the selected block over the rectangle the pointer
+/// landed on, shifting relative references by as many rows and columns as the
+/// copy moved. Numbers repeat instead of extrapolating: turning `1, 2` into
+/// `3, 4` is a guess about intent, and the engine has no calendar to guess with.
+fn fill_to(col : Int32, row : Int32) -> Unit {
+  let a = app()
+  let (c1, r1, c2, r2) = sel_rect(a)
+  let src_w = c2 - c1 + 1
+  let src_h = r2 - r1 + 1
+  let uc1 = if col < c1 { col } else { c1 }
+  let uc2 = if col > c2 { col } else { c2 }
+  let ur1 = if row < r1 { row } else { r1 }
+  let ur2 = if row > r2 { row } else { r2 }
+  if uc1 == c1 && uc2 == c2 && ur1 == r1 && ur2 == r2 {
+    return
+  }
+  let total = (uc2 - uc1 + 1) * (ur2 - ur1 + 1)
+  if total.to_int() > MAX_BLOCK {
+    toast("填充范围 \{total} 格太大，先选小一点")
+    return
+  }
+  let edits : Array[(Int32, Int32, String)] = []
+  let mut r = ur1
+  while r <= ur2 {
+    let mut c = uc1
+    while c <= uc2 {
+      if c < c1 || c > c2 || r < r1 || r > r2 {
+        let sc = c1 + wrap_index(c - c1, src_w)
+        let sr = r1 + wrap_index(r - r1, src_h)
+        let base = @engine.text_at(a.sheet, sc, sr)
+        edits.push((c, r, @engine.shift_formula(base, c - sc, r - sr)))
+      }
+      c = c + 1
+    }
+    r = r + 1
+  }
+  a.sel_col2 = uc2
+  a.sel_row2 = ur2
+  apply_edits_ui(edits, "填充 \{uc2 - uc1 + 1} × \{ur2 - ur1 + 1} 格")
+  toast("填充到 \{@engine.cell_name(uc2, ur2)}")
+}
+
+///|
+/// `Delete` clears the whole selected rectangle, which is what a spreadsheet
+/// does; a single cell is the common case and is a group of one. Cells that are
+/// already empty are left out, so pressing Delete on a blank block records
+/// nothing to undo.
+fn clear_selection() -> Unit {
+  let a = app()
+  let (c1, r1, c2, r2) = sel_rect(a)
+  let edits : Array[(Int32, Int32, String)] = []
+  let mut r = r1
+  while r <= r2 {
+    let mut c = c1
+    while c <= c2 {
+      if @engine.text_at(a.sheet, c, r).length() > 0 &&
+        edits.length() < MAX_BLOCK {
+        edits.push((c, r, ""))
+      }
+      c = c + 1
+    }
+    r = r + 1
+  }
+  if edits.length() == 0 {
+    return
+  }
+  apply_edits_ui(
+    edits,
+    if edits.length() == 1 {
+      "删除"
+    } else {
+      "清空 \{edits.length()} 格"
+    },
+  )
+}
+
+///|
+fn on_paste(ev : Event) -> Unit {
+  // Typing into the formula bar or a cell editor keeps the browser's own paste:
+  // those are text fields, and replacing their content with a block would be
+  // wrong even when the block parses.
+  let target = ev_target(ev)
+  if !absent(target) &&
+    (
+      !absent(closest(target, ".cell-edit")) ||
+      !absent(closest(target, "#formula-input"))
+    ) {
+    return
+  }
+  let text = ev_clipboard_text(ev)
+  if text.length() == 0 {
+    return
+  }
+  prevent_default(ev)
+  paste_block(text)
+}
+
 ///|
 fn on_keydown(ev : Event) -> Unit {
   let a = app()
@@ -815,7 +1051,7 @@ fn on_keydown(ev : Event) -> Unit {
   }
   if key == "Delete" {
     prevent_default(ev)
-    set_cell_ui(a.sel_col, a.sel_row, "")
+    clear_selection()
     return
   }
   if key == "ArrowUp" {
@@ -967,6 +1203,13 @@ fn on_mousedown(ev : Event) -> Unit {
   if absent(target) {
     return
   }
+  if !absent(closest(target, "#fill-handle")) {
+    // The handle is not a cell: pressing it must fill, not start a selection
+    // drag, and the browser must not begin its own text selection.
+    prevent_default(ev)
+    app().filling = true
+    return
+  }
   let td = closest(target, "td[data-c]")
   if !absent(td) {
     // The anchor moves to where the drag began; the corner follows the pointer.
@@ -995,8 +1238,24 @@ fn on_mouseover(ev : Event) -> Unit {
 }
 
 ///|
-fn on_mouseup(_ev : Event) -> Unit {
-  app().dragging = false
+fn on_mouseup(ev : Event) -> Unit {
+  let a = app()
+  a.dragging = false
+  if !a.filling {
+    return
+  }
+  a.filling = false
+  // Where the pointer landed decides the rectangle. Nothing is filled while the
+  // button is down, so a drag that ends outside the grid fills nothing.
+  let el = element_from_point(ev_client_x(ev), ev_client_y(ev))
+  if absent(el) {
+    return
+  }
+  let td = closest(el, "td[data-c]")
+  if absent(td) {
+    return
+  }
+  fill_to(to_int(get_attr(td, "data-c")), to_int(get_attr(td, "data-r")))
 }
 
 ///|
@@ -1014,6 +1273,9 @@ fn wire_events() -> Unit {
   add_listener(root, "mousedown", on_mousedown)
   add_listener(root, "mouseover", on_mouseover)
   add_listener(root, "mouseup", on_mouseup)
+  // Paste is a document-level event like the rest: the clipboard block lands at
+  // the selection, and the table itself is not focusable.
+  add_listener(root, "paste", on_paste)
   let bar = by_id("hscroll")
   add_listener(bar, "scroll", on_hscroll)
   let file = by_id("csv-file")
