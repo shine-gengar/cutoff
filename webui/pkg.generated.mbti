@@ -67,6 +67,7 @@ pub struct App {
   mut grid_cw : Int32
   mut dom_writes : Int32
   mut dom_rebuild : Bool
+  mut render_ms : Double
   mut boot_ms : Double
 }
 

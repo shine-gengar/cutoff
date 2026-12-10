@@ -241,6 +241,13 @@ async function main() {
     /首屏 [0-9]+\.[0-9] ms/.test(landingMeta),
     `meta=${landingMeta}`,
   );
+  // Every render is timed too, so "the page keeps up" is a number rather than an
+  // impression. A missing number is a regression even if the grid still draws.
+  check(
+    "each render is timed",
+    /渲染 [0-9]+\.[0-9] ms/.test(landingMeta),
+    `meta=${landingMeta}`,
+  );
 
   // --- load the invoice scenario -------------------------------------------
   navigation.length = 0;

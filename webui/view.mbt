@@ -175,6 +175,7 @@ pub fn render_grid(a : App) -> Unit {
   if absent(grid) {
     return
   }
+  let t0 = now_ms()
   let width = visible_cols(a)
   let max_first = if a.sheet.cols - width < 0 {
     0
@@ -262,6 +263,7 @@ pub fn render_grid(a : App) -> Unit {
     }
   }
   a.dom_writes = writes
+  a.render_ms = now_ms() - t0
   // The write count belongs next to the grid it describes, and it is updated
   // here rather than in render_status because selecting a cell re-renders the
   // grid without going through status.
@@ -313,7 +315,12 @@ fn meta_html(a : App) -> String {
   } else {
     " · 首屏 \{one_decimal(a.boot_ms)} ms"
   }
-  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{boot}"
+  let render = if a.render_ms < 0.0 {
+    ""
+  } else {
+    " · 渲染 \{one_decimal(a.render_ms)} ms"
+  }
+  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{boot}"
 }
 
 ///|

@@ -59,8 +59,9 @@ pub struct App {
   mut grid_cw : Int32
   mut dom_writes : Int32
   mut dom_rebuild : Bool
-  // Milliseconds from `boot()` to the first painted grid. -1 until it is measured,
-  // so the heading says nothing rather than "0 ms".
+  // Milliseconds the last `render_grid` took, and from `boot()` to the first painted
+  // grid. -1 until measured, so the heading says nothing rather than "0 ms".
+  mut render_ms : Double
   mut boot_ms : Double
 }
 
@@ -100,6 +101,7 @@ fn new_app() -> App {
     grid_cw: 0,
     dom_writes: 0,
     dom_rebuild: true,
+    render_ms: -1.0,
     boot_ms: -1.0,
   }
 }
