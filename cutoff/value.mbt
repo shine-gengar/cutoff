@@ -113,15 +113,28 @@ pub fn to_num(v : Value) -> Result[Double, ErrKind] {
 }
 
 ///|
-/// Boolean coercion used by `IF`/`AND`/`OR`: blank is false, a number is true when
-/// non-zero, a string is true when non-empty.
+/// Boolean coercion used by `IF`/`AND`/`OR`: blank is false, a number is true
+/// when non-zero. Text is **not** a boolean: `=NOT("a")` is a type error, as it is
+/// in Excel, because "non-empty means true" is exactly the kind of implicit
+/// reading this engine refuses (docs/interop.md, 0.1.5).
 pub fn to_bool(v : Value) -> Result[Bool, ErrKind] {
   match v {
     VBool(b) => Ok(b)
     VBlank => Ok(false)
     VNum(x) => Ok(x != 0.0)
-    VStr(s) => Ok(s.length() > 0)
+    VStr(_) => Err(EType)
     VErr(e) => Err(e)
+  }
+}
+
+///|
+/// Text of an argument with errors kept as errors: `=UPPER(1/0)` is `#DIV/0!`,
+/// not the string "#DIV/0!". Numbers and booleans still convert, which is what
+/// `=LEN(-7)` relies on.
+pub fn text_arg(v : Value) -> Result[String, ErrKind] {
+  match v {
+    VErr(e) => Err(e)
+    other => Ok(to_text(other))
   }
 }
 

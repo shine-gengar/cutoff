@@ -60,6 +60,8 @@ pub fn recompute_all(Sheet) -> RecalcReport
 
 pub fn set_cell(Sheet, Int32, Int32, String) -> RecalcReport
 
+pub fn text_arg(Value) -> Result[String, ErrKind]
+
 pub fn text_at(Sheet, Int32, Int32) -> String
 
 pub fn to_bool(Value) -> Result[Bool, ErrKind]

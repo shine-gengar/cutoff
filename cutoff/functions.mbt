@@ -328,7 +328,10 @@ fn eval_slice(
   if args.length() < 1 || args.length() > 3 {
     return VErr(EValue)
   }
-  let text = to_text(eval_ast(args[0], values, cols))
+  let text = match text_arg(eval_ast(args[0], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(t) => t
+  }
   let len = text.length()
   if name == "MID" {
     if args.length() != 3 {
@@ -469,7 +472,10 @@ fn eval_extra(
     if args.length() != 1 {
       return Some(VErr(EValue))
     }
-    let s = to_text(eval_ast(args[0], values, cols))
+    let s = match text_arg(eval_ast(args[0], values, cols)) {
+      Err(e) => return Some(VErr(e))
+      Ok(t) => t
+    }
     if name == "UPPER" {
       return Some(VStr(map_case(s, true)))
     }

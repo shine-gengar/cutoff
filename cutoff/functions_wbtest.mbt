@@ -287,3 +287,41 @@ test "a text literal is a type error in a numeric aggregate" {
   want_num(sheet, "=COUNT(\"a\")", 0.0)
   want_num(sheet, "=COUNTA(\"a\")", 1.0)
 }
+
+///|
+test "text is not a boolean" {
+  let sheet = fixture()
+  // A4 is the text "x". In Excel a text condition is #VALUE!, not "true because
+  // it is not empty", and this engine now says the same (as a type error).
+  want_err(sheet, "=IF(A4,1,2)", EType)
+  want_err(sheet, "=IF(\"a\",1,2)", EType)
+  want_err(sheet, "=NOT(A4)", EType)
+  want_err(sheet, "=AND(A4,1>0)", EType)
+  want_err(sheet, "=OR(A4,1>0)", EType)
+  // Numbers, blanks and comparisons keep their meaning: 0 and blank are false,
+  // anything else numeric is true.
+  want_num(sheet, "=IF(A1,7,8)", 7.0)
+  want_num(sheet, "=IF(0,7,8)", 8.0)
+  want_num(sheet, "=IF(B1,7,8)", 8.0)
+  want_num(sheet, "=IF(1>0,7,8)", 7.0)
+  want_num(sheet, "=IF(NOT(A1>5),7,8)", 7.0)
+  want_num(sheet, "=IF(AND(1>0,2>1),7,8)", 7.0)
+  want_num(sheet, "=IF(OR(1>2,2>1),7,8)", 7.0)
+}
+
+///|
+test "text functions propagate an error instead of printing its code" {
+  let sheet = fixture()
+  // Before this rule the argument's error code became the string to slice, so
+  // `=RIGHT(A2,3)` on an error cell returned "SE!" instead of the error.
+  want_err(sheet, "=UPPER(1/0)", EDiv0)
+  want_err(sheet, "=LOWER(1/0)", EDiv0)
+  want_err(sheet, "=TRIM(1/0)", EDiv0)
+  want_err(sheet, "=LEN(1/0)", EDiv0)
+  want_err(sheet, "=LEFT(1/0,2)", EDiv0)
+  want_err(sheet, "=RIGHT(1/0,2)", EDiv0)
+  want_err(sheet, "=MID(1/0,1,2)", EDiv0)
+  // Numbers and booleans still become text: that is what LEN(-7) = 2 relies on.
+  want_num(sheet, "=LEN(-7)", 2.0)
+  want_num(sheet, "=LEN(1>0)", 4.0)
+}

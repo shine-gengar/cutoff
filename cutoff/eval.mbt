@@ -421,7 +421,10 @@ fn eval_call(
     }
     let v = eval_ast(args[0], values, cols)
     if name == "LEN" {
-      VNum(to_text(v).length().to_double())
+      match text_arg(v) {
+        Err(e) => VErr(e)
+        Ok(t) => VNum(t.length().to_double())
+      }
     } else {
       match to_num(v) {
         Err(e) => VErr(e)
