@@ -398,6 +398,30 @@ async function main() {
   );
   check("the edited cell shows its new value", (await text(A1)) === expectedA1, `A1=${await text(A1)}`);
 
+  // --- scrolling the 100k sheet --------------------------------------------
+  // The horizontal bar drives the same render path as an edit, so a scroll has to
+  // move the window (and, on the page, lands in the heading's render time). This
+  // check is the functional half: the first visible column index has to grow.
+  const firstCol = () =>
+    evaluate(`Number(document.querySelector("#grid td[data-c]").dataset.c)`);
+  const beforeScroll = await firstCol();
+  await evaluate(
+    `(() => { const b = document.querySelector("#hscroll"); b.scrollLeft = 240; b.dispatchEvent(new Event("scroll")); })()`,
+  );
+  await sleep(400);
+  const afterScroll = await firstCol();
+  const scrollMeta = await text("#sheet-meta");
+  check(
+    "scrolling moves the visible window",
+    afterScroll > beforeScroll,
+    `first=${beforeScroll} -> ${afterScroll} meta=${scrollMeta}`,
+  );
+  check(
+    "a scroll re-renders and is timed",
+    /渲染 [0-9]+\.[0-9] ms/.test(scrollMeta),
+    `meta=${scrollMeta}`,
+  );
+
   ws.close();
   browser.kill();
   server.kill();
