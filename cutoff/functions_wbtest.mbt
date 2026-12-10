@@ -325,3 +325,18 @@ test "text functions propagate an error instead of printing its code" {
   want_num(sheet, "=LEN(-7)", 2.0)
   want_num(sheet, "=LEN(1>0)", 4.0)
 }
+
+///|
+test "an omitted text argument is empty, not zero" {
+  let sheet = fixture()
+  // Excel reads an omitted text argument as "", which is not the same as the
+  // number 0: `=IF(1>0,,5)` is still 0, but a text function sees nothing.
+  want_str(sheet, "=LEFT(,1)", "")
+  want_str(sheet, "=RIGHT(,2)", "")
+  want_str(sheet, "=MID(,1,2)", "")
+  want_str(sheet, "=CONCAT(,\"a\")", "a")
+  want_str(sheet, "=CONCAT(\"a\",)", "a")
+  // The zero default is still what IF uses for a branch.
+  want_num(sheet, "=IF(1>0,,5)", 0.0)
+  want_num(sheet, "=SUM(1,,2)", 3.0)
+}

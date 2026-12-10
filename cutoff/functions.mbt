@@ -328,9 +328,15 @@ fn eval_slice(
   if args.length() < 1 || args.length() > 3 {
     return VErr(EValue)
   }
-  let text = match text_arg(eval_ast(args[0], values, cols)) {
-    Err(e) => return VErr(e)
-    Ok(t) => t
+  // An omitted text argument is the empty string, as in Excel
+  // (`=LEFT(,1)` is ""); `IF` keeps reading an omitted branch as zero.
+  let text = if args[0] is AOmitted {
+    ""
+  } else {
+    match text_arg(eval_ast(args[0], values, cols)) {
+      Err(e) => return VErr(e)
+      Ok(t) => t
+    }
   }
   let len = text.length()
   if name == "MID" {

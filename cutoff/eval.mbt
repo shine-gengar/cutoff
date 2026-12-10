@@ -453,12 +453,19 @@ fn eval_call(
         }
     }
   } else if name == "CONCAT" {
-    let picked = collect_values(args, values, cols)
+    // An omitted slot is the empty string here, not the number zero: `=CONCAT(,"a")`
+    // is "a" in Excel. Ranges still contribute every cell.
     let sb = StringBuilder()
-    for i in 0..<picked.length() {
-      match picked[i] {
-        VErr(e) => return VErr(e)
-        other => sb.write_string(to_text(other))
+    for k in 0..<args.length() {
+      if args[k] is AOmitted {
+        ()
+      } else {
+        for v in collect_values([args[k]], values, cols) {
+          match v {
+            VErr(e) => return VErr(e)
+            other => sb.write_string(to_text(other))
+          }
+        }
       }
     }
     VStr(sb.to_string())
