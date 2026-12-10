@@ -402,19 +402,34 @@ async function main() {
   // The horizontal bar drives the same render path as an edit, so a scroll has to
   // move the window (and, on the page, lands in the heading's render time). This
   // check is the functional half: the first visible column index has to grow.
+  //
+  // Poll instead of one shot: right after a scenario switch the bar may not be
+  // scrollable yet (its inner width lands with the next layout), and a scrollLeft
+  // written before that is silently dropped.
   const firstCol = () =>
     evaluate(`Number(document.querySelector("#grid td[data-c]").dataset.c)`);
   const beforeScroll = await firstCol();
-  await evaluate(
-    `(() => { const b = document.querySelector("#hscroll"); b.scrollLeft = 240; b.dispatchEvent(new Event("scroll")); })()`,
-  );
-  await sleep(400);
-  const afterScroll = await firstCol();
+  let afterScroll = beforeScroll;
+  for (let i = 0; i < 40 && afterScroll <= beforeScroll; i++) {
+    await evaluate(`(() => {
+      const bar = document.querySelector("#hscroll");
+      if (bar.scrollWidth > bar.clientWidth && bar.scrollLeft < 200) {
+        bar.scrollLeft = 240;
+        bar.dispatchEvent(new Event("scroll"));
+      }
+    })()`);
+    await sleep(250);
+    afterScroll = await firstCol();
+  }
   const scrollMeta = await text("#sheet-meta");
+  const barState = await evaluate(`(() => {
+    const bar = document.querySelector("#hscroll");
+    return [bar.className, bar.scrollWidth, bar.clientWidth, bar.scrollLeft].join("|");
+  })()`);
   check(
     "scrolling moves the visible window",
     afterScroll > beforeScroll,
-    `first=${beforeScroll} -> ${afterScroll} meta=${scrollMeta}`,
+    `first=${beforeScroll} -> ${afterScroll} bar=${barState} meta=${scrollMeta}`,
   );
   check(
     "a scroll re-renders and is timed",
