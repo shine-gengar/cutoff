@@ -27,21 +27,21 @@ node scripts/serve.mjs       # http://127.0.0.1:8787/
 
 ## 两分钟评审路径
 
-不用装环境。三条链接，每条点一下，下面写的是应该看到的数字：
+不用装环境。
 
-1. **[cutoff 链](https://shine-gengar.github.io/cutoff/?demo=chain&edit=A1=42)** —— 打开就是 A1 已被改成 42 的链式表。右侧应显示 `visited=12 / recomputed=2 / skipped=10`：传播在 B1（`=A1-A1+5`，恒等于 5）处停住，C1…J1 全部灰掉。这是 early cutoff 最直接的一次演示。
-2. **[发票](https://shine-gengar.github.io/cutoff/?demo=invoice)** —— 双击 B2，把 4 改成 40，回车。应看到重算 7 格、值变化 6 格；再点工具栏的「全量重算 vs 增量」，同一格两种算法当场比一次。
-3. **[10 万格](https://shine-gengar.github.io/cutoff/?demo=grid)** —— 400 × 250 的工作表，改一格只重算 7 格、耗时为 0.1–0.3 ms；同一格全量重算是 3–5 ms，倍率 ×18–26。
+1. **[首页](https://shine-gengar.github.io/cutoff/)** —— 打开就是 cutoff 链，A1 已被改成 42。右侧应显示 `visited=12 / recomputed=2 / skipped=10`：传播在 B1（`=A1-A1+5`，恒等于 5）处停住，C1…J1 全部灰掉，下面的传播子图就是这一次。不需要点任何按钮。
+2. **[发票](https://shine-gengar.github.io/cutoff/?demo=invoice)** —— 双击 B2，把 4 改成 40，回车。应看到重算 7 格、值变化 6 格；再点工具栏的「全量重算 vs 增量」，同一格两种算法当场比一次。顺手看工作簿标题里的「渲染写入 N 格」：一次编辑只写变化的那几格。
+3. **[10 万格](https://shine-gengar.github.io/cutoff/?demo=grid)** —— 400 × 250 的工作表，改一格只重算 7 格、耗时为 0.1–0.3 ms，DOM 只写 1 格；同一格全量重算是 3–5 ms，倍率 ×18–26。
 
 页面里的计数与耗时全部来自当次调用的返回值，没有预置数据；改坏公式会看到 `#CYCLE!` / `#REF!` 顺着依赖链往下传。
 
-和相邻项目（Excel 兼容引擎、单位检查、通用响应式图）的分工写在 [`docs/comparison.md`](docs/comparison.md)。
+和相邻项目（Excel 兼容引擎、计算切片、单位检查、通用重算库）的分工与重叠写在 [`docs/comparison.md`](docs/comparison.md)（12 个项目的分布图）；本期做了什么、明确没做什么，写在 [`docs/scope.md`](docs/scope.md)。
 
 ## 页面也是 MoonBit
 
 `webui/` 是页面本身：状态、渲染、事件、本地存储全在里面（CSV 的编解码已下沉到引擎侧，见 `cutoff/csv.mbt`），编译成 ESM 后由 index.html 引用。`index.html` 只剩下一个 `<div id="app"></div>` 和一行 import，`style.css` 负责样式。
 
-DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一个表达式（拖拽、焦点、滚动、localStorage、下载、FileReader）。再往上没有 JavaScript：表格是拼字符串写进 `#grid` 的，事件是挂在 document 上的四个委托处理器，靠 `data-c` / `data-row`、按钮 id 和 `.cell-edit` 这类选择器分发。
+DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一个表达式（拖拽、焦点、滚动、localStorage、下载、FileReader）。再往上没有 JavaScript：表格只在**结构**变化时重建一次（表形状、可见列数、首列），之后每次渲染只写文本、值类型、选中态或依赖高亮真的变了的单元格——每格记住自己上次被画上去的签名——写了几格直接显示在工作簿标题里；事件是挂在 document 上的几个委托处理器，靠 `data-c` / `data-r`、按钮 id 和 `.cell-edit` 这类选择器分发。
 
 页面直接调引擎的函数（`set_cell` 返回 `RecalcReport`，字段直接读），不再经过 JSON 字符串。`web/vendor/cutoff.mjs` 那份带 `cutoff_api` 的产物还在，是给 `scripts/bench.mjs` 和命令行用的。
 
@@ -152,7 +152,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 ├── examples/            最小可运行示例（recalc）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
 ├── scripts/             build-web / serve / bench
-└── docs/                截图、设计说明、决策记录（adr/）、对比
+└── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围
 ```
 
 引擎三千行左右，页面约两千行，脚本约一千行。
@@ -177,7 +177,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 - 54 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、以及表格尺寸上限的边界；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
-- 17 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复；
+- 19 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复，以及两条渲染断言（一次编辑只写变化的格子；首次访问落在 cutoff 演示上）；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
 
