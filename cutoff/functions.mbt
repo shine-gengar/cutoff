@@ -266,7 +266,8 @@ fn eval_criteria_fn(
   values : Array[Value],
   cols : Int32,
 ) -> Value {
-  if args.length() < 2 || args.length() > (if name == "SUMIF" { 3 } else { 2 }) {
+  let max_args = if name == "COUNTIF" { 2 } else { 3 }
+  if args.length() < 2 || args.length() > max_args {
     return VErr(EValue)
   }
   let crit = match crit_parse(eval_ast(args[1], values, cols)) {
@@ -288,6 +289,11 @@ fn eval_criteria_fn(
   // with a broken cell, and the cross-engine comparison is what pointed the
   // inconsistency out (docs/interop.md).
   let mut hits = 0
+  // AVERAGEIF divides by the *numeric* matches, not by the matches: a criterion
+  // like "" matches blank cells, and averaging cells that hold nothing is
+  // #DIV/0!, not zero. Counting them as hits made `=AVERAGEIF(B1:C4,"")`
+  // answer 0 where Excel and mooncalc both answer #DIV/0!.
+  let mut numeric = 0
   let mut sum = 0.0
   for i in 0..<picked.length() {
     let v = picked[i]
@@ -296,13 +302,19 @@ fn eval_criteria_fn(
       match targets {
         Some(t) =>
           match t[i] {
-            VNum(x) => sum = sum + x
+            VNum(x) => {
+              sum = sum + x
+              numeric = numeric + 1
+            }
             VErr(e) => return VErr(e)
             _ => ()
           }
         None =>
           match v {
-            VNum(x) => sum = sum + x
+            VNum(x) => {
+              sum = sum + x
+              numeric = numeric + 1
+            }
             _ => ()
           }
       }
@@ -310,6 +322,14 @@ fn eval_criteria_fn(
   }
   if name == "COUNTIF" {
     VNum(hits.to_double())
+  } else if name == "AVERAGEIF" {
+    // No numeric match is #DIV/0! in Excel and here: an average of nothing is
+    // the same complaint AVERAGE makes.
+    if numeric == 0 {
+      VErr(EDiv0)
+    } else {
+      VNum(sum / numeric.to_double())
+    }
   } else {
     VNum(sum)
   }
@@ -430,6 +450,195 @@ fn eval_mod(a : Double, b : Double) -> Value {
   }
 }
 
+// ---------------------------------------------------------------- 0.1.8 additions
+
+///|
+/// The digits argument of the rounding family: omitted means 0, and `round_dir`
+/// clamps the range the way `round_to` does.
+fn digits_arg(
+  args : Array[Ast],
+  i : Int32,
+  values : Array[Value],
+  cols : Int32,
+) -> Result[Int32, ErrKind] {
+  if i >= args.length() {
+    return Ok(0)
+  }
+  int_arg(args, i, values, cols)
+}
+
+///|
+/// `ROUNDUP` (away from zero) and `ROUNDDOWN`/`TRUNC` (toward zero), at the same
+/// digits as `ROUND`. Excel's TRUNC and ROUNDDOWN agree for every input this
+/// engine can format; both names are kept because a user types one or the other,
+/// and a formula copied out of Excel has to keep working.
+fn round_dir(x : Double, digits : Int32, away : Bool) -> Double {
+  let d = if digits > 12 { 12 } else if digits < -12 { -12 } else { digits }
+  let n = if d < 0 { 0 - d } else { d }
+  let mut scale = 1.0
+  let mut i = 0
+  while i < n {
+    scale = scale * 10.0
+    i = i + 1
+  }
+  let scaled = if d < 0 { x / scale } else { x * scale }
+  // Past 1e15 a double has no fractional part left to round, and the integer
+  // conversion below would saturate; return the input rather than a bound.
+  if scaled > 1.0e15 || scaled < -1.0e15 {
+    return x
+  }
+  let t = scaled.to_int()
+  let whole = t.to_double() == scaled
+  let rounded = if !away || whole {
+    t
+  } else if scaled > 0.0 {
+    t + 1
+  } else {
+    t - 1
+  }
+  if d < 0 {
+    rounded.to_double() * scale
+  } else {
+    rounded.to_double() / scale
+  }
+}
+
+///|
+/// `ISERROR`, `ISBLANK`, `ISNUMBER`, `ISTEXT`. The point of `ISERROR` in a
+/// spreadsheet is to *look at* an error instead of propagating it, so it is the
+/// second function after `IFERROR` that is allowed to swallow one.
+///
+/// A range argument is refused: `=ISERROR(A1:A3)` asks a question about three
+/// cells and wants three answers, and this engine has no array results. Saying
+/// `#VALUE!` is better than answering about the first cell and staying quiet.
+fn eval_is(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  if args.length() != 1 || args[0] is ARange(_, _, _, _) {
+    return VErr(EValue)
+  }
+  let v = eval_ast(args[0], values, cols)
+  if name == "ISERROR" {
+    VBool(is_error(v))
+  } else if name == "ISBLANK" {
+    VBool(v is VBlank)
+  } else if name == "ISNUMBER" {
+    VBool(v is VNum(_))
+  } else {
+    VBool(v is VStr(_))
+  }
+}
+
+///|
+/// `MEDIAN(a, b, ...)`: the middle number, or the mean of the two middle ones.
+///
+/// Same collection rules as the other numeric aggregates: text from a cell is
+/// skipped, a text *literal* is a type error, errors propagate. With no numbers
+/// at all Excel answers `#NUM!`; this engine has seven error codes and not that
+/// one, so it answers `#DIV/0!` — the same complaint `AVERAGE` makes about an
+/// empty input. That is a documented gap, not an oversight.
+fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() == 0 {
+    return VErr(EValue)
+  }
+  for i in 0..<args.length() {
+    if args[i] is ALit(VStr(_)) {
+      return VErr(EType)
+    }
+  }
+  let picked = collect_values(args, values, cols)
+  let nums : Array[Double] = []
+  for i in 0..<picked.length() {
+    match picked[i] {
+      VErr(e) => return VErr(e)
+      VNum(x) => nums.push(x)
+      _ => ()
+    }
+  }
+  let n = nums.length()
+  if n == 0 {
+    return VErr(EDiv0)
+  }
+  nums.sort_by((a, b) => if a < b { -1 } else if a > b { 1 } else { 0 })
+  if n % 2 == 1 {
+    VNum(nums[n / 2])
+  } else {
+    VNum((nums[n / 2 - 1] + nums[n / 2]) / 2.0)
+  }
+}
+
+///|
+/// `SUMIFS(sum_range, range1, crit1, range2, crit2, ...)` and
+/// `COUNTIFS(range1, crit1, ...)`.
+///
+/// Every range must have the same shape; Excel answers `#VALUE!` for mismatched
+/// shapes and so does this. Errors inside a criteria range never match (they are
+/// skipped, exactly as in `SUMIF`), while an error in a *matched* summed cell
+/// propagates.
+fn eval_criteria_multi(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  let is_sum = name == "SUMIFS"
+  let start = if is_sum { 1 } else { 0 }
+  if args.length() < start + 2 || (args.length() - start) % 2 != 0 {
+    return VErr(EValue)
+  }
+  let sums = if is_sum { collect_values([args[0]], values, cols) } else { [] }
+  let crits : Array[Crit] = []
+  let sets : Array[Array[Value]] = []
+  let mut k = start
+  while k + 1 < args.length() {
+    let c = match crit_parse(eval_ast(args[k + 1], values, cols)) {
+      Err(e) => return VErr(e)
+      Ok(c) => c
+    }
+    let picked = collect_values([args[k]], values, cols)
+    crits.push(c)
+    sets.push(picked)
+    k = k + 2
+  }
+  let n = sets[0].length()
+  for i in 0..<sets.length() {
+    if sets[i].length() != n {
+      return VErr(EValue)
+    }
+  }
+  if is_sum && sums.length() != n {
+    return VErr(EValue)
+  }
+  let mut hits = 0
+  let mut sum = 0.0
+  for i in 0..<n {
+    let mut ok = true
+    for j in 0..<sets.length() {
+      if !crit_match(crits[j], sets[j][i]) {
+        ok = false
+      }
+    }
+    if ok {
+      hits = hits + 1
+      if is_sum {
+        match sums[i] {
+          VNum(x) => sum = sum + x
+          VErr(e) => return VErr(e)
+          _ => ()
+        }
+      }
+    }
+  }
+  if is_sum {
+    VNum(sum)
+  } else {
+    VNum(hits.to_double())
+  }
+}
+
 ///|
 /// Dispatch for everything not handled in `eval_call`. Returning `None` leaves
 /// the name to be reported as `#NAME?`.
@@ -439,8 +648,48 @@ fn eval_extra(
   values : Array[Value],
   cols : Int32,
 ) -> Value? {
-  if name == "SUMIF" || name == "COUNTIF" {
+  if name == "SUMIF" || name == "COUNTIF" || name == "AVERAGEIF" {
     return Some(eval_criteria_fn(name, args, values, cols))
+  }
+  if name == "SUMIFS" || name == "COUNTIFS" {
+    return Some(eval_criteria_multi(name, args, values, cols))
+  }
+  if name == "ISERROR" ||
+    name == "ISBLANK" ||
+    name == "ISNUMBER" ||
+    name == "ISTEXT" {
+    return Some(eval_is(name, args, values, cols))
+  }
+  if name == "MEDIAN" {
+    return Some(eval_median(args, values, cols))
+  }
+  if name == "ROUNDUP" || name == "ROUNDDOWN" || name == "TRUNC" {
+    if args.length() < 1 || args.length() > 2 {
+      return Some(VErr(EValue))
+    }
+    let x = match to_num(eval_ast(args[0], values, cols)) {
+      Err(e) => return Some(VErr(e))
+      Ok(x) => x
+    }
+    let d = match digits_arg(args, 1, values, cols) {
+      Err(e) => return Some(VErr(e))
+      Ok(d) => d
+    }
+    return Some(VNum(round_dir(x, d, name == "ROUNDUP")))
+  }
+  if name == "POWER" {
+    if args.length() != 2 {
+      return Some(VErr(EValue))
+    }
+    let a = match to_num(eval_ast(args[0], values, cols)) {
+      Err(e) => return Some(VErr(e))
+      Ok(x) => x
+    }
+    let b = match to_num(eval_ast(args[1], values, cols)) {
+      Err(e) => return Some(VErr(e))
+      Ok(y) => y
+    }
+    return Some(pow_value(a, b))
   }
   if name == "LEFT" || name == "RIGHT" || name == "MID" {
     return Some(eval_slice(name, args, values, cols))

@@ -13,7 +13,7 @@
 | 区间依赖作为一等节点 | `cutoff/engine.mbt`、[ADR-0001](adr/0001-range-dependencies-as-rectangles.md) | `SUM(A1:A1000)` 是一条矩形 + 两个方向的反向索引 |
 | 摘除矩形按格子计费 | [ADR-0009](adr/0009-tombstoned-rectangles.md) | 墓碑 + 批量压缩，一次按键 287 µs → 8.3 µs |
 | early cutoff + 逐格 reason | `engine.mbt` 的 `TraceWhy`、页面传播子图 | 报告 `visited / recomputed / skipped / changed`，每格带 why |
-| 公式语言 26 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt` | 新增 SUMIF、COUNTIF、PRODUCT、MOD、IFERROR 与六个文本函数 |
+| 公式语言 38 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 本期从 26 个加到 38 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER，每一个都进对拍语料 |
 | CSV 的 BOM 与裸 CR | `cutoff/csv.mbt`、`csv_wbtest.mbt` | Excel 导出的文件与老 Mac 换行不再被静默吃掉 |
 | 与朴素实现逐格对拍 | `cutoff/oracle.mbt`、`diff_wbtest.mbt` | 语料现在也会生成 SUMIF 与 LEFT，覆盖新函数的依赖边 |
 | `moon bench` 六个场景 | `cutoff/bench_engine_wbtest.mbt` | 不需要 Node 就能复现性能数字，CI 每次跑 |
@@ -39,7 +39,7 @@
 | 没做 | 为什么 | 什么情况下值得做 |
 | --- | --- | --- |
 | xlsx 读写 | `sheetsentry`、`mbtexcel` 已经把文件格式那段做掉了，本项目碰了只会两边都做不好 | 不做 |
-| Excel 语义完整度（498 函数） | `mooncalc` 在那条路上，26 个函数已经够把「调度」讲清楚 | 不做 |
+| Excel 语义完整度（498 函数） | `mooncalc` 在那条路上，38 个函数已经够把「调度」讲清楚 | 不做 |
 | bundle minify | 实测只省约 10 KB 传输（Pages 已经 gzip，322 KB → ~90 KB），代价是引入构建依赖、并丢掉「产物就是编译器输出」这个卖点 | 首屏预算成为约束时 |
 | 在 CI 里自动发布 | 需要把 credentials 放进 GitHub Secret，多一条能拿令牌的流水线 | 一年发多次时 |
 | 迭代计算（环的数值解） | 本项目的环语义是「向下游污染」，这是与朴素实现对拍能成立的前提；改掉会破坏这条不变量 | 作为可选模式单独加 |
@@ -50,7 +50,7 @@
 
 - **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人用过它；
 - **区间索引是两级桶**，上万条矩形要换数据结构，`engine.mbt` 里注了替换点（[ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
-- **26 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏；
+- **38 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
 - **首屏字节数没有优化**：`ui.mjs` 322 KB（gzip 后 ~90 KB），没有 minify，理由见上表。
 
 ## 五、下一步（按性价比）
@@ -60,7 +60,7 @@
 | 上一版写的 | 现在 |
 | --- | --- |
 | 1. 跨实现对拍 | **做完了**：6000 次求值同时交给本引擎与 `buguoshixc/mooncalc@0.5.0`，一致率 93.6%，七条修正直接来自这里（[`docs/interop.md`](interop.md)，CI 的 `interop` job 每次重跑）；给评审的那一份是 `web/interop.html` |
-| 2. 验证记录 | **做完了**：20 条，每条写症状 / 谁先抓到 / 现在由谁守着，其中 7 条（12–18）来自上一行那次对拍，第 20 条是「检查自己写错了期望」（[`docs/validation.md`](validation.md)） |
+| 2. 验证记录 | **做完了**：21 条，每条写症状 / 谁先抓到 / 现在由谁守着，其中 7 条（12–18）来自上一行那次对拍，第 20 条是「检查自己写错了期望」，第 21 条来自 0.1.8 新函数的第二语料（[`docs/validation.md`](validation.md)） |
 | 3. 交互的响应 | **做完了**：首屏、每次渲染、滚动期间的帧间隔、框选都上了标题；`Ctrl+C` 复制 TSV、`Ctrl+V` 粘贴一块、拖右下角手柄填充、`Shift`+方向键延展、`Delete` 清一整块；粘贴、填充与整块撤销由 `ui smoke` 九条新断言守着 |
 
 真正还没做的，按我现在的判断排序：

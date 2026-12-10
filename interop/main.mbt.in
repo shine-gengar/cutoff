@@ -534,6 +534,150 @@ fn signature(
 }
 
 ///|
+/// Thirty-ish sheets that use only the functions added in 0.1.8. Kept as a
+/// second corpus instead of being mixed into the first one, because docs/interop.md
+/// recorded numbers for that corpus that a reviewer can still reproduce: coverage
+/// grows, history does not move.
+const NEW_SHEETS : Int32 = 40
+
+///|
+/// One formula over the 0.1.8 surface. The shapes are the ones both engines
+/// accept: same-shaped criteria and sum ranges, integer exponents for POWER (the
+/// `^` operator's limit, which POWER inherits on purpose).
+fn gen_new_formula(rng : Rng, i : Int32) -> String {
+  let pick = rng.below(100)
+  if pick < 18 {
+    match gen_range_pair(rng, i) {
+      Some(pair) => {
+        let (cr, sr) = pair
+        if rng.below(2) == 0 {
+          "=SUMIFS(" + sr + "," + cr + "," + gen_criteria(rng) + ")"
+        } else {
+          "=COUNTIFS(" + cr + "," + gen_criteria(rng) + ")"
+        }
+      }
+      None => "=" + gen_operand(rng, i)
+    }
+  } else if pick < 34 {
+    match gen_range_pair(rng, i) {
+      Some(pair) => {
+        let (cr, sr) = pair
+        if rng.below(2) == 0 {
+          "=AVERAGEIF(" + cr + "," + gen_criteria(rng) + ")"
+        } else {
+          "=AVERAGEIF(" + cr + "," + gen_criteria(rng) + "," + sr + ")"
+        }
+      }
+      None => "=" + gen_operand(rng, i)
+    }
+  } else if pick < 54 {
+    let names = ["ISERROR", "ISBLANK", "ISNUMBER", "ISTEXT"]
+    "=" + names[rng.below(4).to_int()] + "(" + gen_operand(rng, i) + ")"
+  } else if pick < 68 {
+    match gen_range_before(rng, i) {
+      Some(r) => "=MEDIAN(" + r + ")"
+      None => "=MEDIAN(" + gen_operand(rng, i) + ")"
+    }
+  } else if pick < 86 {
+    let names = ["ROUNDUP", "ROUNDDOWN", "TRUNC"]
+    "=" +
+    names[rng.below(3).to_int()] +
+    "(" +
+    gen_operand(rng, i) +
+    "," +
+    rng.below(4).to_string() +
+    ")"
+  } else {
+    "=POWER(" + gen_operand(rng, i) + "," + rng.below(4).to_string() + ")"
+  }
+}
+
+///|
+fn gen_new_sheet(rng : Rng) -> Array[String] {
+  let texts : Array[String] = []
+  for i in 0..<(COLS * ROWS) {
+    let pick = rng.below(100)
+    if pick < 60 {
+      texts.push(gen_new_formula(rng, i))
+    } else if pick < 90 {
+      texts.push(gen_literal(rng))
+    } else {
+      texts.push("")
+    }
+  }
+  texts
+}
+
+///|
+/// Runs the second corpus and returns what its gate needs: evaluations, the five
+/// buckets plus cycle and shape, which side raised when the shape differed, and
+/// the disagreement counts by function.
+fn run_new_corpus() -> (Int32, Array[Int32], Array[Int32], Array[(String, Int32)]) {
+  let rng = Rng::{ s: 20270101, }
+  let counters : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
+  let shape_side : Array[Int32] = [0, 0, 0]
+  let by_name : Map[String, Int32] = Map([])
+  let shown : Array[String] = []
+  let mut cells = 0
+  for _ in 0..<NEW_SHEETS {
+    let texts = gen_new_sheet(rng)
+    let ours = eval_cutoff(texts)
+    let theirs = eval_mooncalc(texts)
+    for i in 0..<texts.length() {
+      cells = cells + 1
+      let verdict = compare(ours[i], theirs[i])
+      let slot = match verdict {
+        Same => 0
+        Close => 1
+        NumDiff => 2
+        TextDiff => 3
+        KindDiff => 4
+        CycleDiff => 5
+        ShapeDiff => 6
+      }
+      counters[slot.to_int()] = counters[slot.to_int()] + 1
+      if verdict != Same {
+        let key = fn_name_of(texts[i])
+        by_name[key] = by_name.get(key).unwrap_or(0) + 1
+        if shown.length() < 10 {
+          shown.push(
+            "    \{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]",
+          )
+        }
+      }
+      if verdict is ShapeDiff {
+        let ours_err = ours[i] is @cutoff.VErr(_)
+        let theirs_err = theirs[i] is @mooncalc.Value::Err(_)
+        let side = if ours_err {
+          0
+        } else if theirs_err {
+          1
+        } else {
+          2
+        }
+        shape_side[side.to_int()] = shape_side[side.to_int()] + 1
+      }
+    }
+  }
+  let pairs : Array[(String, Int32)] = []
+  for k, v in by_name {
+    pairs.push((k, v))
+  }
+  pairs.sort_by((a, b) => if a.1 > b.1 {
+    -1
+  } else if a.1 < b.1 {
+    1
+  } else {
+    0
+  })
+  println("  examples:")
+  for line in shown {
+    println(line)
+  }
+  (cells, counters, shape_side, pairs)
+}
+
+///|
 fn main {
   let rng = Rng::{ s: 20261212, }
   let sheets = 300
@@ -898,6 +1042,47 @@ fn main {
       "  GATE: CHANGED - read the difference, explain it in docs/interop.md, then update the recorded line",
     )
     fail("the cross-engine numbers moved")
+  }
+  // ---------------------------------------------------------------- corpus B
+  //
+  // The 0.1.8 functions, measured apart from the frozen corpus. Same verdicts,
+  // same gate, its own recorded line: when this one moves, the first corpus's
+  // numbers are still what docs/interop.md says they are.
+  let (b_cells, b_counters, b_side, b_pairs) = run_new_corpus()
+  println("")
+  println(
+    "corpus B: 0.1.8 additions only - SUMIFS / COUNTIFS / AVERAGEIF / ISERROR / ISBLANK / ISNUMBER / ISTEXT / MEDIAN / ROUNDUP / ROUNDDOWN / TRUNC / POWER",
+  )
+  println("  \{NEW_SHEETS} sheets x \{COLS * ROWS} cells = \{b_cells} evaluations")
+  println("  same                 \{b_counters[0]}")
+  println("  close (< 1e-9)       \{b_counters[1]}")
+  println("  number differs       \{b_counters[2]}")
+  println("  text differs         \{b_counters[3]}")
+  println("  error kind differs   \{b_counters[4]}")
+  println("  shape differs        \{b_counters[6]}")
+  let b_agreed = b_counters[0] + b_counters[1]
+  let b_permille = b_agreed * 1000 / (if b_cells == 0 { 1 } else { b_cells })
+  println(
+    "  agreement \{b_agreed} / \{b_cells} = \{b_permille / 10}.\{b_permille % 10}%",
+  )
+  println("  shape: we raise \{b_side[0]}, they raise \{b_side[1]}, neither \{b_side[2]}")
+  println("  disagreements by function:")
+  let mut bk = 0
+  while bk < b_pairs.length() && bk < 8 {
+    println("    \{b_pairs[bk].0}: \{b_pairs[bk].1}")
+    bk = bk + 1
+  }
+  let b_recorded = "800|777|1|4|0|7|0|11|0|9|2|MEDIAN=8|POWER=7|operator=4|COUNTIFS=2|AVERAGEIF=1|ROUNDUP=1"
+  let b_now = signature(b_cells, b_counters, b_side, b_pairs)
+  println("  recorded  " + b_recorded)
+  println("  this run  " + b_now)
+  if b_now != b_recorded {
+    println(
+      "  GATE B: CHANGED - record the new line here and explain it in docs/interop.md",
+    )
+    fail("the corpus B numbers moved")
+  } else {
+    println("  GATE B: ok - no number moved")
   }
 }
 

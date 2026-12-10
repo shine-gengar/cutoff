@@ -90,7 +90,7 @@ jobs:
         run: |
           test -s web/interop.html
           grep -q "style.css" web/interop.html
-          for n in "93.6%" "5616" "6000" "384" "238" "128" "61"; do
+          for n in "93.6%" "5616" "6000" "384" "238" "128" "61" "97.2%" "778"; do
             grep -q "$n" docs/interop.md || { echo "::error::docs/interop.md lacks $n"; exit 1; }
             grep -q "$n" web/interop.html || { echo "::error::web/interop.html lacks $n"; exit 1; }
           done

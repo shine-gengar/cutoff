@@ -640,6 +640,67 @@
         </li>
       </ol>
 
+      <h2>语料 B：0.1.8 新增的十二个函数</h2>
+      <p>
+        0.1.8 加了 12 个函数（SUMIFS / COUNTIFS / AVERAGEIF、ISERROR / ISBLANK / ISNUMBER / ISTEXT、MEDIAN、
+        ROUNDUP / ROUNDDOWN / TRUNC、POWER）。它们<strong>不混进上面那 6000 格</strong>：那份记录已经被几份文档引用，
+        换语料会让那些数字失去意义。所以新增覆盖是一份独立的第二语料——40 张表 × 20 格 =
+        <strong>800 次求值</strong>，固定种子，只生成这 12 个函数——两份各自有一行记录，门禁分开守。
+      </p>
+      <p>
+        <strong>一致率 97.2%（778 / 800），分歧 22 格。</strong>
+        按函数：MEDIAN 8、POWER 7、operator 4、COUNTIFS 2、AVERAGEIF 1、ROUNDUP 1。
+        逐例看过之后是四类，没有一类是新的语义：
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>输入</th>
+            <th>cutoff</th>
+            <th>mooncalc</th>
+            <th>归因</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>=MEDIAN(C1:D2)</code>，范围内没有数字</td>
+            <td><code>#DIV/0!</code></td>
+            <td><code>#NUM!</code></td>
+            <td>本引擎没有 <code>#NUM!</code>：用与 AVERAGE 撞上空输入时相同的那个错误码</td>
+          </tr>
+          <tr>
+            <td><code>=POWER(C3,0)</code>，C3 是空格</td>
+            <td><code>1</code></td>
+            <td><code>#NUM!</code></td>
+            <td>0 的 0 次方：两个电子表格实现都拒绝它，我们给了 1——<strong>已知分歧</strong></td>
+          </tr>
+          <tr>
+            <td><code>=POWER(C3,3)</code>，C3 是文本</td>
+            <td><code>#TYPE!</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>同一个拒绝、两个名字（上面 D 类）</td>
+          </tr>
+          <tr>
+            <td><code>=COUNTIFS(A1:C2,"&lt;&gt;0")</code></td>
+            <td><code>3</code></td>
+            <td><code>2</code></td>
+            <td><code>&lt;&gt;</code> 判据数不数文本（C 类，已有登记）</td>
+          </tr>
+          <tr>
+            <td><code>=A1</code>，A1 空</td>
+            <td>空</td>
+            <td><code>0</code></td>
+            <td>引用空格子的表示（已有登记）</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        其中一条是<strong>我们真的算错了</strong>，而且是对拍抓到的：0.1.8 的
+        <code>=AVERAGEIF(B1:C4,"")</code> 返回 <code>0</code>，Excel 与 mooncalc 都返回 <code>#DIV/0!</code>——
+        分母用了「匹配到的格子数」，而 <code>""</code> 判据匹配的全是空格子，空格子没有数字可以平均。
+        0.1.9 把分母换成「匹配到的数字个数」，<code>more_wbtest</code> 守住——这也是第二语料存在的理由。
+      </p>
+
       <h2>怎么复现</h2>
       <p>
         三个文件是<strong>模板</strong>，不是这个仓库里可编译的包：一个目录只要带着 <code>moon.pkg</code>，
@@ -652,7 +713,7 @@ cp interop/moon.pkg.in   "$tmp/moon.pkg"
 cp interop/moon.mod.in   "$tmp/moon.mod"
 cd "$tmp" &amp;&amp; moon run .</code></pre>
       <p>
-        程序会打印 6000 次求值的分类计数、按函数名排序的分歧数、以及每一类的样例；
+        程序会打印两份语料（6000 格 + 800 格）的分类计数、按函数名排序的分歧数、以及每一类的样例；
         「一方是值、一方是错误」的格子会按<strong>谁先拒绝</strong>再分一次，<code>IF</code> 的分歧还会按<strong>原因</strong>分桶。
         <strong>它现在是门禁</strong>，但守的不是「一致率要多高」，而是「记录过的差异不许悄悄变」：harness 末尾把这份报告引用的每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）拼成一行与记录值比对，动一个就非零退出——先读差异、写进报告，再改那一行。
       </p>
