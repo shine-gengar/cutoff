@@ -159,10 +159,23 @@ fn gen_formula(rng : Rng, i : Int32) -> String {
   } else if pick < 95 {
     let names = ["ROUND", "MOD", "LEFT", "RIGHT"]
     let name = names[rng.below(4).to_int()]
-    "=" + name + "(" + gen_operand(rng, i) + "," + rng.below(4).to_string() + ")"
+    "=" +
+    name +
+    "(" +
+    gen_operand(rng, i) +
+    "," +
+    rng.below(4).to_string() +
+    ")"
   } else {
-    "=IF(" + gen_operand(rng, i) + ">" + gen_operand(rng, i) + "," +
-    gen_operand(rng, i) + "," + gen_operand(rng, i) + ")"
+    "=IF(" +
+    gen_operand(rng, i) +
+    ">" +
+    gen_operand(rng, i) +
+    "," +
+    gen_operand(rng, i) +
+    "," +
+    gen_operand(rng, i) +
+    ")"
   }
 }
 
@@ -223,7 +236,7 @@ fn eval_mooncalc(texts : Array[String]) -> Array[@mooncalc.Value] {
       is_formula.push(false)
     }
   }
-  let out = @mooncalc.recalc(grid, { now: None })
+  let out = @mooncalc.recalc(grid, { now: None, })
   let values : Array[@mooncalc.Value] = []
   for i in 0..<texts.length() {
     if is_formula[i] {
@@ -285,8 +298,18 @@ fn compare(ours : @cutoff.Value, theirs : @mooncalc.Value) -> Verdict {
           NumDiff
         }
       }
-    (@cutoff.VStr(a), @mooncalc.Value::Text(b)) => if a == b { Same } else { TextDiff }
-    (@cutoff.VBool(a), @mooncalc.Value::Bool(b)) => if a == b { Same } else { ShapeDiff }
+    (@cutoff.VStr(a), @mooncalc.Value::Text(b)) =>
+      if a == b {
+        Same
+      } else {
+        TextDiff
+      }
+    (@cutoff.VBool(a), @mooncalc.Value::Bool(b)) =>
+      if a == b {
+        Same
+      } else {
+        ShapeDiff
+      }
     (@cutoff.VErr(a), @mooncalc.Value::Err(b)) =>
       if error_matches(a, b) {
         Same
@@ -365,7 +388,7 @@ fn dump_sheet(
 
 ///|
 fn main {
-  let rng = Rng::{ s: 20261212 }
+  let rng = Rng::{ s: 20261212, }
   let sheets = 300
   let mut cells = 0
   let counters : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
@@ -373,6 +396,17 @@ fn main {
   let examples : Array[String] = []
   let per_bucket : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
   let dumps : Array[String] = []
+  // IF is where the two engines disagree most, and the reasons are not
+  // interchangeable: refusing to coerce is a language decision, letting an error
+  // through is a propagation decision, and a cycle is neither.
+  let if_counts : Array[Int32] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+  // #TYPE! (text against a number), #PARSE! (an empty argument slot), #VALUE!.
+  let if_arg : Array[Int32] = [0, 0, 0]
+  let if_examples : Array[Array[String]] = []
+  for _ in 0..<9 {
+    if_examples.push([])
+  }
+  let if_shown : Array[Int32] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   for _ in 0..<sheets {
     let texts = gen_sheet(rng)
     let ours = eval_cutoff(texts)
@@ -400,6 +434,35 @@ fn main {
           )
           per_bucket[slot_i] = per_bucket[slot_i] + 1
         }
+        if texts[i].has_prefix("=IF(") {
+          let k = if_kind(texts, ours, theirs, i)
+          let ki = match k {
+            IfCycle => 0
+            IfCoercionRefused => 1
+            IfLocalError => 2
+            IfInheritedError => 3
+            IfBothErrorLocal => 4
+            IfBothErrorInherited => 5
+            IfTheirError => 6
+            IfBlankVsZero => 7
+            IfValueDiff => 8
+          }
+          if_counts[ki] = if_counts[ki] + 1
+          if ki == 1 {
+            let arg_slot = match ours[i] {
+              @cutoff.VErr(@cutoff.EType) => 0
+              @cutoff.VErr(@cutoff.EParse) => 1
+              _ => 2
+            }
+            if_arg[arg_slot] = if_arg[arg_slot] + 1
+          }
+          if if_shown[ki] < 3 {
+            if_examples[ki.to_int()].push(
+              "[\{if_kind_name(k)}] \{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]",
+            )
+            if_shown[ki] = if_shown[ki] + 1
+          }
+        }
         if verdict == NumDiff && dumps.length() < 3 {
           dumps.push(
             "sheet \{dumps.length() + 1}, at \{cell_name(i % COLS, i / COLS)}:\n" +
@@ -412,9 +475,13 @@ fn main {
   let not_cycle = cells - counters[5]
   let agreed = counters[0] + counters[1]
   println(
-    "cross-engine comparison: cutoff " + @cutoff.version() + " vs mooncalc 0.5.0",
+    "cross-engine comparison: cutoff " +
+    @cutoff.version() +
+    " vs mooncalc 0.5.0",
   )
-  println("\{sheets} sheets x \{COLS * ROWS} cells = \{cells} evaluations, no cycles")
+  println(
+    "\{sheets} sheets x \{COLS * ROWS} cells = \{cells} evaluations, no cycles",
+  )
   println("")
   println("  same                 \{counters[0]}")
   println("  close (< 1e-9)       \{counters[1]}")
@@ -440,6 +507,61 @@ fn main {
     i = i + 1
   }
   println("")
+  println("")
+  println("IF disagreements, by cause:")
+  let mut if_total = 0
+  let mut if_evaluable = 0
+  let mut k = 0
+  while k < 9 {
+    if_total = if_total + if_counts[k]
+    if k != 0 {
+      if_evaluable = if_evaluable + if_counts[k]
+    }
+    k = k + 1
+  }
+  println("  \{if_total} cells that start with =IF(...) disagree")
+  println(
+    "  \{if_counts[0]} of them see a cycle reach the condition: we mark the cell #CYCLE!, they take a branch",
+  )
+  println("  the other \{if_evaluable}, by who raised and why:")
+  k = 1
+  while k < 9 {
+    let name = if_kind_name(
+      match k {
+        0 => IfCycle
+        1 => IfCoercionRefused
+        2 => IfLocalError
+        3 => IfInheritedError
+        4 => IfBothErrorLocal
+        5 => IfBothErrorInherited
+        6 => IfTheirError
+        7 => IfBlankVsZero
+        _ => IfValueDiff
+      },
+    )
+    let share = if if_evaluable == 0 {
+      0
+    } else {
+      if_counts[k] * 1000 / if_evaluable
+    }
+    println("  \{name}: \{if_counts[k]}  (\{share / 10}.\{share % 10}%)")
+    if k == 1 {
+      println(
+        "    #TYPE! text against a number \{if_arg[0]}, #PARSE! an empty argument \{if_arg[1]}, #VALUE! \{if_arg[2]}",
+      )
+    }
+    k = k + 1
+  }
+  println("")
+  println("IF examples, bucket by bucket:")
+  let mut e = 0
+  while e < 9 {
+    for line in if_examples[e] {
+      println("  " + line)
+    }
+    e = e + 1
+  }
+  println("")
   println("examples (two per class):")
   for line in examples {
     println("  " + line)
@@ -447,5 +569,130 @@ fn main {
   println("")
   for d in dumps {
     println(d)
+  }
+}
+
+///|
+/// Why two answers to an `=IF(...)` differ. Split by *cause*, not by shape:
+///
+///   * a cycle on our side is a policy of the evaluator, not a property of IF, so
+///     it is counted apart and kept out of the denominator;
+///   * refusing to coerce (we say `#TYPE!`/`#VALUE!`/`#PARSE!` where they produce
+///     a value) is a *language* decision;
+///   * an error that reached the result from somewhere else is a *propagation*
+///     decision;
+///   * the rest are genuine value differences, and one of them — a blank branch
+///     against their `0` — is a representation choice.
+priv enum IfKind {
+  IfCycle
+  IfCoercionRefused
+  IfLocalError
+  IfInheritedError
+  IfBothErrorLocal
+  IfBothErrorInherited
+  IfTheirError
+  IfBlankVsZero
+  IfValueDiff
+}
+
+///|
+/// `#TYPE!`/`#VALUE!`/`#PARSE!` are the errors this engine raises when the
+/// *arguments* do not fit; the others are inherited from a cell further up.
+fn is_argument_error(e : @cutoff.ErrKind) -> Bool {
+  match e {
+    @cutoff.EType => true
+    @cutoff.EValue => true
+    @cutoff.EParse => true
+    _ => false
+  }
+}
+
+///|
+fn is_blank_ish(v : @cutoff.Value) -> Bool {
+  match v {
+    @cutoff.VBlank => true
+    @cutoff.VStr(s) => s.length() == 0
+    _ => false
+  }
+}
+
+///|
+fn if_kind(
+  texts : Array[String],
+  ours : Array[@cutoff.Value],
+  theirs : Array[@mooncalc.Value],
+  i : Int32,
+) -> IfKind {
+  // A cycle is decided before anything is compared: both sides are "right" under
+  // their own policy, and the cell says nothing about IF.
+  if ours[i] is @cutoff.VErr(@cutoff.ECycle) {
+    return IfCycle
+  }
+  if theirs[i] is @mooncalc.Value::Err(@mooncalc.XlError::Calc) {
+    return IfCycle
+  }
+  match ours[i] {
+    @cutoff.VErr(e) => {
+      // Local or inherited is not guessed from the text: every cell above this one
+      // that holds an error is replaced by a zero and the sheet is evaluated
+      // again. If the same error comes back, it is this cell's own argument that
+      // does not fit; if it does not, the error arrived through a reference.
+      let is_local = without_upstream_errors(texts, ours, i) ==
+        show_ours(ours[i])
+      if theirs[i] is @mooncalc.Value::Err(_) {
+        if is_local {
+          IfBothErrorLocal
+        } else {
+          IfBothErrorInherited
+        }
+      } else if is_local && is_argument_error(e) {
+        IfCoercionRefused
+      } else if is_local {
+        IfLocalError
+      } else {
+        IfInheritedError
+      }
+    }
+    _ =>
+      if theirs[i] is @mooncalc.Value::Err(_) {
+        IfTheirError
+      } else if is_blank_ish(ours[i]) && theirs[i] is @mooncalc.Value::Num(_) {
+        IfBlankVsZero
+      } else {
+        IfValueDiff
+      }
+  }
+}
+
+///|
+/// Cell `i` after every cell above it that holds an error has been replaced by
+/// a zero. An answer equal to the real one means no error reached this cell
+/// through a reference.
+fn without_upstream_errors(
+  texts : Array[String],
+  ours : Array[@cutoff.Value],
+  i : Int32,
+) -> String {
+  let sheet = @cutoff.new_sheet(COLS, ROWS)
+  for j in 0..<texts.length() {
+    let text = if j < i && ours[j] is @cutoff.VErr(_) { "0" } else { texts[j] }
+    ignore(@cutoff.set_cell(sheet, j % COLS, j / COLS, text))
+  }
+  ignore(@cutoff.recompute_all(sheet))
+  show_ours(@cutoff.value_at(sheet, i % COLS, i / COLS))
+}
+
+///|
+fn if_kind_name(k : IfKind) -> String {
+  match k {
+    IfCycle => "a cycle reaches the condition (policy, not IF)"
+    IfCoercionRefused => "our own arguments do not fit, they give a value"
+    IfLocalError => "we raise an error of our own, they give a value"
+    IfInheritedError => "an inherited error reaches us, they give a value"
+    IfBothErrorLocal => "both raise; the error is this cell's own"
+    IfBothErrorInherited => "both raise; our error came from upstream"
+    IfTheirError => "they raise, we give a value"
+    IfBlankVsZero => "we leave it blank, they give a number"
+    IfValueDiff => "two numbers or two texts that differ"
   }
 }
