@@ -54,6 +54,7 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes�
 - `node scripts/bench.mjs`：同一套公开 API 驱动，10 万格场景下单次编辑重算 7 格（≈0.11–0.26 ms），
   全量重算 6016 格（≈2.9–4.8 ms），倍率 ×18–26；
 - cutoff 场景：一次编辑 `visited=12 / recomputed=2 / skipped=10`，可在页面上逐帧看到"传播在 B1 处停止"；
+- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎与 `buguoshixc/mooncalc@0.5.0`，一致率 93.6%；剩下 384 格按四类登记，每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条（数字转文本的精度）。报告在 `docs/interop.md`，可点开的版本是 <https://shine-gengar.github.io/cutoff/interop.html>；
 - CI：`moon check --deny-warn` + `moon fmt` 零 diff + 双后端测试 + JS 产物构建 + 基准运行。
 
 ## 5. 边界
