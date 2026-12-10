@@ -121,6 +121,9 @@ jobs:
           cp interop/moon.mod.in "$RUNNER_TEMP/interop/moon.mod"
           cd "$RUNNER_TEMP/interop"
           moon version --all
+          # A fresh runner has no registry index, and this module resolves both
+          # of its dependencies from mooncakes.
+          moon update
           # wasm-gc runs under moonrun, so this job needs no Node and no C
           # compiler. The target is explicit because CI installs the latest
           # toolchain, whose default may differ from the one this was written on.
