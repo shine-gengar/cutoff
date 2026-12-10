@@ -32,7 +32,7 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes�
 
 ## 2. 交付物
 
-一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.1.0`，96 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
+一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.1.2`，96 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
 
 1. **内核**：Pratt 解析器 → AST → 依赖图（单元格边 + 区间矩形边）→ DFS 后序拓扑 → 带 early cutoff 的增量重算；
 2. **可验证性**：朴素实现 oracle + 差分对拍（随机工作表 × 随机编辑，逐格比对）+ 基准脚本 + CI；

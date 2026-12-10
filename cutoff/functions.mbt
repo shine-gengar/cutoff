@@ -266,14 +266,10 @@ fn eval_criteria_fn(
     Ok(c) => c
   }
   let picked = collect_values([args[0]], values, cols)
-  // An error anywhere in the range wins, exactly as it does for SUM: a total
-  // that quietly skipped a broken cell would be the worse answer.
-  for i in 0..<picked.length() {
-    match picked[i] {
-      VErr(e) => return VErr(e)
-      _ => ()
-    }
-  }
+  // An error cell is not a candidate for any criterion: it is skipped rather
+  // than propagated. That is Excel's behaviour, it is what COUNT and COUNTA do
+  // with a broken cell, and the cross-engine comparison is what pointed the
+  // inconsistency out (docs/interop.md).
   let mut hits = 0
   let mut sum = 0.0
   for i in 0..<picked.length() {

@@ -216,7 +216,12 @@ priv struct Acc {
 }
 
 ///|
-fn acc_feed(a : Acc, v : Value) -> Unit {
+/// Feeds one cell into an aggregate. `tolerant` is true for COUNT and COUNTA,
+/// which — as in Excel — ignore error values instead of propagating them: a count
+/// of the numbers in a range should not turn into an error because one cell in
+/// the range is broken. COUNTA counts the error cell itself, because it is not
+/// empty.
+fn acc_feed(a : Acc, v : Value, tolerant : Bool) -> Unit {
   match v {
     VNum(x) => {
       a.sum = a.sum + x
@@ -237,9 +242,13 @@ fn acc_feed(a : Acc, v : Value) -> Unit {
     }
     VBlank => ()
     VErr(e) =>
-      match a.first_err {
-        Some(_) => ()
-        None => a.first_err = Some(e)
+      if tolerant {
+        a.nonblank = a.nonblank + 1
+      } else {
+        match a.first_err {
+          Some(_) => ()
+          None => a.first_err = Some(e)
+        }
       }
     _ => a.nonblank = a.nonblank + 1
   }
@@ -273,6 +282,7 @@ fn is_agg_name(name : String) -> Bool {
 
 ///|
 fn aggregate(name : String, picked : Array[Value]) -> Value {
+  let tolerant = name == "COUNT" || name == "COUNTA"
   let acc = Acc::{
     sum: 0.0,
     count: 0,
@@ -283,7 +293,7 @@ fn aggregate(name : String, picked : Array[Value]) -> Value {
     first_err: None,
   }
   for i in 0..<picked.length() {
-    acc_feed(acc, picked[i])
+    acc_feed(acc, picked[i], tolerant)
   }
   match acc.first_err {
     Some(e) => VErr(e)

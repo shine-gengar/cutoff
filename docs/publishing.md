@@ -1,6 +1,6 @@
 # 发布到 mooncakes
 
-`shine-gengar/cutoff@0.1.0` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
+`shine-gengar/cutoff@0.1.2` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
 
 ## 为什么模块叫 `shine-gengar/cutoff`
 
@@ -21,6 +21,7 @@ moon publish
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
 - **版本号不可复用。** `0.1.0` 发出去之后，改动只能以 `0.1.1` 再发；`moon.mod` 里的 `version` 要先改。
+- **`version()` 也要跟着改。** `cutoff/api.mbt` 里 `#export_name("cutoff_version")` 返回的字符串就是页面页脚显示的版本，它不会自动跟随 `moon.mod`：0.1.1 发出去之后才发现还写着 0.1.0，于是有了 0.1.2。
 - 页脚那句文本在 bundle 里，改它要重打 `web/vendor/*.mjs` 的来源戳（见 `docs/performance.md` 旁边那套流程）。
 
 ## 包里有什么

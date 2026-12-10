@@ -149,10 +149,35 @@ test "SUMIF and COUNTIF match numbers, text and operators" {
   // `""` counts blanks, which is not the same as the number 0.
   want_num(sheet, "=COUNTIF(A1:A8,\"\")", 2.0)
   want_num(sheet, "=COUNTIF(A1:A8,0)", 0.0)
-  // An error in the range wins over the criterion, as it does for SUM.
+  // An error cell is not a candidate for any criterion, so a broken cell does
+  // not turn a total into an error (Excel's behaviour; found by the
+  // cross-engine comparison).
   ignore(set_cell(sheet, 0, 7, "=1/0"))
-  want_err(sheet, "=SUMIF(A1:A8,\">1\")", EDiv0)
-  want_err(sheet, "=COUNTIF(A1:A8,\">1\")", EDiv0)
+  want_num(sheet, "=SUMIF(A1:A8,\">1\")", 5.0)
+  want_num(sheet, "=COUNTIF(A1:A8,\">1\")", 2.0)
+}
+
+///|
+test "COUNT and COUNTA ignore errors, the other aggregates do not" {
+  // Excel's rule, and the one the cross-engine comparison found: an error cell
+  // inside a counted range does not turn the count into an error, while SUM,
+  // AVERAGE, MIN, MAX and PRODUCT still propagate it.
+  let sheet = new_sheet(6, 3)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "=1/0"))
+  ignore(set_cell(sheet, 0, 2, "x"))
+  ignore(set_cell(sheet, 2, 0, "=COUNT(A1:A3)"))
+  assert_true(value_eq(value_at(sheet, 2, 0), VNum(1.0)))
+  ignore(set_cell(sheet, 2, 0, "=COUNTA(A1:A3)"))
+  assert_true(value_eq(value_at(sheet, 2, 0), VNum(3.0)))
+  ignore(set_cell(sheet, 2, 0, "=SUM(A1:A3)"))
+  assert_true(value_eq(value_at(sheet, 2, 0), VErr(EDiv0)))
+  ignore(set_cell(sheet, 2, 0, "=AVERAGE(A1:A3)"))
+  assert_true(value_eq(value_at(sheet, 2, 0), VErr(EDiv0)))
+  // `<>` counts cells of other types: text is not equal to 0, and the error
+  // cell is skipped rather than propagated.
+  ignore(set_cell(sheet, 2, 0, "=COUNTIF(A1:A3,\"<>0\")"))
+  assert_true(value_eq(value_at(sheet, 2, 0), VNum(2.0)))
 }
 
 ///|
