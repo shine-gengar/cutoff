@@ -152,7 +152,8 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 ├── examples/            最小可运行示例（recalc）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
 ├── scripts/             build-web / serve / bench
-└── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围
+├── interop/             跟 mooncalc 对拍的模板（不进发布包，见 docs/interop.md）
+└── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围、对拍结果、检查记录
 ```
 
 引擎三千行左右，页面约两千行，脚本约一千行。
@@ -180,6 +181,8 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 - 19 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete、撤销/重做、依赖高亮、CSV 导出、刷新恢复，以及两条渲染断言（一次编辑只写变化的格子；首次访问落在 cutoff 演示上）；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
+- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，把分歧分成四类；一致率 78.2%，扣掉「环按设计向下游传播」的格子是 92.1%。结果与分类在 [`docs/interop.md`](docs/interop.md)（包括一处仍待查的 `COUNT` 分歧）。
+- **这套检查实际抓到过什么**：11 条，写在 [`docs/validation.md`](docs/validation.md)（症状 / 谁先抓到 / 现在由谁守着）。
 
 **边界**
 

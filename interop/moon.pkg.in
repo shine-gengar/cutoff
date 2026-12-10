@@ -1,0 +1,6 @@
+import {
+  "shine-gengar/cutoff/cutoff" @cutoff,
+  "buguoshixc/mooncalc" @mooncalc,
+}
+
+pkgtype(kind: "executable")

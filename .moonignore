@@ -4,6 +4,7 @@
 web/
 webui/
 scripts/
+interop/
 docs/*.png
 docs/*.gif
 .github/

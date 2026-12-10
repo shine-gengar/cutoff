@@ -1,0 +1,27 @@
+# interop
+
+Cross-engine comparison: the same sheets evaluated by this repository's engine
+and by [`buguoshixc/mooncalc`](https://mooncakes.io/docs/buguoshixc/mooncalc),
+with the disagreements classified instead of hidden.
+
+## 为什么是 `.in` 文件
+
+`interop/` 里的三个文件是**模板**，不是这个仓库里可编译的包。原因是：一个目录只要带着 `moon.pkg`，就会被上层模块当成自己的包去编译，而这里需要的依赖（`buguoshixc/mooncalc`）不应该进入 `shine-gengar/cutoff` 的依赖图——本项目与它是并列关系，不是上下游。
+
+所以模板放在这里供人阅读，运行前复制出去：
+
+```bash
+tmp=$(mktemp -d)
+cp interop/main.mbt.in   "$tmp/main.mbt"
+cp interop/moon.pkg.in   "$tmp/moon.pkg"
+cp interop/moon.mod.in   "$tmp/moon.mod"
+cd "$tmp" && moon run .
+```
+
+`moon.mod.in` 里的 `preferred_target = "wasm-gc"` 是为了让它在 `moonrun` 下直接跑，不需要 Node。
+
+## 输出怎么读
+
+程序会打印 6000 次求值的分类计数、按函数名排序的分歧数、以及每一类的样例。**它不是门禁**：分歧是事实，不是失败；哪一类是设计选择、哪一类可能是 bug，写在 [`../docs/interop.md`](../docs/interop.md)。
+
+想换一组语料：改 `main()` 里的 `Rng::{ s: 20261212 }` 种子，或 `sheets` 的数量。生成器只使用两个引擎都声称支持的语法：算术与比较、`A1:B3` 区间、以及 26 个函数里能在 mooncalc 里找到对应的那些。

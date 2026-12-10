@@ -96,3 +96,26 @@ jobs:
       # Delete, CSV export and restoring the workbook from localStorage.
       - name: drive the console in a browser
         run: node scripts/ui-smoke.mjs
+
+  # Compares this engine's answers with buguoshixc/mooncalc on the same sheets.
+  # It reports rather than gates: a disagreement is a fact about two
+  # implementations, and docs/interop.md classifies them. The harness lives as
+  # templates because a directory with a moon.pkg inside this module would pull
+  # mooncalc into the published dependency graph.
+  interop:
+    name: cross-engine comparison (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: evaluate the same sheets with both engines
+        run: |
+          mkdir -p "$RUNNER_TEMP/interop"
+          cp interop/main.mbt.in "$RUNNER_TEMP/interop/main.mbt"
+          cp interop/moon.pkg.in "$RUNNER_TEMP/interop/moon.pkg"
+          cp interop/moon.mod.in "$RUNNER_TEMP/interop/moon.mod"
+          cd "$RUNNER_TEMP/interop"
+          moon run .

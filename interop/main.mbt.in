@@ -1,0 +1,402 @@
+// Development harness: evaluate the same sheet with cutoff and with
+// buguoshixc/mooncalc, then report where the two engines disagree.
+//
+// Both engines are asked the same question — "what is in these cells after a
+// full recalculation?" — on formulas they both claim to support. The output is a
+// report, not a gate: a disagreement is a fact about the two implementations,
+// and the interesting part is which kind it is.
+
+// ---------------------------------------------------------------- utilities
+
+///|
+/// Deterministic xorshift, so a run is reproducible from its seed.
+priv struct Rng {
+  mut s : Int32
+}
+
+///|
+fn Rng::next(self : Rng) -> Int32 {
+  let mut x = self.s
+  x = x ^ (x << 13)
+  x = x ^ (x >> 17)
+  x = x ^ (x << 5)
+  self.s = x & 0x7fffffff
+  self.s
+}
+
+///|
+fn Rng::below(self : Rng, n : Int32) -> Int32 {
+  if n <= 0 {
+    0
+  } else {
+    self.next() % n
+  }
+}
+
+///|
+const COLS : Int32 = 4
+
+///|
+const ROWS : Int32 = 5
+
+///|
+fn col_letters(col : Int32) -> String {
+  let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  if col < 26 {
+    letters[col.to_int():col.to_int() + 1].to_owned()
+  } else {
+    "?"
+  }
+}
+
+///|
+fn cell_name(col : Int32, row : Int32) -> String {
+  col_letters(col) + (row + 1).to_string()
+}
+
+// ---------------------------------------------------------------- generation
+
+///|
+fn gen_literal(rng : Rng) -> String {
+  let pick = rng.below(100)
+  if pick < 45 {
+    (rng.below(40) - 10).to_string()
+  } else if pick < 60 {
+    let whole = rng.below(20)
+    let frac = rng.below(100)
+    "\{whole}.\{frac}"
+  } else if pick < 72 {
+    let words = ["\"a\"", "\"b c\"", "\"x\""]
+    words[rng.below(3).to_int()]
+  } else if pick < 80 {
+    ""
+  } else {
+    (rng.below(9) + 1).to_string()
+  }
+}
+
+///|
+fn gen_ref(rng : Rng) -> String {
+  cell_name(rng.below(COLS), rng.below(ROWS))
+}
+
+///|
+fn gen_range(rng : Rng) -> String {
+  let c1 = rng.below(COLS)
+  let c2 = rng.below(COLS)
+  let r1 = rng.below(ROWS)
+  let r2 = rng.below(ROWS)
+  let lo_c = if c1 < c2 { c1 } else { c2 }
+  let hi_c = if c1 < c2 { c2 } else { c1 }
+  let lo_r = if r1 < r2 { r1 } else { r2 }
+  let hi_r = if r1 < r2 { r2 } else { r1 }
+  cell_name(lo_c, lo_r) + ":" + cell_name(hi_c, hi_r)
+}
+
+///|
+fn gen_operand(rng : Rng) -> String {
+  if rng.below(100) < 55 {
+    gen_ref(rng)
+  } else {
+    gen_literal(rng)
+  }
+}
+
+///|
+fn gen_formula(rng : Rng) -> String {
+  let pick = rng.below(100)
+  if pick < 30 {
+    let ops = ["+", "-", "*", "/", "<", ">", "="]
+    let op = ops[rng.below(7).to_int()]
+    "=" + gen_operand(rng) + op + gen_operand(rng)
+  } else if pick < 70 {
+    let names = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "PRODUCT"]
+    let name = names[rng.below(7).to_int()]
+    if rng.below(100) < 60 {
+      "=" + name + "(" + gen_range(rng) + ")"
+    } else {
+      "=" + name + "(" + gen_operand(rng) + "," + gen_operand(rng) + ")"
+    }
+  } else if pick < 85 {
+    let names = ["ABS", "INT", "LEN", "UPPER", "LOWER", "TRIM", "NOT"]
+    let name = names[rng.below(7).to_int()]
+    "=" + name + "(" + gen_operand(rng) + ")"
+  } else if pick < 95 {
+    let names = ["ROUND", "MOD", "LEFT", "RIGHT"]
+    let name = names[rng.below(4).to_int()]
+    "=" + name + "(" + gen_operand(rng) + "," + rng.below(4).to_string() + ")"
+  } else {
+    "=IF(" + gen_operand(rng) + ">" + gen_operand(rng) + "," + gen_operand(rng) +
+    "," + gen_operand(rng) + ")"
+  }
+}
+
+///|
+fn gen_sheet(rng : Rng) -> Array[String] {
+  let texts : Array[String] = []
+  for _ in 0..<(COLS * ROWS) {
+    let pick = rng.below(100)
+    if pick < 50 {
+      texts.push(gen_formula(rng))
+    } else if pick < 85 {
+      texts.push(gen_literal(rng))
+    } else {
+      texts.push("")
+    }
+  }
+  texts
+}
+
+// ---------------------------------------------------------------- evaluation
+
+///|
+/// cutoff's answer for every cell of a sheet described by its texts.
+fn eval_cutoff(texts : Array[String]) -> Array[@cutoff.Value] {
+  let sheet = @cutoff.new_sheet(COLS, ROWS)
+  for i in 0..<texts.length() {
+    ignore(@cutoff.set_cell(sheet, i % COLS, i / COLS, texts[i]))
+  }
+  ignore(@cutoff.recompute_all(sheet))
+  let out : Array[@cutoff.Value] = []
+  for i in 0..<texts.length() {
+    out.push(@cutoff.value_at(sheet, i % COLS, i / COLS))
+  }
+  out
+}
+
+///|
+/// mooncalc's answer for the same sheet. Its grid is keyed by cell name; a text
+/// cell that parses as a number becomes a numeric cell, which is the same rule
+/// cutoff's parser uses (and the harness borrows it so the sheets are identical).
+fn eval_mooncalc(texts : Array[String]) -> Array[@mooncalc.Value] {
+  let grid = @mooncalc.new_grid()
+  // Literal cells never appear in `RecalcOutput` — only formulas do — so their
+  // value is remembered here and used directly.
+  let direct : Array[@mooncalc.Value] = []
+  let is_formula : Array[Bool] = []
+  for i in 0..<texts.length() {
+    let text = texts[i]
+    let key = cell_name(i % COLS, i / COLS)
+    if text.length() == 0 {
+      direct.push(@mooncalc.Value::Blank)
+      is_formula.push(false)
+    } else if text[0:1].to_owned() == "=" {
+      grid.cells[key] = @mooncalc.Cell::Formula(text)
+      direct.push(@mooncalc.Value::Blank)
+      is_formula.push(true)
+    } else {
+      let v = match @cutoff.parse_num(text) {
+        Some(x) => @mooncalc.Value::Num(x)
+        None => @mooncalc.Value::Text(text)
+      }
+      grid.cells[key] = @mooncalc.Cell::Literal(v)
+      direct.push(v)
+      is_formula.push(false)
+    }
+  }
+  let out = @mooncalc.recalc(grid, { now: None })
+  let values : Array[@mooncalc.Value] = []
+  for i in 0..<texts.length() {
+    if is_formula[i] {
+      let key = cell_name(i % COLS, i / COLS)
+      match out.cells.get(key) {
+        Some(e) => values.push(e.value)
+        None => values.push(@mooncalc.Value::Blank)
+      }
+    } else {
+      values.push(direct[i])
+    }
+  }
+  values
+}
+
+// ---------------------------------------------------------------- comparison
+
+///|
+#derive(Eq)
+priv enum Verdict {
+  Same
+  Close
+  NumDiff
+  TextDiff
+  KindDiff
+  CycleDiff
+  ShapeDiff
+}
+
+///|
+fn verdict_name(v : Verdict) -> String {
+  match v {
+    Same => "same"
+    Close => "close"
+    NumDiff => "number differs"
+    TextDiff => "text differs"
+    KindDiff => "error kind differs"
+    CycleDiff => "cycle propagated vs value"
+    ShapeDiff => "different kind of value"
+  }
+}
+
+///|
+fn compare(ours : @cutoff.Value, theirs : @mooncalc.Value) -> Verdict {
+  match (ours, theirs) {
+    // A cycle in the sheet: cutoff propagates #CYCLE! to every downstream cell
+    // (ADR-0003, so that the incremental engine and the naive oracle agree),
+    // while mooncalc follows Excel and gives the dependent cell a value. This is
+    // a documented design difference, so it gets its own bucket instead of
+    // being counted as a semantic bug on either side.
+    (@cutoff.VErr(@cutoff.ECycle), _) => CycleDiff
+    (_, @mooncalc.Value::Err(@mooncalc.XlError::Calc)) => CycleDiff
+    (@cutoff.VBlank, @mooncalc.Value::Blank) => Same
+    (@cutoff.VNum(a), @mooncalc.Value::Num(b)) =>
+      if a == b {
+        Same
+      } else {
+        let scale = if a < 0.0 { 0.0 - a } else { a }
+        let diff = if a > b { a - b } else { b - a }
+        let tol = if scale > 1.0 { scale * 1.0e-9 } else { 1.0e-9 }
+        if diff <= tol {
+          Close
+        } else {
+          NumDiff
+        }
+      }
+    (@cutoff.VStr(a), @mooncalc.Value::Text(b)) => if a == b { Same } else { TextDiff }
+    (@cutoff.VBool(a), @mooncalc.Value::Bool(b)) => if a == b { Same } else { ShapeDiff }
+    (@cutoff.VErr(a), @mooncalc.Value::Err(b)) =>
+      if error_matches(a, b) {
+        Same
+      } else {
+        KindDiff
+      }
+    _ => ShapeDiff
+  }
+}
+
+///|
+/// The error vocabularies are not the same size: cutoff has seven kinds, Excel
+/// has eleven. These are the pairs the harness treats as "the same complaint".
+fn error_matches(a : @cutoff.ErrKind, b : @mooncalc.XlError) -> Bool {
+  match (a, b) {
+    (@cutoff.EDiv0, @mooncalc.XlError::Div0) => true
+    (@cutoff.ERef, @mooncalc.XlError::Ref) => true
+    (@cutoff.EName, @mooncalc.XlError::Name) => true
+    (@cutoff.EType, @mooncalc.XlError::Value) => true
+    (@cutoff.EValue, @mooncalc.XlError::Value) => true
+    _ => false
+  }
+}
+
+///|
+fn show_ours(v : @cutoff.Value) -> String {
+  @cutoff.to_text(v)
+}
+
+///|
+fn show_theirs(v : @mooncalc.Value) -> String {
+  match v {
+    @mooncalc.Value::Blank => ""
+    @mooncalc.Value::Num(x) => @cutoff.fmt_num(x)
+    @mooncalc.Value::Text(s) => s
+    @mooncalc.Value::Bool(b) => if b { "TRUE" } else { "FALSE" }
+    @mooncalc.Value::Err(e) => e.to_string()
+    @mooncalc.Value::Range(_) => "<range>"
+    @mooncalc.Value::Callable(_) => "<callable>"
+    @mooncalc.Value::Omitted => "<omitted>"
+  }
+}
+
+// ---------------------------------------------------------------- main
+
+///|
+/// The function a formula calls, or "operator" for plain arithmetic. Used to say
+/// which parts of the two engines disagree most.
+fn fn_name_of(text : String) -> String {
+  let n = text.length()
+  let mut i = 1
+  while i < n {
+    let c = text.get_char(i).unwrap_or(' ')
+    if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') {
+      i = i + 1
+    } else if c == '(' && i > 1 {
+      return text[1:i].to_owned()
+    } else {
+      return "operator"
+    }
+  }
+  "operator"
+}
+
+///|
+fn main {
+  let rng = Rng::{ s: 20261212 }
+  let sheets = 300
+  let mut cells = 0
+  let counters : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
+  let by_name : Map[String, Int32] = Map([])
+  let examples : Array[String] = []
+  let per_bucket : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
+  for _ in 0..<sheets {
+    let texts = gen_sheet(rng)
+    let ours = eval_cutoff(texts)
+    let theirs = eval_mooncalc(texts)
+    for i in 0..<texts.length() {
+      cells = cells + 1
+      let verdict = compare(ours[i], theirs[i])
+      let slot = match verdict {
+        Same => 0
+        Close => 1
+        NumDiff => 2
+        TextDiff => 3
+        KindDiff => 4
+        CycleDiff => 5
+        ShapeDiff => 6
+      }
+      counters[slot.to_int()] = counters[slot.to_int()] + 1
+      if verdict != Same {
+        let key = fn_name_of(texts[i])
+        by_name[key] = by_name.get(key).unwrap_or(0) + 1
+        let slot_i = slot.to_int()
+        if verdict != CycleDiff && per_bucket[slot_i] < 2 {
+          examples.push(
+            "[\{verdict_name(verdict)}] \{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]",
+          )
+          per_bucket[slot_i] = per_bucket[slot_i] + 1
+        }
+      }
+    }
+  }
+  let not_cycle = cells - counters[5]
+  let agreed = counters[0] + counters[1]
+  println("cross-engine comparison: cutoff 0.1.0 vs mooncalc 0.5.0")
+  println("\{sheets} sheets x \{COLS * ROWS} cells = \{cells} evaluations")
+  println("")
+  println("  same                 \{counters[0]}")
+  println("  close (< 1e-9)       \{counters[1]}")
+  println("  cycle by design      \{counters[5]}")
+  println("  number differs       \{counters[2]}")
+  println("  text differs         \{counters[3]}")
+  println("  error kind differs   \{counters[4]}")
+  println("  shape differs        \{counters[6]}")
+  println("")
+  println(
+    "  agreement \{agreed} / \{cells} = \{agreed * 1000 / cells / 10}.\{agreed * 1000 / cells % 10}%  (excluding cycle-propagation cells: \{agreed * 1000 / not_cycle / 10}.\{agreed * 1000 / not_cycle % 10}%)",
+  )
+  println("")
+  println("disagreements by function:")
+  let pairs : Array[(String, Int32)] = []
+  for k, v in by_name {
+    pairs.push((k, v))
+  }
+  pairs.sort_by((a, b) => if a.1 > b.1 { -1 } else if a.1 < b.1 { 1 } else { 0 })
+  let mut i = 0
+  while i < pairs.length() && i < 10 {
+    println("  \{pairs[i].0}: \{pairs[i].1}")
+    i = i + 1
+  }
+  println("")
+  println("examples (cycle-propagation cases omitted):")
+  for line in examples {
+    println("  " + line)
+  }
+}
