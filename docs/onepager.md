@@ -10,13 +10,14 @@
 
 MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes，只依据各项目公开 README 与注册表简介）：
 通用增量重算库 `dowdiness/incr`（自动依赖追踪、backdating、cycle-safe read）、`mizchi/ripple`（依赖图传播）、
-`Yoorkin/duplix`（响应式图，带 cutoff 传播），以及两个工作表方向的引擎——`buguoshixc/mooncalc`（Excel 兼容求值，
-**自身也实现了依赖图与增量重算**，另有 14,872 条真实 Excel 答案键语料；同赛事 11 月赛参赛项目）与
+`Yoorkin/duplix`（响应式图，带 cutoff 传播），以及三个工作表方向的项目——`buguoshixc/mooncalc`（Excel 兼容求值，
+**自身也实现了依赖图与增量重算**，另有 14,872 条真实 Excel 答案键语料；同赛事 11 月赛参赛项目）、
+`mhlagent/sheetsentry`（.xlsx 计算切片与模型审计：沿前驱取出一份可复核的子工作簿）与
 `Lyl66655/tidemark`（公式单位检查 + 快照增量更新）。
 通用库按「单元格 / 信号」这个粒度建图，区间公式在那一层没有原生表示；mooncalc 的调度以单元格为单位，另有 AST 缓存与 CSE。
 本项目的位置更窄：**区间依赖作为一等节点**、**一次编辑的重算过程可计数、可画出、可解释**、
-**正确性用与朴素实现的逐格对拍来守**。与 mooncalc 的重叠、差距（498 个函数）以及本项目明确不争的三条轴，
-写在 `docs/comparison.md`，不回避。
+**正确性用与朴素实现的逐格对拍来守**。与 mooncalc 的重叠、差距（498 个函数）、与 sheetsentry 的互补（它做静态切片与审计，
+这里做运行时重算），以及本项目明确不争的三条轴，写在 `docs/comparison.md`（含一张 12 个项目的分布图），不回避。
 
 | 能力 | 通用增量重算库（incr / ripple / duplix） | Cutoff |
 | --- | --- | --- |
