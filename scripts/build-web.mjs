@@ -33,12 +33,23 @@ const targets = [
   { from: join(buildDir, "webui", "webui.js"), to: join(vendorDir, "ui.mjs"), what: "Cutoff console" },
 ];
 
+// Test files never enter a bundle, so they must not move its stamp either: the
+// stamp exists to catch "I edited the engine and forgot to rebuild", and a new
+// test case is not an engine edit.
+function isBundleInput(name) {
+  return (
+    name.endsWith(".mbt") &&
+    !name.endsWith("_test.mbt") &&
+    !name.endsWith("_wbtest.mbt")
+  );
+}
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
     const rel = join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(rel, out);
-    } else if (entry.name.endsWith(".mbt")) {
+    } else if (isBundleInput(entry.name)) {
       out.push(rel);
     }
   }

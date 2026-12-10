@@ -23,12 +23,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BUNTLE_INPUTS = ["cutoff", "webui"];
 const EXTRA_FILES = ["moon.mod", "scripts/build-web.mjs"];
 
+// Same rule as scripts/build-web.mjs: `*_test.mbt` and `*_wbtest.mbt` never go
+// into a bundle, so they must not move its stamp either.
+function isBundleInput(name) {
+  return (
+    name.endsWith(".mbt") &&
+    !name.endsWith("_test.mbt") &&
+    !name.endsWith("_wbtest.mbt")
+  );
+}
+
 function walk(dir, out = []) {
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
     const rel = join(dir, entry.name);
     if (entry.isDirectory()) {
       walk(rel, out);
-    } else if (entry.name.endsWith(".mbt")) {
+    } else if (isBundleInput(entry.name)) {
       out.push(rel);
     }
   }
