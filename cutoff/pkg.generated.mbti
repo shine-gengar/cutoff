@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "cutoff-labs/cutoff/cutoff"
+package "shine-gengar/cutoff/cutoff"
 
 // Values
 pub fn api(String) -> String

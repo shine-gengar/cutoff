@@ -8,5 +8,5 @@ pkgtype(kind: "foreign_library")
 supported_targets = "+js"
 
 import {
-  "cutoff-labs/cutoff/cutoff" @engine,
+  "shine-gengar/cutoff/cutoff" @engine,
 }

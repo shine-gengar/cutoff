@@ -1,4 +1,4 @@
-name = "cutoff-labs/cutoff"
+name = "shine-gengar/cutoff"
 
 version = "0.1.0"
 
