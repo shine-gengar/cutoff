@@ -493,6 +493,47 @@ kbd {
   display: none;
 }
 
+/* ---------- evaluation steps ---------- */
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  max-height: 220px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  border-left: 2px solid #2b4a63;
+  padding-top: 1px;
+  padding-bottom: 1px;
+  color: var(--muted);
+}
+
+.steps code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steps .v {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.steps .empty {
+  border-left: 0;
+  color: var(--dim);
+  font-family: var(--sans);
+}
+
 /* ---------- counters ---------- */
 
 .counters {

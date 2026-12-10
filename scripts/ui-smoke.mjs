@@ -534,6 +534,22 @@ async function main() {
     await sleep(400);
   };
 
+  // The evaluation panel, before any of the edits below: D2 is `=B2*C2`, so the
+  // list has to show the product and both operands with their values.
+  await pick(3, 1);
+  const stepsD2 = await text("#steps");
+  check(
+    "the selected formula is expanded into subexpressions with values",
+    stepsD2.includes("B2*C2") && stepsD2.includes("238.8") && stepsD2.includes("B2"),
+    `steps=${stepsD2.slice(0, 160)}`,
+  );
+  await pick(0, 0);
+  check(
+    "a literal cell says there is nothing to expand",
+    (await text("#steps")).includes("不是公式"),
+    `steps=${(await text("#steps")).slice(0, 120)}`,
+  );
+
   await pick(5, 0);
   await paste("document", "10\t20\t30");
   const pasted = [cellText(5, 0), cellText(6, 0), cellText(7, 0)];

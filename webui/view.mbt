@@ -136,6 +136,9 @@ pub fn shell_html(version : String) -> String {
     "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p></section>",
   )
   sb.write_string(
+    "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol></section>",
+  )
+  sb.write_string(
     "<section class=\"panel\"><h2>溯源 <span class=\"meta\" id=\"prov-cell\"></span></h2><div class=\"prov\" id=\"prov\"></div></section>",
   )
   sb.write_string(
@@ -507,6 +510,39 @@ pub fn render_side(a : App) -> Unit {
   if !absent(log) {
     set_html(log, log_html(a))
   }
+  let steps = qs("#steps")
+  if !absent(steps) {
+    set_html(steps, steps_html(a))
+  }
+  let steps_cell = qs("#steps-cell")
+  if !absent(steps_cell) {
+    set_html(steps_cell, @engine.cell_name(a.sel_col, a.sel_row))
+  }
+}
+
+///|
+/// The selected cell's formula, one line per subexpression with the value it
+/// produced. The tree is drawn with indentation rather than nested markup: the
+/// engine returns a flat pre-order walk, and one `<li>` per step keeps this panel
+/// as cheap to re-render as the log next to it.
+fn steps_html(a : App) -> String {
+  let steps = @engine.explain_cell(a.sheet, a.sel_col, a.sel_row)
+  if steps.length() == 0 {
+    let text = @engine.text_at(a.sheet, a.sel_col, a.sel_row)
+    if text.length() > 0 && ch_at(text, 0) == '=' {
+      return "<li class=\"empty\">公式解析失败：没有可展开的求值过程</li>"
+    }
+    return "<li class=\"empty\">这一格不是公式。双击它写一个 =A1*2 试试。</li>"
+  }
+  let sb = StringBuilder()
+  for i in 0..<steps.length() {
+    let s = steps[i.to_int()]
+    let pad = s.depth * 14
+    sb.write_string(
+      "<li style=\"padding-left:\{pad}px\"><code>\{html_escape(s.text)}</code><span class=\"v\">\{html_escape(s.value)}</span></li>",
+    )
+  }
+  sb.to_string()
 }
 
 ///|

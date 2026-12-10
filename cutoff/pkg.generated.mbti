@@ -28,6 +28,8 @@ pub fn err_name(ErrKind) -> String
 
 pub fn error_of(Value) -> ErrKind?
 
+pub fn explain_cell(Sheet, Int32, Int32) -> Array[ExprStep]
+
 pub fn fmt_num(Double) -> String
 
 pub fn gen_corpus(Int32, Int32, Int32, Int32) -> (Array[String], Array[(Int32, Int32, String)])
@@ -119,6 +121,12 @@ pub enum ErrKind {
   EName
   EType
   EValue
+}
+
+pub struct ExprStep {
+  text : String
+  value : String
+  depth : Int32
 }
 
 pub struct ParseError {

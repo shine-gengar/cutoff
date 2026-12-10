@@ -19,6 +19,7 @@
 | `moon bench` 六个场景 | `cutoff/bench_engine_wbtest.mbt` | 不需要 Node 就能复现性能数字，CI 每次跑 |
 | 增量渲染 | `webui/view.mbt`、`scripts/ui-smoke.mjs` | 10 万格改一格只写 1 个节点（之前 3000 个） |
 | 粘贴与拖拽填充 | `webui/main.mbt` 的 `paste_block` / `fill_to`、`cutoff/refs.mbt` 的 `shift_formula` | 一块粘贴或一次填充 = 一次扫描、一条撤销记录；公式的相对引用随位移平移 |
+| 公式求值过程 | `cutoff/explain.mbt`、`webui/view.mbt` 的 `steps_html` | 一个公式拆成子表达式 + 每个的值；区间写「（区间）」而不是给它编一个值 |
 | 落地页即演示 | `webui/main.mbt` 的 `boot` | 首次访问直接落在「重算 2 / 跳过 10」上 |
 | 发布到 mooncakes | `docs/publishing.md` | `moon add shine-gengar/cutoff`，发布后用全新目录验证过 |
 | 相邻工作地图 | [comparison.md](comparison.md) | 12 个项目，重叠与差距写在最前面 |
