@@ -105,11 +105,11 @@ jobs:
           grep -q "42 个函数" README.md
           grep -q "42 个函数" docs/comparison.md
           grep -q "42 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "92 个测试" README.md
-          grep -q "92 个测试" docs/onepager.md
+          grep -q "99 个测试" README.md
+          grep -q "99 个测试" docs/onepager.md
           grep -q "55 项" README.md
-          grep -q "0.2.1" docs/comparison.md
-          grep -q "0.2.1" docs/publishing.md
+          grep -q "0.3.0" docs/comparison.md
+          grep -q "0.3.0" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)

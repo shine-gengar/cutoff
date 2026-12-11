@@ -164,6 +164,9 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">查找</span><input id=\"find\" class=\"find-input\" placeholder=\"文本或显示值\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"查找内容\"></div>",
   )
   sb.write_string(
+    "<div class=\"group\"><span class=\"label\">名称</span><input id=\"name-input\" class=\"find-input\" placeholder=\"给选区起名，如 预算\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"名称\"><button class=\"btn\" id=\"name-define\">定义</button></div>",
+  )
+  sb.write_string(
     "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"slice-load\" title=\"把选中格的依赖闭包载入成一张新表\">打开切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
   )
   sb.write_string(
@@ -455,7 +458,22 @@ fn meta_html(a : App) -> String {
   } else {
     " · 滚动中位帧间隔 \{one_decimal(a.scroll_gap_ms)} ms"
   }
-  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{fps}\{boot}\{selection_summary(a)}"
+  "\{a.sheet.cols} × \{a.sheet.rows} = \{grouped(a.sheet.cols * a.sheet.rows)} 单元格 · 渲染写入 \{a.dom_writes} 格\{rebuilt}\{render}\{fps}\{boot}\{names_summary(a)}\{selection_summary(a)}"
+}
+
+///|
+/// The names defined on this sheet, in the meta line next to the shape: a name
+/// a user cannot see is a name they will never use.
+fn names_summary(a : App) -> String {
+  let names = @engine.names_of(a.sheet)
+  if names.length() == 0 {
+    return ""
+  }
+  let labels : Array[String] = []
+  for r in names {
+    labels.push(r.label())
+  }
+  " · 名称 " + labels.join(" · ")
 }
 
 ///|

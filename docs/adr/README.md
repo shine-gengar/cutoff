@@ -13,6 +13,7 @@
 | [0007](0007-number-formatting-and-json-in-house.md) | 数字格式化与 JSON 自己做 | 两个后端打出同一串字符，对拍才有意义 |
 | [0008](0008-known-limits-and-where-to-change.md) | 已知边界与改动点 | 限制写清楚，比假装没有限制可信 |
 | [0009](0009-tombstoned-rectangles.md) | 摘掉的矩形留墓碑，批量压缩 | 一次按键应该是 O(这条公式)，不是 O(整张表) |
+| [0010](0010-named-ranges-by-substitution.md) | 命名区间在解析前替换成 A1 文本 | 求值器一行改，依赖、环、增量全自动跟上 |
 
 ## 格式
 

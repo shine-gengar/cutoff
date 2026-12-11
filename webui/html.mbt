@@ -83,6 +83,20 @@ pub fn encode_store(sheet : @engine.Sheet) -> String {
       }
     }
   }
+  // Names ride along as `#name<TAB>name<TAB>A1[:B2]` lines. A cell name can never
+  // start with `#`, so an older reader skips them (it only keeps lines whose first
+  // field parses as a cell) and this one can tell them apart.
+  for r in @engine.names_of(sheet) {
+    sb.write_string("#name\t")
+    sb.write_string(r.name)
+    sb.write_char('\t')
+    sb.write_string(@engine.cell_name(r.c1, r.r1))
+    if r.c1 != r.c2 || r.r1 != r.r2 {
+      sb.write_char(':')
+      sb.write_string(@engine.cell_name(r.c2, r.r2))
+    }
+    sb.write_char('\n')
+  }
   sb.to_string()
 }
 
@@ -91,6 +105,7 @@ pub struct Stored {
   cols : Int32
   rows : Int32
   cells : Array[(Int32, Int32, String)]
+  names : Array[(String, Int32, Int32, Int32, Int32)]
 }
 
 ///|
@@ -171,9 +186,23 @@ pub fn decode_store(text : String) -> Stored? {
     return None
   }
   let cells : Array[(Int32, Int32, String)] = []
+  let names : Array[(String, Int32, Int32, Int32, Int32)] = []
   let mut i = 2
   while i < lines.length() {
     let line = lines[i]
+    if line.has_prefix("#name\t") {
+      let rest = line[6:].to_owned()
+      let tab = index_of(rest, '\t')
+      if tab > 0 {
+        let name = rest[0:tab.to_int()].to_owned()
+        match parse_rect_text(rest[tab.to_int() + 1:].to_owned()) {
+          Some(rect) => names.push((name, rect.0, rect.1, rect.2, rect.3))
+          None => ()
+        }
+      }
+      i = i + 1
+      continue
+    }
     let tab = index_of(line, '\t')
     if tab > 0 {
       let name = line[0:tab.to_int()].to_owned()
@@ -185,5 +214,35 @@ pub fn decode_store(text : String) -> Stored? {
     }
     i = i + 1
   }
-  Some(Stored::{ cols, rows, cells, })
+  Some(Stored::{ cols, rows, cells, names, })
+}
+
+///|
+/// `A1` or `A1:B2` back to corners. The store writes a name's rectangle as text
+/// so the saved file stays readable and an older reader can ignore the line.
+fn parse_rect_text(text : String) -> (Int32, Int32, Int32, Int32)? {
+  let n = text.length()
+  let mut colon = -1
+  let mut i = 0
+  while i < n {
+    if ch_at(text, i) == ':' {
+      colon = i
+      i = n
+    } else {
+      i = i + 1
+    }
+  }
+  if colon < 0 {
+    match @engine.parse_cell_name(text) {
+      Some(c) => Some((c.0, c.1, c.0, c.1))
+      None => None
+    }
+  } else {
+    let from = text[0:colon].to_owned()
+    let to = text[colon + 1:n].to_owned()
+    match (@engine.parse_cell_name(from), @engine.parse_cell_name(to)) {
+      (Some(p), Some(q)) => Some((p.0, p.1, q.0, q.1))
+      _ => None
+    }
+  }
 }

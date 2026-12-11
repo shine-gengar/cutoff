@@ -99,6 +99,10 @@ pub struct Sheet {
   values : Array[Value]
   formulas : Array[Ast?]
   texts : Array[String]
+  // Names over rectangles, keyed upper-case. Substituted into a cell's text
+  // before the parser runs, so nothing downstream of the parser knows about
+  // them; see `names.mbt`.
+  names : Map[String, (Int32, Int32, Int32, Int32)]
   fwd : Array[Array[Int32]?]
   bwd : Array[Array[Int32]?]
   mut ranges : Array[RangeDep]
@@ -164,6 +168,7 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     values: Array::make(n, VBlank),
     formulas: Array::make(n, None),
     texts: Array::make(n, ""),
+    names: Map([]),
     fwd,
     bwd,
     ranges: [],
@@ -400,7 +405,7 @@ fn install_cell(
   }
   clear_deps(sheet, idx)
   sheet.texts[idx] = text
-  match parse_cell_text(text) {
+  match parse_cell_text(expand_names(sheet, text)) {
     Err(e) => {
       sheet.formulas[idx] = Some(ALit(VErr(EParse)))
       parse_error_msg(e)

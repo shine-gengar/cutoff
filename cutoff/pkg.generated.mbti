@@ -6,6 +6,8 @@ pub fn api(String) -> String
 
 pub fn cell_name(Int32, Int32) -> String
 
+pub fn check_name(String) -> String raise NameError
+
 pub fn col_of_letters(String) -> Int32?
 
 pub fn csv_from_sheet(Sheet) -> String
@@ -48,6 +50,10 @@ pub fn lint_sheet(Sheet) -> Array[LintFinding]
 
 pub fn load_cells(Sheet, Array[(Int32, Int32, String)]) -> Int32
 
+pub fn name_error_msg(NameError) -> String
+
+pub fn names_of(Sheet) -> Array[NamedRange]
+
 pub fn new_sheet(Int32, Int32) -> Sheet
 
 pub fn parse_cell_name(String) -> (Int32, Int32)?
@@ -68,9 +74,13 @@ pub fn provenance(Sheet, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 
 pub fn recompute_all(Sheet) -> RecalcReport
 
+pub fn remove_name(Sheet, String) -> Bool
+
 pub fn set_cell(Sheet, Int32, Int32, String) -> RecalcReport
 
 pub fn set_cells(Sheet, Array[(Int32, Int32, String)]) -> RecalcReport
+
+pub fn set_name(Sheet, String, Int32, Int32, Int32, Int32) -> RecalcReport raise NameError
 
 pub fn sheet_stats(Sheet) -> SheetStats
 
@@ -101,6 +111,13 @@ pub fn value_eq(Value, Value) -> Bool
 pub fn version() -> String
 
 // Errors
+pub suberror NameError {
+  EmptyName
+  TooLong
+  BadNameChar(String)
+  LooksLikeACell(String)
+  Reserved(String)
+}
 
 // Types and methods
 pub enum Ast {
@@ -149,6 +166,15 @@ pub struct LintFinding {
   msg : String
 }
 
+pub struct NamedRange {
+  name : String
+  c1 : Int32
+  r1 : Int32
+  c2 : Int32
+  r2 : Int32
+}
+pub fn NamedRange::label(Self) -> String
+
 pub struct ParseError {
   pos : Int32
   msg : String
@@ -183,6 +209,7 @@ pub struct Sheet {
   values : Array[Value]
   formulas : Array[Ast?]
   texts : Array[String]
+  names : Map[String, (Int32, Int32, Int32, Int32)]
   fwd : Array[Array[Int32]?]
   bwd : Array[Array[Int32]?]
   mut ranges : Array[RangeDep]

@@ -287,11 +287,54 @@ fn handle(fields : Array[String]) -> String {
     demo_json(field_text(fields, 1))
   } else if cmd == "bulk" {
     bulk_json(fields)
+  } else if cmd == "names" {
+    names_json(current())
+  } else if cmd == "name" {
+    let sheet = current()
+    let failure = try {
+      ignore(
+        set_name(
+          sheet,
+          field_text(fields, 1),
+          field_int(fields, 2, 0),
+          field_int(fields, 3, 0),
+          field_int(fields, 4, 0),
+          field_int(fields, 5, 0),
+        ),
+      )
+      None
+    } catch {
+      e => Some(e)
+    }
+    match failure {
+      Some(e) => err_json(name_error_msg(e))
+      None => names_json(sheet)
+    }
+  } else if cmd == "unname" {
+    let sheet = current()
+    ignore(remove_name(sheet, field_text(fields, 1)))
+    names_json(sheet)
   } else if cmd == "ping" {
     jobj([jpair("kind", jstr("pong")), jpair("gen", jint(current().gen))])
   } else {
     err_json("unknown command")
   }
+}
+
+///|
+fn names_json(sheet : Sheet) -> String {
+  let items : Array[String] = []
+  for r in names_of(sheet) {
+    items.push(
+      jobj([
+        jpair("name", jstr(r.name)),
+        jpair("from", jstr(cell_name(r.c1, r.r1))),
+        jpair("to", jstr(cell_name(r.c2, r.r2))),
+        jpair("label", jstr(r.label())),
+      ]),
+    )
+  }
+  jobj([jpair("kind", jstr("names")), jpair("names", jarr(items))])
 }
 
 ///|
@@ -311,7 +354,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.2.1"
+  "0.3.0"
 }
 
 ///|

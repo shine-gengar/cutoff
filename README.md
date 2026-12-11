@@ -37,12 +37,16 @@ let ring = @cutoff.cycle_path(sheet, 1, 0)
 
 // 5. 这一格由哪些格算出来：排序的 cell,text CSV，可重载
 let csv = @cutoff.slice_csv(sheet, 1, 0)
+
+// 6. 命名区间：给一块格子起名，公式里直接写它
+ignore(@cutoff.set_name(sheet, "预算", 0, 0, 0, 2))   // A1:A3
+ignore(@cutoff.set_cell(sheet, 2, 0, "=SUM(预算)"))   // 三个格子之和
 ```
 
 另外两个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。
 
 ```bash
-moon test                    # 92 个测试
+moon test                    # 99 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```

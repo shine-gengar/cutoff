@@ -568,6 +568,52 @@ fn run_find(query : String) -> Unit {
 }
 
 ///|
+/// Names the current selection. The rules live in the engine (`check_name`), so a
+/// bad name is refused with the rule that failed and nothing lands; a good one is
+/// substituted into every formula that mentions it, which is why the grid and the
+/// panels are refreshed from the report `set_name` returns.
+fn define_name() -> Unit {
+  let a = app()
+  let input = by_id("name-input")
+  if absent(input) {
+    return
+  }
+  let name = el_value(input)
+  let c1 = if a.sel_col < a.sel_col2 { a.sel_col } else { a.sel_col2 }
+  let c2 = if a.sel_col < a.sel_col2 { a.sel_col2 } else { a.sel_col }
+  let r1 = if a.sel_row < a.sel_row2 { a.sel_row } else { a.sel_row2 }
+  let r2 = if a.sel_row < a.sel_row2 { a.sel_row2 } else { a.sel_row }
+  let failure = try {
+    let rep = @engine.set_name(a.sheet, name, c1, r1, c2, r2)
+    a.report = rep
+    a.has_cmp = false
+    a.last_ms = 0.0
+    push_log(
+      a,
+      "定义名称 \{name}",
+      "重算 \{rep.recomputed} · 跳过 \{rep.skipped} · 变化 \{rep.changed}",
+      "",
+    )
+    None
+  } catch {
+    e => Some(e)
+  }
+  match failure {
+    Some(e) => toast(@engine.name_error_msg(e))
+    None => {
+      let label = if c1 == c2 && r1 == r2 {
+        @engine.cell_name(c1, r1)
+      } else {
+        @engine.cell_name(c1, r1) + ":" + @engine.cell_name(c2, r2)
+      }
+      toast("已定义 \{name} = \{label}，公式里可以直接写 \{name}")
+      refresh_all(a)
+      schedule_save(a)
+    }
+  }
+}
+
+///|
 /// Downloads the cells the selected cell is computed from. The CSV is built by
 /// the engine, so what a reviewer gets is the engine's own view of the graph —
 /// sorted, quoted, re-loadable — rather than a reconstruction in the page.
@@ -752,6 +798,19 @@ fn try_restore() -> Bool {
     Some(stored) => {
       let a = app()
       let sheet = @engine.new_sheet(stored.cols, stored.rows)
+      // Names first: `load_cells` re-parses every formula, and the substitution
+      // has to be in place before that happens or the first pass would answer
+      // `#PARSE!` for every `=SUM(预算)`.
+      for (n, c1, r1, c2, r2) in stored.names {
+        ignore(
+          try {
+            ignore(@engine.set_name(sheet, n, c1, r1, c2, r2))
+            true
+          } catch {
+            _ => false
+          },
+        )
+      }
       ignore(@engine.load_cells(sheet, stored.cells))
       let rep = @engine.recompute_all(sheet)
       a.sheet = sheet
@@ -831,6 +890,8 @@ fn on_click(ev : Event) -> Unit {
     compare()
   } else if !absent(closest(target, "#autoplay")) {
     autoplay()
+  } else if !absent(closest(target, "#name-define")) {
+    define_name()
   } else if !absent(closest(target, "#export")) {
     export_csv()
   } else if !absent(closest(target, "#slice")) {
@@ -1125,6 +1186,14 @@ fn on_keydown(ev : Event) -> Unit {
     if key == "Enter" {
       prevent_default(ev)
       run_find(el_value(find))
+    }
+    return
+  }
+  let name_input = closest(target, "#name-input")
+  if !absent(name_input) {
+    if key == "Enter" {
+      prevent_default(ev)
+      define_name()
     }
     return
   }

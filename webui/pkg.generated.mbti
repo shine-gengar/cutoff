@@ -91,6 +91,7 @@ pub struct Stored {
   cols : Int32
   rows : Int32
   cells : Array[(Int32, Int32, String)]
+  names : Array[(String, Int32, Int32, Int32, Int32)]
 }
 
 // Type aliases
