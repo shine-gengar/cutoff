@@ -697,6 +697,57 @@ async function main() {
     `toast=${findToast} hits=${hitCount}`,
   );
 
+  // --- named ranges --------------------------------------------------------
+  // The name box turns the current selection into a name, a formula can then use
+  // it, and the meta line says what it covers. H1:H3 are overwritten by this
+  // block; nothing after it depends on those cells.
+  const setCell = async (c, r, value) => {
+    await pick(c, r);
+    await evaluate(`(() => {
+      document.getElementById("formula-input").value = ${JSON.stringify(value)};
+      document.getElementById("commit").click();
+    })()`);
+    await sleep(250);
+  };
+  await setCell(7, 0, "1");
+  await setCell(7, 1, "2");
+  await setCell(7, 2, "=H1*2");
+  await evaluate(`(() => {
+    const q = (s) => document.querySelector(s);
+    q('td[data-c="7"][data-r="0"]').dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    q('td[data-c="7"][data-r="2"]').dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    const box = document.getElementById("name-input");
+    box.value = "预算";
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })()`);
+  await sleep(400);
+  const nameMeta = await text("#sheet-meta");
+  check(
+    "the name box names the selection and the meta line says what it covers",
+    /名称 预算 = H1:H3/.test(nameMeta),
+    nameMeta,
+  );
+
+  await setCell(7, 4, "=SUM(预算)");
+  check(
+    "a formula can use the name, and it is the rectangle it stands for",
+    (await cellText(7, 4)) === "5",
+    `H5=${await cellText(7, 4)}`,
+  );
+
+  await evaluate(`(() => {
+    const box = document.getElementById("name-input");
+    box.value = "A1";
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })()`);
+  await sleep(300);
+  const badName = await text("#toast");
+  check(
+    "a name that looks like a cell reference is refused",
+    /看起来是单元格引用/.test(badName),
+    badName,
+  );
+
   // Opening the slice: same addresses, only the closure, same value.
   await pick(3, 6);
   const valueBefore = await cellText(3, 6);
