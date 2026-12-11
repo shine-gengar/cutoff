@@ -95,6 +95,22 @@ jobs:
             grep -q "$n" web/interop.html || { echo "::error::web/interop.html lacks $n"; exit 1; }
           done
 
+      # The counts are hand-synced across the README, the one-pager, the comparison
+      # table and ADR-0008. This is the cheap half of keeping them true: the same
+      # number has to be spelled the same way in every file that quotes it, so a
+      # late edit cannot leave two versions behind.
+      - name: the documents agree on the counts
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          grep -q "42 个函数" README.md
+          grep -q "42 个函数" docs/comparison.md
+          grep -q "42 个函数" docs/adr/0008-known-limits-and-where-to-change.md
+          grep -q "91 个测试" README.md
+          grep -q "91 个测试" docs/onepager.md
+          grep -q "54 项" README.md
+          grep -q "0.2.0" docs/comparison.md
+          grep -q "0.2.0" docs/publishing.md
+
   ui-smoke:
     name: ui smoke (ubuntu-latest)
     runs-on: ubuntu-latest

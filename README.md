@@ -16,6 +16,31 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 作为库使用：`moon add shine-gengar/cutoff`，文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。
 
+引擎的公开面就是下面五件事，可以直接抄（`cutoff/pkg.generated.mbti` 是完整清单）：
+
+```moonbit
+// 1. 建表、写格子、读报告
+let sheet = @cutoff.new_sheet(12, 14)
+ignore(@cutoff.set_cell(sheet, 0, 0, "40"))
+let rep = @cutoff.set_cell(sheet, 1, 0, "=A1*2")   // recomputed / skipped / changed
+
+// 2. 批量写：粘贴一块、一次扫描、一条历史
+ignore(@cutoff.set_cells(sheet, [(0, 1, "5"), (1, 1, "=A2*3"), (0, 2, "=SUM(A1:A2)")]))
+
+// 3. 一个公式是怎么算出来的：子表达式 + 各自的值
+for step in @cutoff.explain_cell(sheet, 1, 0) {
+  println("\{step.text} = \{step.value}")
+}
+
+// 4. 环在哪：返回经过这一格的回路，空表示不在环上（只是被环污染）
+let ring = @cutoff.cycle_path(sheet, 1, 0)
+
+// 5. 这一格由哪些格算出来：排序的 cell,text CSV，可重载
+let csv = @cutoff.slice_csv(sheet, 1, 0)
+```
+
+另外两个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。
+
 ```bash
 moon test                    # 91 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
@@ -187,7 +212,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 - 54 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete（含整块清空）、拖拽框选、Ctrl+C 复制、Ctrl+V 粘贴一块（制表符分隔）、拖右下角手柄填充（相对引用随位移平移）、依赖切片按钮真的下载一个 CSV 且内容是那一格的闭包、把切片载入成新表后地址不变而其余格子消失、「体检」那行点出不再与上一行成模式的公式、循环引用时环上的格子被虚线框出而下游不框、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔）；四条断言盯着页面上那几个数字，两条盯着页脚，三条盯着 430px 的窄窗口，九条盯着粘贴与填充（含「一次撤销改回一整块」），两条盯着「求值过程」，三条盯着环与引擎自检；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
-- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)；给评审看的是同一份报告的页面版 [`web/interop.html`](web/interop.html)，线上入口在首页页脚。CI 的 `interop` job 现在把报告里每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）与 harness 里记录的一行比对，动一个就红——守的不是一致率，是「记录过的差异不许悄悄变」。0.1.8 新增的 12 个函数**不混进这份语料**（会让已引用的数字失去意义），而是另开一份 40 张表 × 20 格的第二语料，0.2.0 又加了四个（`CHOOSE`/`FIND`/`SUBSTITUTE`/`SQRT`），一致率 96.7%，自己的门禁自己一行——而且守的是**逐条**：每个函数的分歧数都在记录里，某个函数从 0 变 1 也会红。
+- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)；给评审看的是同一份报告的页面版 [`web/interop.html`](web/interop.html)，线上入口在首页页脚。CI 的 `interop` job 现在把报告里每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）与 harness 里记录的一行比对，动一个就红——守的不是一致率，是「记录过的差异不许悄悄变」。0.1.8 新增的 12 个函数**不混进这份语料**（会让已引用的数字失去意义），而是另开一份 40 张表 × 20 格的第二语料，0.2.0 又加了四个（`CHOOSE`/`FIND`/`SUBSTITUTE`/`SQRT`），一致率 96.7%；再一份 400 格的第三语料覆盖另外八个从来没量过的函数（`ABS`/`INT`/`LEN`/`CONCAT`/`AND`/`OR`/`NOT`/`IFERROR`），一致率 92.0%。三份各自一行记录、各自一道门禁——而且守的是**逐条**：每个函数的分歧数都在记录里，某个函数从 0 变 1 也会红。
 - **这套检查实际抓到过什么**：21 条，写在 [`docs/validation.md`](docs/validation.md)（症状 / 谁先抓到 / 现在由谁守着）。
 
 **边界**

@@ -703,6 +703,104 @@ fn run_new_corpus() -> (Int32, Array[Int32], Array[Int32], Array[(String, Int32)
 }
 
 ///|
+/// The eight functions the first two corpora never generate: ABS, INT, LEN,
+/// CONCAT, AND, OR, NOT, IFERROR. They are old and probably fine, which is exactly
+/// why nothing was measuring them — "probably fine" is the assumption a comparison
+/// is supposed to attack.
+fn gen_uncovered_formula(rng : Rng, i : Int32) -> String {
+  let pick = rng.below(100)
+  if pick < 20 {
+    let names = ["ABS", "INT", "LEN"]
+    "=" + names[rng.below(3).to_int()] + "(" + gen_operand(rng, i) + ")"
+  } else if pick < 40 {
+    "=CONCAT(" + gen_operand(rng, i) + "," + gen_operand(rng, i) + ")"
+  } else if pick < 60 {
+    let names = ["AND", "OR", "NOT"]
+    "=" + names[rng.below(3).to_int()] + "(" + gen_operand(rng, i) + ")"
+  } else if pick < 80 {
+    "=IFERROR(" + gen_operand(rng, i) + "," + gen_operand(rng, i) + ")"
+  } else {
+    // A plain operator, so a disagreement cannot always be blamed on these eight.
+    let ops = ["+", "-", "*", "/", "<", ">", "="]
+    "=" + gen_operand(rng, i) + ops[rng.below(7).to_int()] + gen_operand(rng, i)
+  }
+}
+
+///|
+fn gen_uncovered_sheet(rng : Rng) -> Array[String] {
+  let texts : Array[String] = []
+  for i in 0..<(COLS * ROWS) {
+    let pick = rng.below(100)
+    if pick < 65 {
+      texts.push(gen_uncovered_formula(rng, i))
+    } else if pick < 92 {
+      texts.push(gen_literal(rng))
+    } else {
+      texts.push("")
+    }
+  }
+  texts
+}
+
+///|
+/// Corpus C: the same shape as `run_new_corpus`, over the eight functions nothing
+/// else generated. Its own recorded line, so the first two keep their history.
+fn run_uncovered_corpus() -> (Int32, Array[Int32], Array[Int32], Array[(String, Int32)]) {
+  let rng = Rng::{ s: 20270707, }
+  let counters : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
+  let shape_side : Array[Int32] = [0, 0, 0]
+  let by_name : Map[String, Int32] = Map([])
+  let mut cells = 0
+  for _ in 0..<20 {
+    let texts = gen_uncovered_sheet(rng)
+    let ours = eval_cutoff(texts)
+    let theirs = eval_mooncalc(texts)
+    for i in 0..<texts.length() {
+      cells = cells + 1
+      let verdict = compare(ours[i], theirs[i])
+      let slot = match verdict {
+        Same => 0
+        Close => 1
+        NumDiff => 2
+        TextDiff => 3
+        KindDiff => 4
+        CycleDiff => 5
+        ShapeDiff => 6
+      }
+      counters[slot.to_int()] = counters[slot.to_int()] + 1
+      if verdict != Same {
+        let key = fn_name_of(texts[i])
+        by_name[key] = by_name.get(key).unwrap_or(0) + 1
+      }
+      if verdict is ShapeDiff {
+        let ours_err = ours[i] is @cutoff.VErr(_)
+        let theirs_err = theirs[i] is @mooncalc.Value::Err(_)
+        let side = if ours_err {
+          0
+        } else if theirs_err {
+          1
+        } else {
+          2
+        }
+        shape_side[side.to_int()] = shape_side[side.to_int()] + 1
+      }
+    }
+  }
+  let pairs : Array[(String, Int32)] = []
+  for k, v in by_name {
+    pairs.push((k, v))
+  }
+  pairs.sort_by((a, b) => if a.1 > b.1 {
+    -1
+  } else if a.1 < b.1 {
+    1
+  } else {
+    0
+  })
+  (cells, counters, shape_side, pairs)
+}
+
+///|
 fn main {
   let rng = Rng::{ s: 20261212, }
   let sheets = 300
@@ -1108,6 +1206,40 @@ fn main {
     fail("the corpus B numbers moved")
   } else {
     println("  GATE B: ok - no number moved")
+  }
+  // ---------------------------------------------------------------- corpus C
+  //
+  // The eight functions the other two never generate. Reported apart so a
+  // disagreement here cannot be mistaken for a regression in the first two.
+  let (c_cells, c_counters, c_side, c_pairs) = run_uncovered_corpus()
+  println("")
+  println("corpus C: the functions nothing else generated - ABS / INT / LEN / CONCAT / AND / OR / NOT / IFERROR")
+  println("  20 sheets x \{COLS * ROWS} cells = \{c_cells} evaluations")
+  println("  same                 \{c_counters[0]}")
+  println("  close (< 1e-9)       \{c_counters[1]}")
+  println("  number differs       \{c_counters[2]}")
+  println("  text differs         \{c_counters[3]}")
+  println("  error kind differs   \{c_counters[4]}")
+  println("  shape differs        \{c_counters[6]}")
+  let c_agreed = c_counters[0] + c_counters[1]
+  let c_permille = c_agreed * 1000 / (if c_cells == 0 { 1 } else { c_cells })
+  println("  agreement \{c_agreed} / \{c_cells} = \{c_permille / 10}.\{c_permille % 10}%")
+  println("  shape: we raise \{c_side[0]}, they raise \{c_side[1]}, neither \{c_side[2]}")
+  println("  disagreements by function:")
+  let mut ck = 0
+  while ck < c_pairs.length() && ck < 8 {
+    println("    \{c_pairs[ck].0}: \{c_pairs[ck].1}")
+    ck = ck + 1
+  }
+  let c_recorded = "400|368|0|0|1|13|0|18|7|6|5|operator=16|IFERROR=6|CONCAT=4|AND=2|OR=2|NOT=1|INT=1"
+  let c_now = signature(c_cells, c_counters, c_side, c_pairs)
+  println("  recorded  " + c_recorded)
+  println("  this run  " + c_now)
+  if c_now != c_recorded {
+    println("  GATE C: CHANGED - record the new line here")
+    fail("the corpus C numbers moved")
+  } else {
+    println("  GATE C: ok - no number moved")
   }
 }
 
