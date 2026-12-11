@@ -222,6 +222,8 @@ pub struct Sheet {
   root_gen : Array[Int32]
   mut gen : Int32
   mut total_recomputes : Int32
+  mut last_text : String
+  mut last_ast : Ast?
   // private fields
 }
 

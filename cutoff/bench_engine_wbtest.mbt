@@ -112,3 +112,18 @@ test "bench: rewrite the only rectangle on a 100k-cell sheet" (b : @bench.T) {
     ignore(set_cell(sheet, 0, 0, "=SUM(B1:B\{2 + round % 2})"))
   })
 }
+
+///|
+test "bench: paste 2000 cells carrying the same formula" (b : @bench.T) {
+  // What Ctrl+V of a copied column looks like: one batch, one formula text
+  // repeated. This is the path the parse memo is for — a single edit goes through
+  // `set_cell` and does not touch it.
+  b.bench(fn() {
+    let sheet = new_sheet(400, 250)
+    let edits : Array[(Int32, Int32, String)] = []
+    for i in 0..<2000 {
+      edits.push((5 + i % 10, 10 + i / 10, "=SUM(B1:B2)"))
+    }
+    ignore(set_cells(sheet, edits))
+  })
+}

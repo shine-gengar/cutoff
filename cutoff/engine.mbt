@@ -120,6 +120,10 @@ pub struct Sheet {
   root_gen : Array[Int32]
   mut gen : Int32
   mut total_recomputes : Int32
+  // The previous `expand_names` result and the AST it parsed to. A paste installs
+  // the same formula many times; parsing is the larger half of an install.
+  mut last_text : String
+  mut last_ast : Ast?
 }
 
 ///|
@@ -182,6 +186,8 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     root_gen: Array::make(n, 0),
     gen: 0,
     total_recomputes: 0,
+    last_text: "",
+    last_ast: None,
   }
 }
 
@@ -397,13 +403,64 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
 }
 
 ///|
+/// Parses `text` for installation, reusing the previous answer when the text is
+/// the same. One cache slot is enough for the shape that matters: a paste of a
+/// copied column installs `=SUM(B1:B2)` a thousand times in a row. The cached
+/// AST is shared, which is safe because nothing in the engine mutates one.
+fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
+  if sheet.last_text == text {
+    match sheet.last_ast {
+      Some(ast) => return Ok(ast)
+      None => ()
+    }
+  }
+  let parsed = parse_cell_text(text)
+  sheet.last_text = text
+  match parsed {
+    Ok(ast) => {
+      sheet.last_ast = Some(ast)
+      Ok(ast)
+    }
+    Err(e) => {
+      sheet.last_ast = None
+      Err(e)
+    }
+  }
+}
+
+///|
 /// Installs a cell without recalculating. Returns the parse error message, or
-/// "" when the text was accepted.
+/// "" when the text was accepted. One cell at a time goes through this one: the
+/// parse memo is for bulk installs, where consecutive cells often carry the same
+/// formula, and an interactive edit pays for it rather than benefiting.
 fn install_cell(
   sheet : Sheet,
   col : Int32,
   row : Int32,
   text : String,
+) -> String {
+  install_cell_with(sheet, col, row, text, false)
+}
+
+///|
+/// Installs a cell, reusing the previous parse when the text repeats. Bulk paths
+/// (paste, restore, re-installing a name's users) use this one.
+fn install_cell_cached(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  text : String,
+) -> String {
+  install_cell_with(sheet, col, row, text, true)
+}
+
+///|
+fn install_cell_with(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  text : String,
+  cache : Bool,
 ) -> String {
   let idx = match idx_of(sheet, col, row) {
     Some(i) => i
@@ -411,7 +468,13 @@ fn install_cell(
   }
   clear_deps(sheet, idx)
   sheet.texts[idx] = text
-  match parse_cell_text(expand_names(sheet, text)) {
+  let expanded = expand_names(sheet, text)
+  let parsed = if cache {
+    parse_for_install(sheet, expanded)
+  } else {
+    parse_cell_text(expanded)
+  }
+  match parsed {
     Err(e) => {
       sheet.formulas[idx] = Some(ALit(VErr(EParse)))
       parse_error_msg(e)
@@ -859,7 +922,7 @@ pub fn set_cells(
   let mut msg = ""
   for k in 0..<edits.length() {
     let e = edits[k]
-    let m = install_cell(sheet, e.0, e.1, e.2)
+    let m = install_cell_cached(sheet, e.0, e.1, e.2)
     if m.length() > 0 && msg.length() == 0 {
       msg = m
     }
@@ -896,7 +959,7 @@ pub fn load_cells(
   let mut errors = 0
   for i in 0..<cells.length() {
     let c = cells[i]
-    let msg = install_cell(sheet, c.0, c.1, c.2)
+    let msg = install_cell_cached(sheet, c.0, c.1, c.2)
     if msg.length() > 0 {
       errors = errors + 1
     }

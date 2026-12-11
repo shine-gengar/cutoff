@@ -233,7 +233,7 @@ fn reinstall_name_users(sheet : Sheet, key : String) -> RecalcReport {
     if text.length() > 0 && mentions_name(text, key) {
       let col = i % sheet.cols
       let row = i / sheet.cols
-      ignore(install_cell(sheet, col, row, text))
+      ignore(install_cell_cached(sheet, col, row, text))
       roots.push(i)
     }
   }
