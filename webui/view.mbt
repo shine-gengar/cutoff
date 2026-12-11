@@ -164,7 +164,7 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">查找</span><input id=\"find\" class=\"find-input\" placeholder=\"文本或显示值\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"查找内容\"></div>",
   )
   sb.write_string(
-    "<div class=\"group\"><span class=\"label\">名称</span><input id=\"name-input\" class=\"find-input\" placeholder=\"给选区起名，如 预算\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"名称\"><button class=\"btn\" id=\"name-define\">定义</button><button class=\"btn\" id=\"name-remove\">删除</button></div>",
+    "<div class=\"group\"><span class=\"label\">名称</span><input id=\"name-input\" class=\"find-input\" list=\"name-options\" placeholder=\"给选区起名，如 预算\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"名称\"><datalist id=\"name-options\"></datalist><button class=\"btn\" id=\"name-define\">定义</button><button class=\"btn\" id=\"name-remove\">删除</button></div>",
   )
   sb.write_string(
     "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"slice-load\" title=\"把选中格的依赖闭包载入成一张新表\">打开切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
@@ -485,8 +485,24 @@ fn write_meta(a : App) -> Unit {
 }
 
 ///|
+/// The names as suggestions for the box: the input's `list=` points here, so a
+/// sheet with a dozen names does not have to be memorised.
+fn write_name_options(a : App) -> Unit {
+  let list = qs("#name-options")
+  if absent(list) {
+    return
+  }
+  let sb = StringBuilder()
+  for n in @engine.names_of(a.sheet) {
+    sb.write_string("<option value=\"" + html_escape(n.name) + "\"></option>")
+  }
+  set_html(list, sb.to_string())
+}
+
+///|
 pub fn render_status(a : App) -> Unit {
   write_meta(a)
+  write_name_options(a)
   let note = qs("#persist-note")
   if !absent(note) {
     set_html(note, html_escape(a.note))

@@ -63,6 +63,45 @@ fn parse_rect(text : String) -> (Int32, Int32, Int32, Int32)? {
 }
 
 ///|
+/// Defines one name from `NAME=A1[:B2]` and says why it did not land. Shared by
+/// the two spellings `--name 预算=A1:B2` and `--name=预算=A1:B2`.
+fn define_name_arg(sheet : @engine.Sheet, spec : String) -> Bool {
+  match spec.find("=") {
+    None => {
+      println("--name expects NAME=A1[:B2], got \{spec}")
+      false
+    }
+    Some(eq) => {
+      let name = spec[:eq].to_owned()
+      let rect_text = spec[eq + 1:].to_owned()
+      match parse_rect(rect_text) {
+        None => {
+          println("--name: \{rect_text} is not a cell or a rectangle")
+          false
+        }
+        Some(rect) => {
+          let failure = try {
+            ignore(
+              @engine.set_name(sheet, name, rect.0, rect.1, rect.2, rect.3),
+            )
+            None
+          } catch {
+            e => Some(e)
+          }
+          match failure {
+            Some(e) => {
+              println("--name refused: \{@engine.name_error_msg(e)}")
+              false
+            }
+            None => true
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
 fn main {
   let args = @env.args()[1:]
   let sheet = @engine.new_sheet(12, 14)
@@ -82,36 +121,20 @@ fn main {
       seen_edit_flag = true
     } else if arg == "--name" {
       want_name_arg = true
+    } else if arg.has_prefix("--name=") {
+      // The joined form: `--name=预算=A1:B2`, which is what a shell history
+      // suggests once `--name` and its value have been typed together.
+      if define_name_arg(sheet, arg[7:].to_owned()) {
+        named = named + 1
+      }
     } else if arg == "--names" {
       want_names = true
     } else if want_name_arg {
       // The name is defined before the cells are installed, so `=SUM(预算)` in
       // a later argument resolves on the first parse.
       want_name_arg = false
-      match arg.find("=") {
-        None => println("--name expects NAME=A1[:B2], got \{arg}")
-        Some(eq) => {
-          let name = arg[:eq].to_owned()
-          let rect_text = arg[eq + 1:].to_owned()
-          match parse_rect(rect_text) {
-            None => println("--name: \{rect_text} is not a cell or a rectangle")
-            Some(rect) => {
-              let failure = try {
-                ignore(
-                  @engine.set_name(sheet, name, rect.0, rect.1, rect.2, rect.3),
-                )
-                None
-              } catch {
-                e => Some(e)
-              }
-              match failure {
-                Some(e) =>
-                  println("--name refused: \{@engine.name_error_msg(e)}")
-                None => named = named + 1
-              }
-            }
-          }
-        }
+      if define_name_arg(sheet, arg) {
+        named = named + 1
       }
     } else if arg == "--slice" {
       want_slice = true

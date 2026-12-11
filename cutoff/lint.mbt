@@ -124,7 +124,10 @@ fn lint_one(
         }
       }
       // 2. The fill pattern: this formula against the one above it, shifted
-      //    down one row. Only when both rows hold formulas.
+      //    down one row. Only when both rows hold formulas. Comparisons stay on
+      //    the raw text: `shift_formula` leaves a name alone (a name does not
+      //    move when it is copied down), so repeating `=SUM(总)` is a copy, not
+      //    a broken fill.
       if r > 0 {
         let above = text_at(sheet, c, r - 1)
         if above.length() > 0 && ch_at(above, 0) == '=' {
@@ -163,6 +166,33 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
         return out
       }
       lint_one(sheet, c, r, out)
+    }
+  }
+  // A name nothing mentions is not wrong, but it is dead: it shows in the meta
+  // line and in every `--names` listing without doing any work. Reported at the
+  // rectangle's top-left, which is the cell to delete or start using.
+  if sheet.names.length() > 0 {
+    let used : Map[String, Bool] = Map([])
+    for r in 0..<sheet.rows {
+      for c in 0..<sheet.cols {
+        let text = text_at(sheet, c, r)
+        if text.length() > 0 && ch_at(text, 0) == '=' {
+          for key, _ in sheet.names {
+            if mentions_name(text, key) {
+              used[key] = true
+            }
+          }
+        }
+      }
+    }
+    for key, rect in sheet.names {
+      if !used.get(key).unwrap_or(false) && out.length() < LINT_CAP.to_int() {
+        out.push(LintFinding::{
+          col: rect.0,
+          row: rect.1,
+          msg: "名称 \{key}（\{rect_label(rect)}）没有任何公式用到",
+        })
+      }
     }
   }
   out
@@ -253,5 +283,33 @@ test "a name over cells without numbers is called out" {
   assert_true(findings[0].msg.contains("A1:A2"), msg=findings[0].msg)
   // Put a number in the rectangle and the finding goes away.
   ignore(set_cell(sheet, 0, 1, "7"))
+  assert_eq(lint_sheet(sheet).length(), 0)
+}
+
+///|
+test "a name nothing uses is reported once, at its rectangle" {
+  let sheet = new_sheet(3, 3)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_name(sheet, "没人用", 0, 0, 0, 0))
+  let findings = lint_sheet(sheet)
+  assert_eq(findings.length(), 1)
+  assert_true(
+    findings[0].msg.contains("没有任何公式用到"),
+    msg=findings[0].msg,
+  )
+  // Using it clears the finding, and the formula itself is fine: A1 is a number.
+  ignore(set_cell(sheet, 1, 0, "=没人用+1"))
+  assert_eq(lint_sheet(sheet).length(), 0)
+}
+
+///|
+test "a named formula repeated down a column is a copy, not a broken fill" {
+  let sheet = new_sheet(3, 4)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "2"))
+  ignore(set_name(sheet, "总", 0, 0, 0, 1))
+  ignore(set_cell(sheet, 1, 0, "=SUM(总)"))
+  ignore(set_cell(sheet, 1, 1, "=SUM(总)"))
+  // A name does not shift when copied, so the pattern rule must stay quiet here.
   assert_eq(lint_sheet(sheet).length(), 0)
 }
