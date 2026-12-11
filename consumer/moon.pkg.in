@@ -1,0 +1,5 @@
+import {
+  "shine-gengar/cutoff/cutoff" @cutoff,
+}
+
+pkgtype(kind: "executable")

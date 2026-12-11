@@ -1,0 +1,53 @@
+// A consumer's-eye view of the published package.
+//
+// Everything below is API the README advertises, exercised the way someone who
+// has only read the README would: `moon add shine-gengar/cutoff`, import the
+// package, call it. CI copies this file into an empty directory and runs it
+// against the *published* version, so a package that is missing a file, a
+// symbol or a doc line fails here rather than in someone else's project.
+
+///|
+fn want(cond : Bool, what : String) -> Unit raise {
+  if !cond {
+    fail("consumer check failed: " + what)
+  }
+}
+
+///|
+fn main {
+  // 1. One cell, and the report that comes back from editing it.
+  let sheet = @cutoff.new_sheet(12, 8)
+  ignore(@cutoff.set_cell(sheet, 0, 0, "40"))
+  let rep = @cutoff.set_cell(sheet, 1, 0, "=A1*2")
+  want(rep.recomputed >= 1, "set_cell recomputed something")
+  want(@cutoff.to_text(@cutoff.value_at(sheet, 1, 0)) == "80", "=A1*2")
+
+  // 2. A batch is one scan and one report.
+  ignore(@cutoff.set_cells(sheet, [(0, 1, "5"), (1, 1, "=A2*3"), (0, 2, "=SUM(A1:A2)")]))
+  want(@cutoff.to_text(@cutoff.value_at(sheet, 0, 2)) == "45", "=SUM(A1:A2)")
+
+  // 3. A named range, substituted before parsing.
+  ignore(@cutoff.set_name(sheet, "预算", 0, 1, 1, 1))
+  ignore(@cutoff.set_cell(sheet, 4, 0, "=SUM(预算)"))
+  want(@cutoff.to_text(@cutoff.value_at(sheet, 4, 0)) == "20", "=SUM(预算)")
+  want(@cutoff.names_of(sheet).length() == 1, "names_of")
+
+  // 4. Where a value came from: the sub-expression trace.
+  let steps = @cutoff.explain_cell(sheet, 0, 2)
+  want(steps.length() > 0, "explain_cell")
+
+  // 5. A cycle, and the path through it.
+  ignore(@cutoff.set_cell(sheet, 3, 0, "=D1"))
+  want(@cutoff.cycle_path(sheet, 3, 0).length() > 0, "cycle_path")
+
+  // 6. The dependency closure as CSV, the static audit, the engine's ledger.
+  want(@cutoff.slice_csv(sheet, 0, 2).length() > 0, "slice_csv")
+  ignore(@cutoff.lint_sheet(sheet))
+  let stats = @cutoff.sheet_stats(sheet)
+  want(stats.ranges >= 1, "sheet_stats.ranges")
+
+  // 7. Search over text and displayed values.
+  want(@cutoff.find_all(sheet, "40", 100).length() >= 1, "find_all")
+
+  println("consumer ok · cutoff " + @cutoff.version())
+}

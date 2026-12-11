@@ -29,17 +29,20 @@ moon publish
 
 `.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.1 的包 155 KB（压缩后，解压 371 KB，62 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
 
-## 消费方验证过一次
+## 消费方验证：每一条都从空目录开始
 
-发布后在一个全新目录里跑过：
+`consumer/` 是这个检查的正文：三个模板文件（`main.mbt.in` / `moon.pkg.in` / `moon.mod.in`）。CI 的 `consumer` job 把它们拷到一个**空目录**，`moon add shine-gengar/cutoff` 取注册表上最新的那一版，`moon run --target wasm-gc .` 跑一遍：
 
 ```bash
-moon new consume-check && cd consume-check
+mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+cp consumer/{main.mbt.in,moon.pkg.in,moon.mod.in} .   # 换成 main.mbt / moon.pkg / moon.mod
 moon add shine-gengar/cutoff
-moon run .        # B1=80 / recomputed=2 / SUMIF=40 / TRIM=[a b]
+moon run --target wasm-gc .        # consumer ok · cutoff 0.3.1
 ```
 
-`moon check` 在 `moon add` 之后直接通过，说明发布出去的包是自足的。
+程序只用 README 上写着的 API：单格写与 `RecalcReport`、批量写、命名区间、`explain_cell`、`cycle_path`、`slice_csv`、`lint_sheet`、`sheet_stats`、`find_all`、`version`，每条都断言。换句话说，它检的不是「本地能编」，而是「别人 `moon add` 拿到的那份能跑」。
+
+第一次跑它就抓到一件真事：`moon add` 只写依赖，**包导入还得自己写进 `moon.pkg`**，而 README 的「作为库使用」那句当时只提了 `moon add`。那句话已经补上一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`——这就是「把别人的用法当需求」的具体样子。
 
 ## 想自动化的话
 

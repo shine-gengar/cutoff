@@ -165,3 +165,32 @@ jobs:
             echo "::error title=cross-engine::${msg}"
             exit 1
           fi
+
+  # The published package, not the working tree. `moon add` in an empty
+  # directory is the first thing an outsider does, and the only check that the
+  # artifacts in the registry (engine, docs, `.mbti`) are self-sufficient: a file
+  # left out of `.moonignore`, or a symbol the README advertises but the package
+  # does not export, fails here instead of in someone else's project.
+  consumer:
+    name: a fresh consumer (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: install the published package into a new module and run it
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/consumer"
+          cp consumer/main.mbt.in "$RUNNER_TEMP/consumer/main.mbt"
+          cp consumer/moon.pkg.in "$RUNNER_TEMP/consumer/moon.pkg"
+          cp consumer/moon.mod.in "$RUNNER_TEMP/consumer/moon.mod"
+          cd "$RUNNER_TEMP/consumer"
+          moon version --all
+          # Writes the dependency into moon.mod; the package import in moon.pkg
+          # is the consumer's own line, exactly as the README spells it out.
+          moon add shine-gengar/cutoff
+          moon run --target wasm-gc .

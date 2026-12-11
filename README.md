@@ -14,7 +14,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
-作为库使用：`moon add shine-gengar/cutoff`，文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。
+作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。
 
 引擎的公开面就是下面五件事，可以直接抄（`cutoff/pkg.generated.mbti` 是完整清单）：
 

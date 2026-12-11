@@ -1,0 +1,27 @@
+# A consumer of the published package
+
+This directory is not part of the library: it is the three files a stranger would
+write after reading the README, kept here so CI can run them against the
+**published** package on every push.
+
+```bash
+mkdir -p /tmp/consumer && cd /tmp/consumer
+cp /path/to/cutoff/consumer/main.mbt.in  main.mbt
+cp /path/to/cutoff/consumer/moon.pkg.in  moon.pkg
+cp /path/to/cutoff/consumer/moon.mod.in  moon.mod
+moon add shine-gengar/cutoff
+moon run --target wasm-gc .     # consumer ok · cutoff <version>
+```
+
+`main.mbt` only uses API the README advertises: one cell and its report, a batch,
+a named range, `explain_cell`, `cycle_path`, `slice_csv`, `lint_sheet`,
+`sheet_stats`, `find_all`, `version` — each with an assertion, so a package that
+drops a symbol fails here.
+
+Two things it pins down that are easy to get wrong when documenting:
+
+- `moon add` writes the **dependency** into `moon.mod`; the **package import**
+  in `moon.pkg` (`import { "shine-gengar/cutoff/cutoff" @cutoff }`) is the
+  consumer's own line. The README says so; this file would fail if it did not.
+- the target is explicit (`--target wasm-gc`): wasm-gc needs no C compiler, so
+  the check runs anywhere the MoonBit toolchain does.
