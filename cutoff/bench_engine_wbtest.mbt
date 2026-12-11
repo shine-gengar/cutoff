@@ -98,3 +98,17 @@ test "bench: full recalculation of 2000 formulas" (b : @bench.T) {
   }
   b.bench(fn() { ignore(recompute_all(sheet)) })
 }
+
+///|
+test "bench: rewrite the only rectangle on a 100k-cell sheet" (b : @bench.T) {
+  // The shape a normal user has: one SUM and a big grid. It used to be *slower*
+  // than the 10000-rectangle sheet, because reclamation fires as soon as the
+  // tombstones outnumber the live rectangles — and with one live rectangle that
+  // is every 64th keystroke, each paying a full-sheet rebuild.
+  let sheet = new_sheet(400, 250)
+  let mut round = 0
+  b.bench(fn() {
+    round = round + 1
+    ignore(set_cell(sheet, 0, 0, "=SUM(B1:B\{2 + round % 2})"))
+  })
+}

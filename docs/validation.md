@@ -30,6 +30,7 @@
 | 22 | `=AND(A1)` / `=OR(A1)` 在 A1 是空格子时给 `FALSE`：Excel 忽略引用里的空格子，一个逻辑值都不剩就给 `#VALUE!`（3 格，另有 2 格是被那个 `FALSE` 喂出来的下游） | **第三语料**（C，另外八个函数）的逐例归因：反事实（把上游错误格换成 0 再算）+「读到一格已经不一致」把根和下游分开 | `functions_wbtest` 的「text is not a boolean, but AND and OR skip it in a reference」；随 0.2.1 发布，分歧 32 → 27 |
 | 23 | 我把 `>0` 判据里「空文本算不算」**判反了**：C 类那一栏写着「这一格对他们有利」，实际 Excel 的数字判据会忽略文本（空串也算文本），我们才是对的 | 查 [PhpSpreadsheet #5144](https://github.com/PHPOffice/PhpSpreadsheet/pull/5144) 与 [Stack Overflow 的实测表](https://stackoverflow.com/questions/79668000) 时发现的——两条都在描述或修同一个洞：`<`/`>` 判据只匹配与操作数同类型的值 | 先只把判定钉住：`cutoff/criteria_wbtest.mbt` 四条（`>0` 不数文本、`<>0` 数文本、数字文本不转、零实参聚合给 0）；随后 0.3.1 按这条判定改了引擎（见第 24 条） |
 | 24 | 数字判据不把**数字文本**当数字：`=COUNTIF(A1:B1,">0")`（A1=`=TRIM("2")`）我们 `1`、Excel 与 mooncalc 都是 `2`；语料里 2 格 | 第 23 条查出来的：Excel 的判据先尝试把文本转成判据的类型，而表达式不转 | `crit_match` 里唯一的一次强转（只存在于判据语言）；`criteria_wbtest` 的「a numeric criterion reads numeric text as a number」；随 0.3.1 发布，第一语料 `5612 → 5614`、`17 → 15` |
+| 25 | 一张只有一条 `SUM` 的表，改那一格比在一万条矩形的表上改一条还慢（**5.9 µs vs 1.8 µs**）：墓碑一多，压缩每 64 次按键就重建一次整个 `ranges_of`，而它是 O(格子数) | **自己的基准互相打架**：`bench_engine_wbtest` 里两个场景的绝对值不符合直觉，一层层缩小表格尺寸后定位到压缩路径（不是对拍、也不是测试） | `compact_ranges` 改成只清理「拥有矩形的格子」再重填，重建 O(活矩形 + 列数)；新增基准「rewrite the only rectangle on a 100k-cell sheet」；随 0.3.2 发布，3.1× |
 
 ## 从这张表里能看出的三件事
 

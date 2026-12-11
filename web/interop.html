@@ -623,7 +623,7 @@
         </li>
         <li><strong>不覆盖 42 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 42 个（第一语料 18 + 第二语料 16 + 第三语料 8）。</li>
         <li>
-          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.1</code>，不是工作树——一个目录里带
+          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.2</code>，不是工作树——一个目录里带
           <code>moon.pkg</code> 就会被上层模块当成自己的包编译，把 mooncalc 拖进发布依赖图。所以它验证的是
           「别人 <code>moon add</code> 拿到的那份」，这也正是「独立验证」应有的口径。
         </li>
