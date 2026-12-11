@@ -129,7 +129,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端——窄屏会自动减少可见列数（最少 4 列），但这不是一个移动端产品。
 
-公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，38 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、PRODUCT、MEDIAN、IF、IFERROR、AND、OR、NOT、ISERROR、ISBLANK、ISNUMBER、ISTEXT、ABS、ROUND、ROUNDUP、ROUNDDOWN、TRUNC、INT、MOD、POWER、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64（`POWER` 走同一条路径，限制一样）；`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
+公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，42 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、PRODUCT、MEDIAN、IF、IFERROR、AND、OR、NOT、ISERROR、ISBLANK、ISNUMBER、ISTEXT、ABS、ROUND、ROUNDUP、ROUNDDOWN、TRUNC、INT、MOD、POWER、SQRT、CHOOSE、FIND、SUBSTITUTE、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64（`POWER` 走同一条路径，限制一样）；`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
 区间索引是按列分桶加目标格索引，不是区间树。矩形数量到几百这个量级没问题，上万条要换数据结构，`engine.mbt` 里注了改哪里。
 
@@ -187,7 +187,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 - 50 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete（含整块清空）、拖拽框选、Ctrl+C 复制、Ctrl+V 粘贴一块（制表符分隔）、拖右下角手柄填充（相对引用随位移平移）、循环引用时环上的格子被虚线框出而下游不框、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔）；四条断言盯着页面上那几个数字，两条盯着页脚（对拍页真的在发布目录里、并且和报告用的是同一批数字），三条盯着 430px 的窄窗口（两个页面都不得被内容撑宽——正是当初让控制台的横向滚动条形同虚设的那种 bug），九条盯着粘贴与填充（含「一次撤销改回一整块」），两条盯着「求值过程」，三条盯着环与引擎自检（环要说出来、环上的格子要标、非环格不能标、矩形与墓碑数要对）；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
-- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)；给评审看的是同一份报告的页面版 [`web/interop.html`](web/interop.html)，线上入口在首页页脚。CI 的 `interop` job 现在把报告里每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）与 harness 里记录的一行比对，动一个就红——守的不是一致率，是「记录过的差异不许悄悄变」。0.1.8 新增的 12 个函数**不混进这份语料**（会让已引用的数字失去意义），而是另开一份 40 张表 × 20 格的第二语料，一致率 97.2%，自己的门禁自己一行。
+- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)；给评审看的是同一份报告的页面版 [`web/interop.html`](web/interop.html)，线上入口在首页页脚。CI 的 `interop` job 现在把报告里每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）与 harness 里记录的一行比对，动一个就红——守的不是一致率，是「记录过的差异不许悄悄变」。0.1.8 新增的 12 个函数**不混进这份语料**（会让已引用的数字失去意义），而是另开一份 40 张表 × 20 格的第二语料，0.2.0 又加了四个（`CHOOSE`/`FIND`/`SUBSTITUTE`/`SQRT`），一致率 96.7%，自己的门禁自己一行——而且守的是**逐条**：每个函数的分歧数都在记录里，某个函数从 0 变 1 也会红。
 - **这套检查实际抓到过什么**：21 条，写在 [`docs/validation.md`](docs/validation.md)（症状 / 谁先抓到 / 现在由谁守着）。
 
 **边界**

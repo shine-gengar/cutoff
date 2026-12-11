@@ -1,6 +1,6 @@
 # 发布到 mooncakes
 
-`shine-gengar/cutoff@0.1.9` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
+`shine-gengar/cutoff@0.2.0` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
 
 ## 为什么模块叫 `shine-gengar/cutoff`
 
@@ -21,7 +21,7 @@ moon publish
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
 - **版本号不可复用。** `0.1.0` 发出去之后，改动只能以 `0.1.1` 再发；`moon.mod` 里的 `version` 要先改。
-- 已经发过的版本：`0.1.0` 首个；`0.1.1` 让 `COUNT`/`COUNTA`/`SUMIF`/`COUNTIF` 容忍坏格子（跨引擎对拍找到的）；`0.1.2` 补上 `version()` 里还写着 0.1.0 的字符串；`0.1.3` 接受调用里省略的实参（`=IF(a,,b)` 读作 0）并给 `SUMIF` 加上第三参数 `sum_range`；`0.1.4` 把聚合里的文本**字面量**判成 `#TYPE!`（之前当空处理，`=MAX("a")` 给了 0）；`0.1.5` 把布尔上下文里的文本也判成 `#TYPE!`（`=NOT("a")` 之前是 `FALSE`）；`0.1.6` 让文本函数把错误原样传出去（之前把错误码当字符串切，`=RIGHT(错误格,3)` 给 `"SE!"`）；`0.1.7` 让省略的**文本**实参读作空串（`=LEFT(,1)` 之前给 `0`，Excel 给空）；`0.1.8` 新增 12 个函数（SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER）；`0.1.9` 修正 `AVERAGEIF` 的分母（`""` 判据匹配到空格子时之前返回 `0`，应为 `#DIV/0!`——第二语料里跨引擎对拍抓到的）。
+- 已经发过的版本：`0.1.0` 首个；`0.1.1` 让 `COUNT`/`COUNTA`/`SUMIF`/`COUNTIF` 容忍坏格子（跨引擎对拍找到的）；`0.1.2` 补上 `version()` 里还写着 0.1.0 的字符串；`0.1.3` 接受调用里省略的实参（`=IF(a,,b)` 读作 0）并给 `SUMIF` 加上第三参数 `sum_range`；`0.1.4` 把聚合里的文本**字面量**判成 `#TYPE!`（之前当空处理，`=MAX("a")` 给了 0）；`0.1.5` 把布尔上下文里的文本也判成 `#TYPE!`（`=NOT("a")` 之前是 `FALSE`）；`0.1.6` 让文本函数把错误原样传出去（之前把错误码当字符串切，`=RIGHT(错误格,3)` 给 `"SE!"`）；`0.1.7` 让省略的**文本**实参读作空串（`=LEFT(,1)` 之前给 `0`，Excel 给空）；`0.1.8` 新增 12 个函数（SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER）；`0.1.9` 修正 `AVERAGEIF` 的分母（`""` 判据匹配到空格子时之前返回 `0`，应为 `#DIV/0!`——第二语料里跨引擎对拍抓到的）；`0.2.0` 再加四个函数（`CHOOSE`/`FIND`/`SUBSTITUTE`/`SQRT`），进第二语料并重录门禁（守的是逐条：每个函数的分歧数都在记录里）。
 - **`version()` 也要跟着改。** `cutoff/api.mbt` 里 `#export_name("cutoff_version")` 返回的字符串就是页面页脚显示的版本，它不会自动跟随 `moon.mod`：0.1.1 发出去之后才发现还写着 0.1.0，于是有了 0.1.2。
 - 页脚那句文本在 bundle 里，改它要重打 `web/vendor/*.mjs` 的来源戳（见 `docs/performance.md` 旁边那套流程）。
 

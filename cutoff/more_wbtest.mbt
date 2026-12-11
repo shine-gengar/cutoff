@@ -101,6 +101,44 @@ test "TRUNC drops the fraction toward zero, INT drops it toward minus infinity" 
 }
 
 ///|
+test "CHOOSE picks lazily and refuses an index out of range" {
+  // The unselected branch is never evaluated: `1/0` there would be #DIV/0!.
+  assert_true(value_eq(probe("=CHOOSE(1,7,1/0)"), VNum(7.0)))
+  assert_true(value_eq(probe("=CHOOSE(2,\"x\",\"y\")"), VStr("y")))
+  assert_true(value_eq(probe("=CHOOSE(5,\"a\",\"b\")"), VErr(EValue)))
+  assert_true(value_eq(probe("=CHOOSE(0,\"a\",\"b\")"), VErr(EValue)))
+}
+
+///|
+test "FIND is one-based and case-sensitive" {
+  assert_true(value_eq(probe("=FIND(\"b\",\"abc\")"), VNum(2.0)))
+  assert_true(value_eq(probe("=FIND(\"z\",\"abc\")"), VErr(EValue)))
+  assert_true(value_eq(probe("=FIND(\"B\",\"abc\")"), VErr(EValue)))
+  // A start past the match skips it; a start on it finds it.
+  assert_true(value_eq(probe("=FIND(\"b\",\"abc\",3)"), VErr(EValue)))
+  assert_true(value_eq(probe("=FIND(\"b\",\"abc\",2)"), VNum(2.0)))
+}
+
+///|
+test "SUBSTITUTE replaces all, or only the instance asked for" {
+  assert_true(value_eq(probe("=SUBSTITUTE(\"a-b\",\"-\",\"+\")"), VStr("a+b")))
+  assert_true(
+    value_eq(probe("=SUBSTITUTE(\"aaa\",\"a\",\"x\",2)"), VStr("axa")),
+  )
+  assert_true(value_eq(probe("=SUBSTITUTE(\"abc\",\"z\",\"y\")"), VStr("abc")))
+  // An empty needle is a no-op, not an insertion between every character.
+  assert_true(value_eq(probe("=SUBSTITUTE(\"abc\",\"\",\"-\")"), VStr("abc")))
+}
+
+///|
+test "SQRT takes the square root and refuses a negative one" {
+  assert_true(value_eq(probe("=SQRT(16)"), VNum(4.0)))
+  assert_true(value_eq(probe("=SQRT(0)"), VNum(0.0)))
+  // Excel says #NUM!, which this engine does not have (noted in functions.mbt).
+  assert_true(value_eq(probe("=SQRT(-1)"), VErr(EValue)))
+}
+
+///|
 test "POWER rides the same path as the ^ operator, limits included" {
   assert_true(value_eq(probe("=POWER(2,10)"), VNum(1024.0)))
   assert_true(value_eq(probe("=POWER(2,-2)"), VNum(0.25)))

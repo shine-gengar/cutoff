@@ -640,17 +640,19 @@
         </li>
       </ol>
 
-      <h2>语料 B：0.1.8 新增的十二个函数</h2>
+      <h2>语料 B：0.1.8 / 0.2.0 新增的十六个函数</h2>
       <p>
         0.1.8 加了 12 个函数（SUMIFS / COUNTIFS / AVERAGEIF、ISERROR / ISBLANK / ISNUMBER / ISTEXT、MEDIAN、
-        ROUNDUP / ROUNDDOWN / TRUNC、POWER）。它们<strong>不混进上面那 6000 格</strong>：那份记录已经被几份文档引用，
-        换语料会让那些数字失去意义。所以新增覆盖是一份独立的第二语料——40 张表 × 20 格 =
-        <strong>800 次求值</strong>，固定种子，只生成这 12 个函数——两份各自有一行记录，门禁分开守。
+        ROUNDUP / ROUNDDOWN / TRUNC、POWER），0.2.0 再加四个（CHOOSE / FIND / SUBSTITUTE / SQRT）。
+        它们<strong>不混进上面那 6000 格</strong>：那份记录已经被几份文档引用，换语料会让那些数字失去意义。
+        所以新增覆盖是一份独立的第二语料——40 张表 × 20 格 = <strong>800 次求值</strong>，固定种子，
+        只生成这 16 个函数——两份各自有一行记录，门禁分开守。
       </p>
       <p>
-        <strong>一致率 97.2%（778 / 800），分歧 22 格。</strong>
-        按函数：MEDIAN 8、POWER 7、operator 4、COUNTIFS 2、AVERAGEIF 1、ROUNDUP 1。
-        逐例看过之后是四类，没有一类是新的语义：
+        <strong>一致率 96.7%（774 / 800），分歧 26 格。</strong>
+        按函数：MEDIAN 9、operator 6、POWER 3、AVERAGEIF 2，其余六个各 1。
+        比 0.1.8 那一轮（97.2%）低，是因为 0.2.0 又加进来四个函数、随机流跟着换了：
+        覆盖变宽，已登记的那两类（错误名、空白引用）自然多出现几次。逐例看过之后没有一类是新的语义：
       </p>
       <table>
         <thead>
@@ -685,6 +687,12 @@
             <td><code>3</code></td>
             <td><code>2</code></td>
             <td><code>&lt;&gt;</code> 判据数不数文本（C 类，已有登记）</td>
+          </tr>
+          <tr>
+            <td><code>=SQRT(-1)</code></td>
+            <td><code>#VALUE!</code></td>
+            <td><code>#NUM!</code></td>
+            <td>同上：没有 <code>#NUM!</code>，借一个已有的错误码</td>
           </tr>
           <tr>
             <td><code>=A1</code>，A1 空</td>

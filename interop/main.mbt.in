@@ -503,10 +503,12 @@ fn refs_of(text : String) -> Array[(Int32, Int32)] {
 /// Every number docs/interop.md quotes, in one line:
 ///
 ///   evaluations | same | close | number | text | error kind | cycles | shape |
-///   we raise | they raise | neither | top six functions
+///   we raise | they raise | neither | every function that disagreed, by count
 ///
-/// The gate compares this against a recorded string instead of eleven `if`s: any
-/// single number moving stops CI, and the two lines it prints say which one.
+/// The gate compares this against a recorded string instead of a dozen `if`s: any
+/// single number moving stops CI, and the two lines it prints say which one. The
+/// per-function part is the whole table, not a top-N: a function whose count moves
+/// from 0 to 1 is exactly the new disagreement this is meant to catch.
 fn signature(
   cells : Int32,
   counters : Array[Int32],
@@ -526,7 +528,7 @@ fn signature(
     j = j + 1
   }
   let mut k = 0
-  while k < by_func.length() && k < 6 {
+  while k < by_func.length() {
     sb.write_string("|\{by_func[k].0}=\{by_func[k].1}")
     k = k + 1
   }
@@ -541,12 +543,14 @@ fn signature(
 const NEW_SHEETS : Int32 = 40
 
 ///|
-/// One formula over the 0.1.8 surface. The shapes are the ones both engines
-/// accept: same-shaped criteria and sum ranges, integer exponents for POWER (the
-/// `^` operator's limit, which POWER inherits on purpose).
+/// One formula over the 0.1.8 / 0.2.0 surface. The shapes are the ones both
+/// engines accept: same-shaped criteria and sum ranges, integer exponents for
+/// POWER (the `^` operator's limit, which POWER inherits on purpose), and a
+/// CHOOSE index that can be out of range because both engines refuse it the same
+/// way — that is coverage, not noise.
 fn gen_new_formula(rng : Rng, i : Int32) -> String {
   let pick = rng.below(100)
-  if pick < 18 {
+  if pick < 14 {
     match gen_range_pair(rng, i) {
       Some(pair) => {
         let (cr, sr) = pair
@@ -558,7 +562,7 @@ fn gen_new_formula(rng : Rng, i : Int32) -> String {
       }
       None => "=" + gen_operand(rng, i)
     }
-  } else if pick < 34 {
+  } else if pick < 26 {
     match gen_range_pair(rng, i) {
       Some(pair) => {
         let (cr, sr) = pair
@@ -570,15 +574,15 @@ fn gen_new_formula(rng : Rng, i : Int32) -> String {
       }
       None => "=" + gen_operand(rng, i)
     }
-  } else if pick < 54 {
+  } else if pick < 42 {
     let names = ["ISERROR", "ISBLANK", "ISNUMBER", "ISTEXT"]
     "=" + names[rng.below(4).to_int()] + "(" + gen_operand(rng, i) + ")"
-  } else if pick < 68 {
+  } else if pick < 54 {
     match gen_range_before(rng, i) {
       Some(r) => "=MEDIAN(" + r + ")"
       None => "=MEDIAN(" + gen_operand(rng, i) + ")"
     }
-  } else if pick < 86 {
+  } else if pick < 68 {
     let names = ["ROUNDUP", "ROUNDDOWN", "TRUNC"]
     "=" +
     names[rng.below(3).to_int()] +
@@ -587,8 +591,29 @@ fn gen_new_formula(rng : Rng, i : Int32) -> String {
     "," +
     rng.below(4).to_string() +
     ")"
-  } else {
+  } else if pick < 76 {
     "=POWER(" + gen_operand(rng, i) + "," + rng.below(4).to_string() + ")"
+  } else if pick < 84 {
+    "=CHOOSE(" +
+    (1 + rng.below(4)).to_string() +
+    "," +
+    gen_operand(rng, i) +
+    "," +
+    gen_operand(rng, i) +
+    "," +
+    gen_operand(rng, i) +
+    ")"
+  } else if pick < 90 {
+    let needles = ["\"a\"", "\"b\"", "\"x\""]
+    "=FIND(" + needles[rng.below(3).to_int()] + "," + gen_operand(rng, i) + ")"
+  } else if pick < 96 {
+    if rng.below(3) == 0 {
+      "=SUBSTITUTE(" + gen_operand(rng, i) + ",\"a\",\"A\",2)"
+    } else {
+      "=SUBSTITUTE(" + gen_operand(rng, i) + ",\"a\",\"A\")"
+    }
+  } else {
+    "=SQRT(" + gen_operand(rng, i) + ")"
   }
 }
 
@@ -1029,7 +1054,7 @@ fn main {
   // If this fails: run the harness, read which number moved, decide whether it was
   // the corpus or one engine's semantics, write that down in docs/interop.md, and
   // only then update the recorded line below.
-  let recorded = "6000|5612|4|17|1|128|0|238|211|15|12|operator=198|IF=61|PRODUCT=19|MIN=18|MAX=16|SUM=12"
+  let recorded = "6000|5612|4|17|1|128|0|238|211|15|12|operator=198|IF=61|PRODUCT=19|MIN=18|MAX=16|SUM=12|AVERAGE=11|SUMIF=9|COUNTIF=7|COUNT=7|ROUND=7|MOD=6|ABS=4|RIGHT=2|INT=2|LEN=2|UPPER=2|COUNTA=2|LOWER=1|TRIM=1|NOT=1"
   let now = signature(cells, counters, shape_side, pairs)
   println("")
   println("gate: every number docs/interop.md quotes, against what was recorded")
@@ -1051,7 +1076,7 @@ fn main {
   let (b_cells, b_counters, b_side, b_pairs) = run_new_corpus()
   println("")
   println(
-    "corpus B: 0.1.8 additions only - SUMIFS / COUNTIFS / AVERAGEIF / ISERROR / ISBLANK / ISNUMBER / ISTEXT / MEDIAN / ROUNDUP / ROUNDDOWN / TRUNC / POWER",
+    "corpus B: 0.1.8 and 0.2.0 additions only - SUMIFS / COUNTIFS / AVERAGEIF / ISERROR / ISBLANK / ISNUMBER / ISTEXT / MEDIAN / ROUNDUP / ROUNDDOWN / TRUNC / POWER / CHOOSE / FIND / SUBSTITUTE / SQRT",
   )
   println("  \{NEW_SHEETS} sheets x \{COLS * ROWS} cells = \{b_cells} evaluations")
   println("  same                 \{b_counters[0]}")
@@ -1072,7 +1097,7 @@ fn main {
     println("    \{b_pairs[bk].0}: \{b_pairs[bk].1}")
     bk = bk + 1
   }
-  let b_recorded = "800|777|1|4|0|7|0|11|0|9|2|MEDIAN=8|POWER=7|operator=4|COUNTIFS=2|AVERAGEIF=1|ROUNDUP=1"
+  let b_recorded = "800|774|0|1|0|14|0|11|3|3|5|MEDIAN=9|operator=6|POWER=3|AVERAGEIF=2|ROUNDUP=1|SUBSTITUTE=1|ROUNDDOWN=1|CHOOSE=1|COUNTIFS=1|SQRT=1"
   let b_now = signature(b_cells, b_counters, b_side, b_pairs)
   println("  recorded  " + b_recorded)
   println("  this run  " + b_now)

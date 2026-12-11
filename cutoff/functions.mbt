@@ -639,6 +639,155 @@ fn eval_criteria_multi(
   }
 }
 
+// ---------------------------------------------------------------- 0.2.0 additions
+
+///|
+/// `CHOOSE(index, a, b, ...)`: the index-th choice, one-based.
+///
+/// Only the chosen argument is evaluated. Excel is lazy here — `=CHOOSE(1,1,1/0)`
+/// is 1, not `#DIV/0!` — and mooncalc agrees, so a lazy CHOOSE is the behaviour
+/// a pasted formula expects. An index outside `1..n` is `#VALUE!`.
+fn eval_choose(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() < 2 {
+    return VErr(EValue)
+  }
+  let x = match to_num(eval_ast(args[0], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(x) => x
+  }
+  if x != x {
+    return VErr(EValue)
+  }
+  let picked = x.to_int()
+  if picked < 1 || picked > args.length() - 1 {
+    return VErr(EValue)
+  }
+  eval_ast(args[picked], values, cols)
+}
+
+///|
+/// `FIND(needle, haystack, [start])`: the one-based position of `needle`,
+/// case-sensitive, or `#VALUE!` when it is not there. `start` is one-based and
+/// clamps nothing: a start past the end is `#VALUE!`, as in Excel.
+fn eval_find(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() < 2 || args.length() > 3 {
+    return VErr(EValue)
+  }
+  let needle = match text_arg(eval_ast(args[0], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(s) => s
+  }
+  let hay = match text_arg(eval_ast(args[1], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(s) => s
+  }
+  let start = if args.length() == 3 {
+    match int_arg(args, 2, values, cols) {
+      Err(e) => return VErr(e)
+      Ok(n) => n
+    }
+  } else {
+    1
+  }
+  let n_hay = hay.length()
+  if start < 1 || start > n_hay + 1 {
+    return VErr(EValue)
+  }
+  let n_needle = needle.length()
+  if n_needle == 0 {
+    // Excel reports the start position for an empty needle.
+    return VNum(start.to_double())
+  }
+  let mut i = start - 1
+  while i + n_needle <= n_hay {
+    if hay[i.to_int():i.to_int() + n_needle.to_int()].to_owned() == needle {
+      return VNum((i + 1).to_double())
+    }
+    i = i + 1
+  }
+  VErr(EValue)
+}
+
+///|
+/// `SUBSTITUTE(text, old, new, [instance])`: replace every occurrence, or only
+/// the `instance`-th one. An empty `old` leaves the text alone rather than
+/// inserting `new` between every character.
+fn eval_substitute(
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  if args.length() < 3 || args.length() > 4 {
+    return VErr(EValue)
+  }
+  let text = match text_arg(eval_ast(args[0], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(s) => s
+  }
+  let old = match text_arg(eval_ast(args[1], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(s) => s
+  }
+  let fresh = match text_arg(eval_ast(args[2], values, cols)) {
+    Err(e) => return VErr(e)
+    Ok(s) => s
+  }
+  let only = if args.length() == 4 {
+    match int_arg(args, 3, values, cols) {
+      Err(e) => return VErr(e)
+      Ok(n) => n
+    }
+  } else {
+    0
+  }
+  if only < 0 {
+    return VErr(EValue)
+  }
+  if old.length() == 0 {
+    return VStr(text)
+  }
+  let sb = StringBuilder()
+  let n = text.length()
+  let m = old.length()
+  let mut i = 0
+  let mut hits = 0
+  while i < n {
+    let room = i + m <= n
+    let hit = if room {
+      text[i.to_int():i.to_int() + m.to_int()].to_owned() == old
+    } else {
+      false
+    }
+    if hit {
+      hits = hits + 1
+      if only == 0 || hits == only {
+        sb.write_string(fresh)
+      } else {
+        sb.write_string(old)
+      }
+      i = i + m
+    } else {
+      sb.write_char(ch_at(text, i))
+      i = i + 1
+    }
+  }
+  VStr(sb.to_string())
+}
+
+///|
+/// `SQRT(x)`. A negative argument is `#VALUE!` here where Excel and mooncalc say
+/// `#NUM!`: this engine has seven error codes and not that one, and inventing an
+/// eighth for a single function would dilute the meaning of the other seven.
+fn eval_sqrt(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() != 1 {
+    return VErr(EValue)
+  }
+  match to_num(eval_ast(args[0], values, cols)) {
+    Err(e) => VErr(e)
+    Ok(x) => if x < 0.0 { VErr(EValue) } else { VNum(x.sqrt()) }
+  }
+}
+
 ///|
 /// Dispatch for everything not handled in `eval_call`. Returning `None` leaves
 /// the name to be reported as `#NAME?`.
@@ -690,6 +839,18 @@ fn eval_extra(
       Ok(y) => y
     }
     return Some(pow_value(a, b))
+  }
+  if name == "CHOOSE" {
+    return Some(eval_choose(args, values, cols))
+  }
+  if name == "FIND" {
+    return Some(eval_find(args, values, cols))
+  }
+  if name == "SUBSTITUTE" {
+    return Some(eval_substitute(args, values, cols))
+  }
+  if name == "SQRT" {
+    return Some(eval_sqrt(args, values, cols))
   }
   if name == "LEFT" || name == "RIGHT" || name == "MID" {
     return Some(eval_slice(name, args, values, cols))
