@@ -615,9 +615,9 @@
           <strong>不覆盖增量路径</strong>。两边都是全量重算；增量与全量的一致性由仓库内的差分对拍负责
           （<code>cutoff/diff_wbtest.mbt</code>）。
         </li>
-        <li><strong>不覆盖 26 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 18 个。</li>
+        <li><strong>不覆盖 42 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 42 个（第一语料 18 + 第二语料 16 + 第三语料 8）。</li>
         <li>
-          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.1.7</code>，不是工作树——一个目录里带
+          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.2.0</code>，不是工作树——一个目录里带
           <code>moon.pkg</code> 就会被上层模块当成自己的包编译，把 mooncalc 拖进发布依赖图。所以它验证的是
           「别人 <code>moon add</code> 拿到的那份」，这也正是「独立验证」应有的口径。
         </li>
@@ -637,6 +637,11 @@
         <li>
           <strong>数字转文本</strong>：把 <code>fmt_num</code> 的 6 位小数换成最短往返表示，
           这一条能把 B 类那 1 格拿回来，也让导出的 CSV 更接近 Excel。
+        </li>
+        <li>
+          <strong><code>AND</code>/<code>OR</code> 里的空格子</strong>（语料 C 新发现，3 格）：我们当 <code>FALSE</code>，
+          Excel 忽略它；要改就是「引用里的空格子与文本一律忽略、一个逻辑值都不剩才 <code>#VALUE!</code>」整条规则，
+          并与「文本一律 <code>#TYPE!</code>」二选一。
         </li>
       </ol>
 
@@ -717,8 +722,121 @@
       </p>
       <p>
         <strong>一致率 92.0%（368 / 400），分歧 32 格：</strong>operator 16、IFERROR 6、CONCAT 4、AND 2、OR 2、NOT 1、INT 1。
-        这一份只做了计数与门禁，没有逐例归因：前两份语料里已经登过同样的三类（错误命名、空白对 0、类型拒绝），C 的分布与它们一致。
-        <strong>把 C 的每一格也写成判决表，是下一轮的事</strong>——写在这里，是为了让「没做」和「做了」看得见。
+        这一份也做了逐例归因，方法与 <code>IF</code> 那一节相同：把这张表里<strong>它上方所有出错的格子换成 0</strong>
+        重算一遍，看这一格的答案是不是自己的实参决定的；行尾是它读到的参数。
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>输入</th>
+            <th>格&nbsp;数</th>
+            <th>cutoff</th>
+            <th>mooncalc</th>
+            <th>Excel 的规则</th>
+            <th>谁更接近</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>残缺公式 <code>=5-</code>、<code>==9</code>、<code>==</code>、<code>=C1&lt;</code>、<code>=&lt;15</code>、<code>=B1=</code></td>
+            <td>6</td>
+            <td><code>#PARSE!</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>输入时就拒绝，根本存不下</td>
+            <td>平：两边都拒绝，只是名字不同</td>
+          </tr>
+          <tr>
+            <td>上面那些格子的下游：<code>=NOT(B1)</code>、<code>=B1*B2</code>、<code>=CONCAT(D2,17)</code>、<code>=1/A1</code></td>
+            <td>7</td>
+            <td><code>#PARSE!</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>—</td>
+            <td>同上：<strong>同一个根</strong>，不是七个发现</td>
+          </tr>
+          <tr>
+            <td><code>=AND(A1)</code> / <code>=OR(A1)</code>，A1 是空格子</td>
+            <td>3</td>
+            <td><code>FALSE</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>引用里的空格子被<strong>忽略</strong>；一个逻辑值都不剩时给 <code>#VALUE!</code>（<a href="https://www.contextures.on.ca/excelandfunction.html">Contextures</a>）</td>
+            <td><strong>他们</strong></td>
+          </tr>
+          <tr>
+            <td><code>=AND(A1)</code>，A1 是另一格公式给出的 <code>0</code></td>
+            <td>1</td>
+            <td><code>FALSE</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>数字可以进逻辑：<code>0</code> 为假、非零为真</td>
+            <td><strong>我们</strong></td>
+          </tr>
+          <tr>
+            <td><code>=A1+C2</code>，C2 是 <code>=OR(D1)</code> 的 <code>FALSE</code>；<code>=17.76/D2</code> 是它的下游</td>
+            <td>2</td>
+            <td><code>4.65</code> / <code>3.819355</code></td>
+            <td><code>#VALUE!</code></td>
+            <td>布尔进算术转成 <code>1</code>/<code>0</code>，<code>=4.65+FALSE</code> 是 <code>4.65</code></td>
+            <td><strong>我们</strong>：他们的类型检查比 Excel 还严</td>
+          </tr>
+          <tr>
+            <td><code>=CONCAT(C2,A1)</code>，C2 空、A1 是 <code>0</code></td>
+            <td>1</td>
+            <td><code>0</code></td>
+            <td>空串</td>
+            <td>空格子忽略，<code>0</code> 转成 <code>"0"</code></td>
+            <td><strong>我们</strong></td>
+          </tr>
+          <tr>
+            <td>比较里文本对数字：<code>="a"=1</code>、<code>="b c"&gt;8</code>、<code>=21="x"</code>、<code>="b c"&lt;13.71</code>、<code>=B4=D1</code></td>
+            <td>5</td>
+            <td><code>#TYPE!</code></td>
+            <td><code>FALSE</code>/<code>TRUE</code></td>
+            <td>直接比较按类型序：数字 &lt; 文本 &lt; <code>FALSE</code> &lt; <code>TRUE</code>（<a href="https://stackoverflow.com/questions/44130621/using-logical-operators-with-excel-strings">Stack Overflow</a>）</td>
+            <td><strong>他们</strong>：就是第一语料 A 类那个刻意收紧的决定</td>
+          </tr>
+          <tr>
+            <td>那些比较的下游：<code>=IFERROR(B2,C1)</code>、<code>=IFERROR(A1,C1)</code>、<code>=A1&lt;A1</code></td>
+            <td>3</td>
+            <td><code>9</code>/<code>2</code>/<code>#TYPE!</code></td>
+            <td><code>TRUE</code>/<code>FALSE</code>/<code>FALSE</code></td>
+            <td>与上游一致</td>
+            <td><strong>他们</strong>（下游，不是新原因）</td>
+          </tr>
+          <tr>
+            <td><code>=INT(D1)</code>，D1 是文本 <code>"26"</code></td>
+            <td>1</td>
+            <td><code>#TYPE!</code></td>
+            <td><code>26</code></td>
+            <td>数学函数把像数字的文本当数字</td>
+            <td><strong>他们</strong>：同一个强转决定</td>
+          </tr>
+          <tr>
+            <td><code>=IFERROR(B2,12)</code>、<code>=IFERROR(B2,"x")</code>、<code>=IFERROR(C2,D2)</code>，被引用的格子是空的</td>
+            <td>3</td>
+            <td>空</td>
+            <td><code>0</code></td>
+            <td>引用空格子当 <code>0</code></td>
+            <td><strong>他们</strong>：我们保留空，<code>VBlank</code> 的决定</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>32 格摊开之后只有四件事：</p>
+      <ol>
+        <li><strong>13 格是同一个残缺公式的两种名字。</strong>生成器有 8% 的实参是空串，于是语料里出现了
+          <code>=5-</code>、<code>==9</code> 这种 Excel 根本不让你输入的公式；两边都拒绝，我们叫
+          <code>#PARSE!</code>、他们叫 <code>#VALUE!</code>，其中 7 格是它们的下游。</li>
+        <li><strong>4 格 Excel 站在我们这边。</strong>布尔进算术、<code>0</code> 进 <code>AND</code>、
+          <code>CONCAT</code> 里的 <code>0</code> 要变成 <code>"0"</code>——这三处他们的类型检查比 Excel 严。</li>
+        <li><strong>12 格是本项目已经登记过的三个决定。</strong>比较不跨类型（8）、函数不把数字文本当数字（1）、
+          空引用保留为空（3）。三条都写在 README 的语义约定里，C 只是把它们又数了一遍。</li>
+        <li><strong>3 格是这一轮唯一的新发现，而且方向相反。</strong><code>=AND(A1)</code> 里 A1 是空格子时
+          我们给 <code>FALSE</code>，Excel 把引用里的空格子忽略掉、没有逻辑值就报 <code>#VALUE!</code>。
+          这是我们<strong>比 Excel 松</strong>的地方——前几轮的发现全是我们更严。</li>
+      </ol>
+      <p>
+        第 4 条没有当场改，理由不是「来不及」：只把「全是空格子 → <code>#VALUE!</code>」特判掉，只能让这 3 格变绿；
+        Excel 的规则是「引用里的空格子<strong>和文本</strong>一律忽略，一个逻辑值都不剩才 <code>#VALUE!</code>」，
+        真改要把 0.1.5 记过的「布尔上下文」那一条整条换掉——反而与同一条里「文本一律 <code>#TYPE!</code>」直接冲突：
+        <code>=AND(A1,"x")</code> 到底算不算数得先定下来。对着语料打补丁不是修规则，所以记进「如果继续做」。
       </p>
 
       <h2>怎么复现</h2>
@@ -733,9 +851,9 @@ cp interop/moon.pkg.in   "$tmp/moon.pkg"
 cp interop/moon.mod.in   "$tmp/moon.mod"
 cd "$tmp" &amp;&amp; moon run .</code></pre>
       <p>
-        程序会打印两份语料（6000 格 + 800 格）的分类计数、按函数名排序的分歧数、以及每一类的样例；
+        程序会打印三份语料（6000 + 800 + 400 格）的分类计数、按函数名排序的分歧数、以及每一类的样例；
         「一方是值、一方是错误」的格子会按<strong>谁先拒绝</strong>再分一次，<code>IF</code> 的分歧还会按<strong>原因</strong>分桶。
-        <strong>它现在是门禁</strong>，但守的不是「一致率要多高」，而是「记录过的差异不许悄悄变」：harness 末尾把这份报告引用的每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 前六个函数）拼成一行与记录值比对，动一个就非零退出——先读差异、写进报告，再改那一行。
+        <strong>它现在是门禁</strong>，但守的不是「一致率要多高」，而是「记录过的差异不许悄悄变」：harness 末尾把这份报告引用的每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 每一个分歧过的函数）拼成一行与记录值比对，动一个就非零退出——先读差异、写进报告，再改那一行。
       </p>
     </main>
 

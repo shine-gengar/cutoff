@@ -745,16 +745,36 @@ fn gen_uncovered_sheet(rng : Rng) -> Array[String] {
 ///|
 /// Corpus C: the same shape as `run_new_corpus`, over the eight functions nothing
 /// else generated. Its own recorded line, so the first two keep their history.
-fn run_uncovered_corpus() -> (Int32, Array[Int32], Array[Int32], Array[(String, Int32)]) {
+///
+/// It also returns the attribution of every disagreement — which cell, under
+/// which tag — so `main` prints it under this corpus's own header.
+fn run_uncovered_corpus() -> (
+  Int32,
+  Array[Int32],
+  Array[Int32],
+  Array[(String, Int32)],
+  Array[String],
+  Array[(String, Int32)],
+) {
   let rng = Rng::{ s: 20270707, }
   let counters : Array[Int32] = [0, 0, 0, 0, 0, 0, 0]
   let shape_side : Array[Int32] = [0, 0, 0]
   let by_name : Map[String, Int32] = Map([])
+  let blame : Map[String, Int32] = Map([])
+  let shown : Array[String] = []
   let mut cells = 0
   for _ in 0..<20 {
     let texts = gen_uncovered_sheet(rng)
     let ours = eval_cutoff(texts)
     let theirs = eval_mooncalc(texts)
+    // Which cells of this sheet already disagree, so a disagreement below can be
+    // told apart from one that merely reads another one.
+    let bad : Map[String, Bool] = Map([])
+    for i in 0..<texts.length() {
+      if compare(ours[i], theirs[i]) != Same {
+        bad[cell_name(i % COLS, i / COLS)] = true
+      }
+    }
     for i in 0..<texts.length() {
       cells = cells + 1
       let verdict = compare(ours[i], theirs[i])
@@ -771,6 +791,71 @@ fn run_uncovered_corpus() -> (Int32, Array[Int32], Array[Int32], Array[(String, 
       if verdict != Same {
         let key = fn_name_of(texts[i])
         by_name[key] = by_name.get(key).unwrap_or(0) + 1
+        let mut reads_bad = false
+        for r in refs_of(texts[i]) {
+          if bad.get(cell_name(r.0, r.1)).unwrap_or(false) {
+            reads_bad = true
+          }
+        }
+        // The counterfactual `if_kind` uses: replace every error cell above this
+        // one with a zero and evaluate again. An answer that survives it was
+        // decided by this cell's own arguments, not by an inherited error.
+        let tag = match ours[i] {
+          @cutoff.VErr(e) => {
+            let own = without_upstream_errors(texts, ours, i) == show_ours(ours[i])
+            if theirs[i] is @mooncalc.Value::Err(_) {
+              if own {
+                "both-own"
+              } else {
+                "both-inherited"
+              }
+            } else if own && is_argument_error(e) {
+              "own-argument"
+            } else if own {
+              "own-other"
+            } else {
+              "inherited"
+            }
+          }
+          _ =>
+            if theirs[i] is @mooncalc.Value::Err(_) {
+              "theirs"
+            } else if is_blank_ish(ours[i]) && theirs[i] is @mooncalc.Value::Num(_) {
+              "blank-vs-num"
+            } else {
+              "value"
+            }
+        }
+        let bkey = tag + " " + key
+        blame[bkey] = blame.get(bkey).unwrap_or(0) + 1
+        if shown.length() < 40 {
+          let up = if reads_bad {
+            "  reads-a-differing-cell"
+          } else {
+            ""
+          }
+          // The arguments, so the line can be read without the sheet beside it.
+          let rf = StringBuilder()
+          let seen : Map[String, Bool] = Map([])
+          let mut nref = 0
+          for r in refs_of(texts[i]) {
+            let name = cell_name(r.0, r.1)
+            let j = r.1 * COLS + r.0
+            if !seen.get(name).unwrap_or(false) &&
+              nref < 4 &&
+              j >= 0 &&
+              j < texts.length() {
+              seen[name] = true
+              rf.write_string(
+                "  \{name}=[\{texts[j]}→\{show_ours(ours[j])}|\{show_theirs(theirs[j])}]",
+              )
+              nref = nref + 1
+            }
+          }
+          shown.push(
+            "    [\{tag}] \{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]\{up}\{rf.to_string()}",
+          )
+        }
       }
       if verdict is ShapeDiff {
         let ours_err = ours[i] is @cutoff.VErr(_)
@@ -797,7 +882,19 @@ fn run_uncovered_corpus() -> (Int32, Array[Int32], Array[Int32], Array[(String, 
   } else {
     0
   })
-  (cells, counters, shape_side, pairs)
+  let tagged : Array[(String, Int32)] = []
+  for k, v in blame {
+    tagged.push((k, v))
+  }
+  tagged.sort_by((a, b) => {
+    let by_count = b.1.compare(a.1)
+    if by_count != 0 {
+      by_count
+    } else {
+      a.0.compare(b.0)
+    }
+  })
+  (cells, counters, shape_side, pairs, shown, tagged)
 }
 
 ///|
@@ -1211,7 +1308,7 @@ fn main {
   //
   // The eight functions the other two never generate. Reported apart so a
   // disagreement here cannot be mistaken for a regression in the first two.
-  let (c_cells, c_counters, c_side, c_pairs) = run_uncovered_corpus()
+  let (c_cells, c_counters, c_side, c_pairs, c_shown, c_tagged) = run_uncovered_corpus()
   println("")
   println("corpus C: the functions nothing else generated - ABS / INT / LEN / CONCAT / AND / OR / NOT / IFERROR")
   println("  20 sheets x \{COLS * ROWS} cells = \{c_cells} evaluations")
@@ -1230,6 +1327,17 @@ fn main {
   while ck < c_pairs.length() && ck < 8 {
     println("    \{c_pairs[ck].0}: \{c_pairs[ck].1}")
     ck = ck + 1
+  }
+  // Every disagreement, attributed: did this cell's own arguments decide it, or
+  // did an error arrive from a cell it reads? The counterfactual replaces every
+  // cell above that holds an error with a zero and evaluates the sheet again.
+  println("  attribution, every disagreement:")
+  for line in c_shown {
+    println(line)
+  }
+  println("  by tag and function:")
+  for p in c_tagged {
+    println("    \{p.0}: \{p.1}")
   }
   let c_recorded = "400|368|0|0|1|13|0|18|7|6|5|operator=16|IFERROR=6|CONCAT=4|AND=2|OR=2|NOT=1|INT=1"
   let c_now = signature(c_cells, c_counters, c_side, c_pairs)
