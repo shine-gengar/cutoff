@@ -85,4 +85,29 @@ fn main {
   ignore(@cutoff.recompute_all(broken))
   println("\n-- a cycle, and the cell downstream of it")
   dump(broken)
+
+  // 5. 命名区间（0.3.0）：公式里写名字，引擎在解析前把它换成区间文本，
+  //    所以依赖、环、增量、溯源都不需要知道名字存在。
+  let named = @cutoff.new_sheet(3, 3)
+  ignore(
+    @cutoff.load_cells(named, [
+      (0, 0, "10"),
+      (1, 0, "20"),
+      (2, 0, "=SUM(预算)"),
+    ]),
+  )
+  ignore(@cutoff.set_name(named, "预算", 0, 0, 1, 0))
+  ignore(@cutoff.recompute_all(named))
+  println("\n-- 预算 = A1:B1, and C1 = =SUM(预算)")
+  dump(named)
+  for n in @cutoff.names_of(named) {
+    println("  " + n.label())
+  }
+
+  // 6. 一格是怎么算出来的：子表达式与各自的值。页面右侧的「求值过程」
+  //    就是这张表；这里同一份 API 打印出来。
+  println("\n-- how C1 got its value")
+  for step in @cutoff.explain_cell(named, 2, 0) {
+    println("  " + step.text + " = " + step.value)
+  }
 }

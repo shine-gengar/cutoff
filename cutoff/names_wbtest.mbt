@@ -183,3 +183,23 @@ fn set_name_ok(
 ) -> Unit raise {
   ignore(set_name(sheet, name, c1, r1, c2, r2))
 }
+
+///|
+test "the trace parses through a name, like the evaluator does" {
+  let sheet = named_sheet(["10", "20", "=SUM(预算)"])
+  set_name_ok(sheet, "预算", 0, 0, 1, 0)
+  // Before 0.3.4 the trace parsed the raw text, so a named formula had no steps
+  // at all and the panel showed nothing.
+  let steps = explain_cell(sheet, 2, 0)
+  assert_true(
+    steps.length() > 0,
+    msg="explain_cell gave no steps for =SUM(预算)",
+  )
+  let mut saw_sum = false
+  for s in steps {
+    if s.text.contains("SUM") {
+      saw_sum = true
+    }
+  }
+  assert_true(saw_sum, msg="the trace should mention SUM")
+}

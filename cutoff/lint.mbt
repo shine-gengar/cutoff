@@ -68,7 +68,9 @@ fn lint_one(
   if text.length() == 0 || ch_at(text, 0) != '=' {
     return
   }
-  match parse_formula(text) {
+  // Same reason as explain: parse what the evaluator parsed. A formula that
+  // uses a name would otherwise fail to parse and be skipped silently.
+  match parse_formula(expand_names(sheet, text)) {
     Err(_) => ()
     Ok(ast) => {
       // 1. A reference outside the sheet: the engine answers #REF!, but the

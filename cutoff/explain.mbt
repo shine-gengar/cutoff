@@ -100,7 +100,11 @@ pub fn explain_cell(sheet : Sheet, col : Int32, row : Int32) -> Array[ExprStep] 
   if text.length() == 0 || ch_at(text, 0) != '=' {
     return out
   }
-  match parse_formula(text) {
+  // Names are substituted before parsing everywhere else, so the trace has to
+  // see the same text the evaluator saw — otherwise a formula that uses a name
+  // has no steps at all. The steps show the expansion, which is what was
+  // actually computed.
+  match parse_formula(expand_names(sheet, text)) {
     Err(_) => out
     Ok(ast) => {
       walk_steps(ast, sheet.values, sheet.cols, 0, out)

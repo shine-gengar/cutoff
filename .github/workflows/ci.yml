@@ -108,8 +108,8 @@ jobs:
           grep -q "103 个测试" README.md
           grep -q "103 个测试" docs/onepager.md
           grep -q "58 项" README.md
-          grep -q "0.3.3" docs/comparison.md
-          grep -q "0.3.3" docs/publishing.md
+          grep -q "0.3.4" docs/comparison.md
+          grep -q "0.3.4" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)
