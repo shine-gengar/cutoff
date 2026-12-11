@@ -161,6 +161,9 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">错误注入</span><button class=\"btn danger\" data-inject=\"cycle\">循环引用</button><button class=\"btn danger\" data-inject=\"ref\">#REF!</button><button class=\"btn danger\" data-inject=\"div0\">除零</button><button class=\"btn danger\" data-inject=\"parse\">语法错误</button></div>",
   )
   sb.write_string(
+    "<div class=\"group\"><span class=\"label\">查找</span><input id=\"find\" class=\"find-input\" placeholder=\"文本或显示值\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"查找内容\"></div>",
+  )
+  sb.write_string(
     "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"slice-load\" title=\"把选中格的依赖闭包载入成一张新表\">打开切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
   )
   sb.write_string(
@@ -323,6 +326,7 @@ pub fn render_grid(a : App) -> Unit {
     a.sheet.rows,
   )
   let ring = ring_marks(a, first, width)
+  let hits = mark_visible(a.hits, a.sheet.cols, first, width, a.sheet.rows)
   let mut writes = 0
   for r in 0..<a.sheet.rows {
     for i in 0..<width {
@@ -342,6 +346,7 @@ pub fn render_grid(a : App) -> Unit {
       let cls = value_class(v) +
         (if in_sel { " sel" } else { "" }) +
         (if ring[slot] { " ring" } else { "" }) +
+        (if hits[slot] { " hit" } else { "" }) +
         (if !single {
           ""
         } else if preds[slot] {

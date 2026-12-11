@@ -1074,6 +1074,59 @@ test "stats count rectangles, tombstones and the busiest bucket" {
 }
 
 ///|
+/// Cells whose text or displayed value contains `needle`, case-insensitively,
+/// row-major, capped at `limit`.
+///
+/// Two channels on purpose: a sheet where `=A1*2` shows 80 has to match both
+/// "A1" and "80", because those are the two things a user types when looking for
+/// it. Case folding is ASCII, like every other text function here.
+pub fn find_all(
+  sheet : Sheet,
+  needle : String,
+  limit : Int32,
+) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
+  let wanted = map_case(needle, false)
+  if wanted.length() == 0 || limit <= 0 {
+    return out
+  }
+  for r in 0..<sheet.rows {
+    for c in 0..<sheet.cols {
+      if out.length() >= limit.to_int() {
+        return out
+      }
+      let text = text_at(sheet, c, r)
+      if text.length() == 0 {
+        continue
+      }
+      let shown = to_text(value_at(sheet, c, r))
+      if map_case(text, false).contains(wanted) ||
+        map_case(shown, false).contains(wanted) {
+        out.push((c, r))
+      }
+    }
+  }
+  out
+}
+
+///|
+test "find matches the text and the displayed value, case-insensitively" {
+  let sheet = new_sheet(4, 3)
+  ignore(set_cell(sheet, 0, 0, "40"))
+  ignore(set_cell(sheet, 1, 0, "=A1*2"))
+  ignore(set_cell(sheet, 2, 0, "80"))
+  // B1 shows 80 through its formula, C1 is a literal 80.
+  assert_eq(find_all(sheet, "80", 10), [(1, 0), (2, 0)])
+  // The formula's text, with a different case.
+  assert_eq(find_all(sheet, "a1", 10), [(1, 0)])
+  assert_eq(find_all(sheet, "40", 10), [(0, 0)])
+  // No match, an empty needle, and a cap of one all behave.
+  assert_eq(find_all(sheet, "zzz", 10).length(), 0)
+  assert_eq(find_all(sheet, "", 10).length(), 0)
+  assert_eq(find_all(sheet, "8", 1).length(), 1)
+}
+
+///|
 /// How many provenance edges the panel is allowed to ask for. A rectangle over a
 /// large area multiplies the frontier fast, so the walk is hard-capped instead of
 /// trusting `depth` alone.

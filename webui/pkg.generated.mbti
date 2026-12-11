@@ -78,6 +78,7 @@ pub struct App {
   mut fps_gaps : Array[Double]
   mut fps_last : Double
   mut fps_start : Double
+  mut hits : Array[Int32]
 }
 
 #external

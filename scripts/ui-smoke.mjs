@@ -670,6 +670,23 @@ async function main() {
     `lint=${lintText}`,
   );
 
+  // --- find ----------------------------------------------------------------
+  // The find box highlights every cell whose text or displayed value matches and
+  // jumps to the first one; "MB-0" hits the five SKUs in column A.
+  await evaluate(`(() => {
+    const box = document.getElementById("find");
+    box.value = "MB-0";
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  })()`);
+  await sleep(400);
+  const findToast = await text("#toast");
+  const hitCount = await evaluate(`document.querySelectorAll("#grid td.hit").length`);
+  check(
+    "find highlights what it matched and says how many",
+    /找到 5 格/.test(findToast) && hitCount >= 5,
+    `toast=${findToast} hits=${hitCount}`,
+  );
+
   // Opening the slice: same addresses, only the closure, same value.
   await pick(3, 6);
   const valueBefore = await cellText(3, 6);

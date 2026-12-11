@@ -81,6 +81,9 @@ pub struct App {
   mut fps_gaps : Array[Double]
   mut fps_last : Double
   mut fps_start : Double
+  // The last search's hits, as cell indices. Kept so an edit or a scroll keeps
+  // the highlight instead of dropping it on the next render.
+  mut hits : Array[Int32]
 }
 
 ///|
@@ -130,6 +133,7 @@ fn new_app() -> App {
     fps_gaps: [],
     fps_last: 0.0,
     fps_start: 0.0,
+    hits: [],
   }
 }
 
@@ -532,6 +536,36 @@ fn inject(kind : String) -> Unit {
 }
 
 // ---------------------------------------------------------------- csv
+
+///|
+/// Highlights every cell whose text or displayed value contains the query and
+/// jumps to the first hit. The list lives in `App.hits`, so a re-render (an
+/// edit, a scroll, a selection) keeps the highlight instead of dropping it.
+fn run_find(query : String) -> Unit {
+  let a = app()
+  let found = @engine.find_all(a.sheet, query, 500)
+  let hits : Array[Int32] = []
+  for p in found {
+    hits.push(p.1 * a.sheet.cols + p.0)
+  }
+  a.hits = hits
+  if found.length() == 0 {
+    render_grid(a)
+    toast(
+      if query.length() == 0 {
+        "输入要查找的内容"
+      } else {
+        "没有找到「\{query}」"
+      },
+    )
+    return
+  }
+  let first = found[0]
+  select_cell(first.0, first.1)
+  toast(
+    "找到 \{found.length()} 格，已跳到 \{@engine.cell_name(first.0, first.1)}",
+  )
+}
 
 ///|
 /// Downloads the cells the selected cell is computed from. The CSV is built by
@@ -1083,6 +1117,14 @@ fn on_keydown(ev : Event) -> Unit {
       let row = a.edit_row
       finish_edit(true)
       select_cell(col + 1, row)
+    }
+    return
+  }
+  let find = closest(target, "#find")
+  if !absent(find) {
+    if key == "Enter" {
+      prevent_default(ev)
+      run_find(el_value(find))
     }
     return
   }
