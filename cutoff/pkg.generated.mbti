@@ -70,6 +70,10 @@ pub fn sheet_stats(Sheet) -> SheetStats
 
 pub fn shift_formula(String, Int32, Int32) -> String
 
+pub fn slice_cells(Sheet, Int32, Int32) -> Array[(Int32, Int32)]
+
+pub fn slice_csv(Sheet, Int32, Int32) -> String
+
 pub fn text_arg(Value) -> Result[String, ErrKind]
 
 pub fn text_at(Sheet, Int32, Int32) -> String

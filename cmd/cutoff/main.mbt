@@ -44,12 +44,16 @@ fn main {
   let sheet = @engine.new_sheet(12, 14)
   let cells : Array[(Int32, Int32, String)] = []
   let mut edit : (Int32, Int32, String)? = None
+  let mut slice_at : (Int32, Int32)? = None
+  let mut want_slice = false
   let mut i = 0
   let mut seen_edit_flag = false
   while i < args.length() {
     let arg = args[i]
     if arg == "--edit" {
       seen_edit_flag = true
+    } else if arg == "--slice" {
+      want_slice = true
     } else if arg.contains("=") {
       let eq = arg.find("=").unwrap_or(0)
       let name = arg[:eq].to_owned()
@@ -63,14 +67,21 @@ fn main {
           }
         None => ()
       }
-    } else {
-      // `moon run` passes the compiled script path through as well; ignore it.
-      ()
+      // `--slice A1` takes the address as the next argument; anything else here
+      // is the script path `moon run` passes through, which is ignored.
+    } else if want_slice {
+      match @engine.parse_cell_name(arg) {
+        Some(pos) => slice_at = Some(pos)
+        None => ()
+      }
+      want_slice = false
     }
     i = i + 1
   }
   if cells.is_empty() {
-    println("usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41]")
+    println(
+      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--slice B1]",
+    )
     return
   }
   let loaded = @engine.load_cells(sheet, cells)
@@ -85,6 +96,14 @@ fn main {
       println("after \{@engine.cell_name(e.0, e.1)} = \{e.2}")
       dump(sheet, 12)
       println(report_line("incremental", report))
+    }
+    None => ()
+  }
+  match slice_at {
+    Some(p) => {
+      println("")
+      println("slice of \{@engine.cell_name(p.0, p.1)} (cell,text):")
+      println(@engine.slice_csv(sheet, p.0, p.1))
     }
     None => ()
   }
