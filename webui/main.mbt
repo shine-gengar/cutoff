@@ -541,11 +541,11 @@ fn export_slice() -> Unit {
   let a = app()
   let cells = @engine.slice_cells(a.sheet, a.sel_col, a.sel_row)
   let name = "cutoff-slice-\{@engine.cell_name(a.sel_col, a.sel_row)}.csv"
-  download_text(name, "text/csv;charset=utf-8", @engine.slice_csv(
-    a.sheet,
-    a.sel_col,
-    a.sel_row,
-  ))
+  download_text(
+    name,
+    "text/csv;charset=utf-8",
+    @engine.slice_csv(a.sheet, a.sel_col, a.sel_row),
+  )
   push_log(
     a,
     "依赖切片",
@@ -553,7 +553,9 @@ fn export_slice() -> Unit {
     "\{cells.length()} 格",
   )
   render_side(a)
-  toast("已导出 \{@engine.cell_name(a.sel_col, a.sel_row)} 的依赖切片（\{cells.length()} 格）")
+  toast(
+    "已导出 \{@engine.cell_name(a.sel_col, a.sel_row)} 的依赖切片（\{cells.length()} 格）",
+  )
 }
 
 ///|

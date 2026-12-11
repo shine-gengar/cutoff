@@ -81,13 +81,11 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
             if (p.0 < 0 || p.0 >= sheet.cols || p.1 < 0 || p.1 >= sheet.rows) &&
               !reported_oob {
               reported_oob = true
-              out.push(
-                LintFinding::{
-                  col: c,
-                  row: r,
-                  msg: "引用了表外的 \{cell_name(p.0, p.1)}",
-                },
-              )
+              out.push(LintFinding::{
+                col: c,
+                row: r,
+                msg: "引用了表外的 \{cell_name(p.0, p.1)}",
+              })
             }
           }
           // 2. The fill pattern: this formula against the one above it, shifted
@@ -97,13 +95,11 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
             if above.length() > 0 && ch_at(above, 0) == '=' {
               let expected = shift_formula(above, 0, 1)
               if expected != text {
-                out.push(
-                  LintFinding::{
-                    col: c,
-                    row: r,
-                    msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
-                  },
-                )
+                out.push(LintFinding::{
+                  col: c,
+                  row: r,
+                  msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
+                })
               }
             }
           }
