@@ -655,6 +655,33 @@ async function main() {
     );
   }
 
+  // The static audit: D4 written as a copy of D3's formula breaks the column's
+  // pattern, and the panel is where that has to be said.
+  await pick(3, 3);
+  await evaluate(`(() => {
+    document.getElementById("formula-input").value = "=B3*C3";
+    document.getElementById("commit").click();
+  })()`);
+  await sleep(400);
+  const lintText = await text("#lint");
+  check(
+    "the panel names a formula that no longer matches the row above",
+    lintText.includes("体检") && lintText.includes("模式"),
+    `lint=${lintText}`,
+  );
+
+  // Opening the slice: same addresses, only the closure, same value.
+  await pick(3, 6);
+  const valueBefore = await cellText(3, 6);
+  await evaluate(`document.getElementById("slice-load").click()`);
+  await sleep(700);
+  const afterOpen = [await cellText(0, 0), await cellText(3, 6)];
+  check(
+    "opening a slice keeps its addresses and drops the rest of the sheet",
+    afterOpen[0] === "" && afterOpen[1] === valueBefore,
+    `A1=${afterOpen[0]} D7=${afterOpen[1]} was=${valueBefore}`,
+  );
+
   // --- the loop, and the engine's own numbers ------------------------------
   // 循环引用 writes =C2 into B2 and =B2 into C2: a two-cell ring, which the grid
   // marks with dashed edges and the panel spells out. A cell beside it must stay

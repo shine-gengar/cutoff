@@ -161,7 +161,7 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">错误注入</span><button class=\"btn danger\" data-inject=\"cycle\">循环引用</button><button class=\"btn danger\" data-inject=\"ref\">#REF!</button><button class=\"btn danger\" data-inject=\"div0\">除零</button><button class=\"btn danger\" data-inject=\"parse\">语法错误</button></div>",
   )
   sb.write_string(
-    "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
+    "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"slice-load\" title=\"把选中格的依赖闭包载入成一张新表\">打开切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
   )
   sb.write_string(
     "<main><section class=\"panel grid-panel\"><div class=\"panel-head\"><h2>工作簿 <span class=\"meta\" id=\"sheet-meta\"></span></h2><div class=\"formula-bar\"><span class=\"addr\" id=\"cell-addr\">A1</span><input id=\"formula-input\" aria-label=\"当前单元格内容\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"输入数值、文本，或 =SUM(A2:A6) 这样的公式\"><button class=\"btn tiny\" id=\"commit\">提交</button></div></div>",
@@ -179,7 +179,7 @@ pub fn shell_html(version : String) -> String {
     "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p><p class=\"ring-note\" id=\"ring-note\"></p></section>",
   )
   sb.write_string(
-    "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol></section>",
+    "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol><p class=\"lint\" id=\"lint\"></p></section>",
   )
   sb.write_string(
     "<section class=\"panel\"><h2>溯源 <span class=\"meta\" id=\"prov-cell\"></span></h2><div class=\"prov\" id=\"prov\"></div></section>",
@@ -571,6 +571,30 @@ pub fn render_side(a : App) -> Unit {
   if !absent(steps_cell) {
     set_html(steps_cell, @engine.cell_name(a.sel_col, a.sel_row))
   }
+  let lint = qs("#lint")
+  if !absent(lint) {
+    set_html(lint, lint_html(a))
+  }
+}
+
+///|
+/// The static audit for the selected cell, as one line. Empty unless there is
+/// something to say: a clean cell should not take up room on a panel it shares
+/// with the evaluation steps.
+fn lint_html(a : App) -> String {
+  let findings = @engine.lint_cell(a.sheet, a.sel_col, a.sel_row)
+  if findings.length() == 0 {
+    return ""
+  }
+  let sb = StringBuilder()
+  sb.write_string("<strong>体检</strong> ")
+  for i in 0..<findings.length() {
+    if i > 0 {
+      sb.write_string(" · ")
+    }
+    sb.write_string(html_escape(findings[i.to_int()].msg))
+  }
+  sb.to_string()
 }
 
 ///|

@@ -40,6 +40,8 @@ pub fn is_error(Value) -> Bool
 
 pub fn letters_of_col(Int32) -> String
 
+pub fn lint_cell(Sheet, Int32, Int32) -> Array[LintFinding]
+
 pub fn lint_sheet(Sheet) -> Array[LintFinding]
 
 pub fn load_cells(Sheet, Array[(Int32, Int32, String)]) -> Int32

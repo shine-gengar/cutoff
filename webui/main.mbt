@@ -559,6 +559,36 @@ fn export_slice() -> Unit {
 }
 
 ///|
+/// Opens the selected cell's dependency closure as a workbook of its own: same
+/// shape, same addresses, only the cells the value needs. Nothing is renumbered,
+/// which is what keeps the formulas working — a slice is a *subset* of the sheet,
+/// not a compacted copy.
+fn open_slice() -> Unit {
+  let a = app()
+  let cells = @engine.slice_cells(a.sheet, a.sel_col, a.sel_row)
+  let sheet = @engine.new_sheet(a.sheet.cols, a.sheet.rows)
+  let loaded : Array[(Int32, Int32, String)] = []
+  for p in cells {
+    loaded.push((p.0, p.1, @engine.text_at(a.sheet, p.0, p.1)))
+  }
+  ignore(@engine.load_cells(sheet, loaded))
+  let rep = @engine.recompute_all(sheet)
+  a.sheet = sheet
+  a.undo = []
+  a.redo = []
+  a.report = rep
+  a.log = []
+  a.has_cmp = false
+  a.last_ms = -1.0
+  refresh_all(a)
+  push_log(a, "载入切片", "\{cells.length()} 格", "—")
+  render_side(a)
+  toast(
+    "已把 \{cells.length()} 格的依赖切片载入成新表（撤销历史已清空）",
+  )
+}
+
+///|
 fn export_csv() -> Unit {
   let a = app()
   let csv = @engine.csv_from_sheet(a.sheet)
@@ -771,6 +801,8 @@ fn on_click(ev : Event) -> Unit {
     export_csv()
   } else if !absent(closest(target, "#slice")) {
     export_slice()
+  } else if !absent(closest(target, "#slice-load")) {
+    open_slice()
   } else if !absent(closest(target, "#import")) {
     start_import()
   } else if !absent(closest(target, "#reset")) {

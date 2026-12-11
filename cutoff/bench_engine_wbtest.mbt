@@ -57,6 +57,39 @@ test "bench: propagate along a 200-cell chain" (b : @bench.T) {
 }
 
 ///|
+test "bench: a sheet holding 10000 rectangles" (b : @bench.T) {
+  // The scenario ADR-0008 names as the point where the two-level bucket index
+  // should be replaced by an interval tree. It exists so that decision can be made
+  // from a number instead of an opinion: install 10000 rectangles, then remove one
+  // of them (the cost the tombstone scheme was introduced for).
+  let sheet = new_sheet(400, 250)
+  b.bench(fn() {
+    for i in 0..<10000 {
+      // 25 rows x 25 columns of rectangles, each over two rows of column A, so the
+      // column buckets are lumpy the way a real sheet's are.
+      ignore(set_cell(sheet, 5 + i % 25, 10 + i / 25, "=SUM(A1:A2)"))
+    }
+  })
+}
+
+///|
+test "bench: rewrite one rectangle on a sheet holding 10000 of them" (
+  b : @bench.T,
+) {
+  let sheet = new_sheet(400, 250)
+  for i in 0..<10000 {
+    ignore(set_cell(sheet, 5 + i % 25, 10 + i / 25, "=SUM(A1:A2)"))
+  }
+  let mut round = 0
+  b.bench(fn() {
+    // Same rectangle, different text: the old one is tombstoned and a new one is
+    // installed, which is the per-keystroke cost the interval tree would address.
+    round = round + 1
+    ignore(set_cell(sheet, 5, 10, "=SUM(A1:A\{2 + round % 2})"))
+  })
+}
+
+///|
 test "bench: full recalculation of 2000 formulas" (b : @bench.T) {
   // The control group the console compares an incremental edit against.
   let sheet = new_sheet(400, 250)

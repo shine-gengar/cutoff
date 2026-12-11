@@ -58,6 +58,55 @@ fn lint_refs(ast : Ast, out : Array[(Int32, Int32)]) -> Unit {
 /// and that is exactly the row where a fill stopped early. A column of unrelated
 /// formulas reports every row, which is honest — it is the shape of the rule, not
 /// a guess about intent.
+fn lint_one(
+  sheet : Sheet,
+  c : Int32,
+  r : Int32,
+  out : Array[LintFinding],
+) -> Unit {
+  let text = text_at(sheet, c, r)
+  if text.length() == 0 || ch_at(text, 0) != '=' {
+    return
+  }
+  match parse_formula(text) {
+    Err(_) => ()
+    Ok(ast) => {
+      // 1. A reference outside the sheet: the engine answers #REF!, but the
+      //    address is what has to be fixed.
+      let refs : Array[(Int32, Int32)] = []
+      lint_refs(ast, refs)
+      let mut reported_oob = false
+      for p in refs {
+        if (p.0 < 0 || p.0 >= sheet.cols || p.1 < 0 || p.1 >= sheet.rows) &&
+          !reported_oob {
+          reported_oob = true
+          out.push(LintFinding::{
+            col: c,
+            row: r,
+            msg: "引用了表外的 \{cell_name(p.0, p.1)}",
+          })
+        }
+      }
+      // 2. The fill pattern: this formula against the one above it, shifted
+      //    down one row. Only when both rows hold formulas.
+      if r > 0 {
+        let above = text_at(sheet, c, r - 1)
+        if above.length() > 0 && ch_at(above, 0) == '=' {
+          let expected = shift_formula(above, 0, 1)
+          if expected != text {
+            out.push(LintFinding::{
+              col: c,
+              row: r,
+              msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
+            })
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
 pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
   let out : Array[LintFinding] = []
   for r in 0..<sheet.rows {
@@ -65,49 +114,44 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
       if out.length() >= LINT_CAP.to_int() {
         return out
       }
-      let text = text_at(sheet, c, r)
-      if text.length() == 0 || ch_at(text, 0) != '=' {
-        continue
-      }
-      match parse_formula(text) {
-        Err(_) => ()
-        Ok(ast) => {
-          // 1. A reference outside the sheet: the engine answers #REF!, but the
-          //    address is what has to be fixed.
-          let refs : Array[(Int32, Int32)] = []
-          lint_refs(ast, refs)
-          let mut reported_oob = false
-          for p in refs {
-            if (p.0 < 0 || p.0 >= sheet.cols || p.1 < 0 || p.1 >= sheet.rows) &&
-              !reported_oob {
-              reported_oob = true
-              out.push(LintFinding::{
-                col: c,
-                row: r,
-                msg: "引用了表外的 \{cell_name(p.0, p.1)}",
-              })
-            }
-          }
-          // 2. The fill pattern: this formula against the one above it, shifted
-          //    down one row. Only when both rows hold formulas.
-          if r > 0 {
-            let above = text_at(sheet, c, r - 1)
-            if above.length() > 0 && ch_at(above, 0) == '=' {
-              let expected = shift_formula(above, 0, 1)
-              if expected != text {
-                out.push(LintFinding::{
-                  col: c,
-                  row: r,
-                  msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
-                })
-              }
-            }
-          }
-        }
-      }
+      lint_one(sheet, c, r, out)
     }
   }
   out
+}
+
+///|
+/// The findings for one cell. The console asks this every render, so it has to be
+/// O(1) in the sheet — `lint_sheet` on the 100k-cell demo would parse every
+/// formula on every paint.
+pub fn lint_cell(sheet : Sheet, col : Int32, row : Int32) -> Array[LintFinding] {
+  let out : Array[LintFinding] = []
+  if col < 0 || row < 0 || col >= sheet.cols || row >= sheet.rows {
+    return out
+  }
+  lint_one(sheet, col, row, out)
+  out
+}
+
+///|
+test "lint_cell agrees with the sheet-wide pass, for the cells it is asked about" {
+  let sheet = new_sheet(3, 4)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "2"))
+  ignore(set_cell(sheet, 1, 0, "=A1*2"))
+  ignore(set_cell(sheet, 1, 1, "=A2*2"))
+  ignore(set_cell(sheet, 1, 2, "=A2*2"))
+  ignore(set_cell(sheet, 2, 0, "=ZZZ1"))
+  let all = lint_sheet(sheet)
+  assert_eq(all.length(), 2)
+  for f in all {
+    let one = lint_cell(sheet, f.col, f.row)
+    assert_eq(one.length(), 1)
+    assert_eq(one[0].msg, f.msg)
+  }
+  // A clean cell reports nothing, and a cell outside the sheet is not an error.
+  assert_eq(lint_cell(sheet, 0, 0).length(), 0)
+  assert_eq(lint_cell(sheet, 9, 9).length(), 0)
 }
 
 ///|
