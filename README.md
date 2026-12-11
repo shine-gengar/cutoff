@@ -51,7 +51,7 @@ node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数，再加上命名区间与「这一格是怎么算出来的」）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`；想看一格到底由哪些格算出来：`moon run cmd/cutoff -- A1=2 B1==A1*3 C1==B1+1 D1==SUM(A1:C1) --slice D1`，它把依赖闭包打成 `cell,text` 的 CSV（排序、可重载），就是一个能拿去复核的子工作簿；想知道哪些公式「跑得对但可疑」：`--lint`（成块复制的公式断了一行、引用跑到表外），页面工具栏的「依赖切片」按钮把同一个闭包直接下载下来。
+只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数，再加上命名区间与「这一格是怎么算出来的」）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`；想连命名区间一起试：`moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算) --names`；想看一格到底由哪些格算出来：`moon run cmd/cutoff -- A1=2 B1==A1*3 C1==B1+1 D1==SUM(A1:C1) --slice D1`，它把依赖闭包打成 `cell,text` 的 CSV（排序、可重载），就是一个能拿去复核的子工作簿；想知道哪些公式「跑得对但可疑」：`--lint`（成块复制的公式断了一行、引用跑到表外），页面工具栏的「依赖切片」按钮把同一个闭包直接下载下来。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
@@ -124,7 +124,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 解析、求值、地址换算、引擎行为各有单测。主要的防线是差分测试：随机生成工作表和编辑序列，每次编辑后拿引擎和一份朴素实现逐格比对，值、错误、空都要一致。朴素实现不用图也不用 cutoff，就是反复扫"前驱都算完了吗"，直到不再变化。
 
-页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，58 项断言。
+页面这边有一个冒烟测试 `scripts/ui-smoke.mjs`：通过 DevTools 协议驱动无头 Chrome，真的去双击格子、按 Enter/Esc/Del、导出 CSV、刷新页面看工作簿有没有恢复，59 项断言。
 
 CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物构建、`moon bench` 和 `scripts/bench.mjs`，三个系统各跑一遍；浏览器冒烟测试单开一个 job 跑在 Ubuntu 上；跨引擎对拍一个 job；「空目录里 `moon add` 再跑一遍」的消费方检查（`consumer/`）一个 job。
 

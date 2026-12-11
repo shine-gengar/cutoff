@@ -3,9 +3,12 @@
 //
 //     moon run cmd/cutoff -- A1=40 B1==A1*2 C1==B1+1
 //     moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41
+//     moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算)
 //
 // Every argument is `NAME=TEXT`; the first `=` splits the address from the cell
-// text, so `B1==A1*2` means B1 holds the formula `=A1*2`.
+// text, so `B1==A1*2` means B1 holds the formula `=A1*2`. `--name NAME=A1[:B2]`
+// defines a named range before the cells are installed, and `--names` lists what
+// was defined.
 
 ///|
 fn pad(s : String, width : Int32) -> String {
@@ -39,6 +42,27 @@ fn report_line(label : String, report : @engine.RecalcReport) -> String {
 }
 
 ///|
+/// `A1` or `A1:B2` on the right of `--name=`. The left side is a name, not an
+/// address, so it cannot go through `parse_cell_name`.
+fn parse_rect(text : String) -> (Int32, Int32, Int32, Int32)? {
+  match text.find(":") {
+    None =>
+      match @engine.parse_cell_name(text) {
+        Some(p) => Some((p.0, p.1, p.0, p.1))
+        None => None
+      }
+    Some(at) => {
+      let a = text[:at].to_owned()
+      let b = text[at + 1:].to_owned()
+      match (@engine.parse_cell_name(a), @engine.parse_cell_name(b)) {
+        (Some(p), Some(q)) => Some((p.0, p.1, q.0, q.1))
+        _ => None
+      }
+    }
+  }
+}
+
+///|
 fn main {
   let args = @env.args()[1:]
   let sheet = @engine.new_sheet(12, 14)
@@ -47,12 +71,48 @@ fn main {
   let mut slice_at : (Int32, Int32)? = None
   let mut want_slice = false
   let mut want_lint = false
+  let mut want_names = false
+  let mut want_name_arg = false
+  let mut named = 0
   let mut i = 0
   let mut seen_edit_flag = false
   while i < args.length() {
     let arg = args[i]
     if arg == "--edit" {
       seen_edit_flag = true
+    } else if arg == "--name" {
+      want_name_arg = true
+    } else if arg == "--names" {
+      want_names = true
+    } else if want_name_arg {
+      // The name is defined before the cells are installed, so `=SUM(预算)` in
+      // a later argument resolves on the first parse.
+      want_name_arg = false
+      match arg.find("=") {
+        None => println("--name expects NAME=A1[:B2], got \{arg}")
+        Some(eq) => {
+          let name = arg[:eq].to_owned()
+          let rect_text = arg[eq + 1:].to_owned()
+          match parse_rect(rect_text) {
+            None => println("--name: \{rect_text} is not a cell or a rectangle")
+            Some(rect) => {
+              let failure = try {
+                ignore(
+                  @engine.set_name(sheet, name, rect.0, rect.1, rect.2, rect.3),
+                )
+                None
+              } catch {
+                e => Some(e)
+              }
+              match failure {
+                Some(e) =>
+                  println("--name refused: \{@engine.name_error_msg(e)}")
+                None => named = named + 1
+              }
+            }
+          }
+        }
+      }
     } else if arg == "--slice" {
       want_slice = true
     } else if arg == "--lint" {
@@ -81,9 +141,9 @@ fn main {
     }
     i = i + 1
   }
-  if cells.is_empty() {
+  if cells.is_empty() && named == 0 {
     println(
-      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--slice B1] [--lint]",
+      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--slice B1] [--lint] [--name 预算=A1:B2] [--names]",
     )
     return
   }
@@ -109,6 +169,14 @@ fn main {
       println(@engine.slice_csv(sheet, p.0, p.1))
     }
     None => ()
+  }
+  if want_names {
+    let names = @engine.names_of(sheet)
+    println("")
+    println("names: \{names.length()}")
+    for n in names {
+      println("  " + n.label())
+    }
   }
   if want_lint {
     let findings = @engine.lint_sheet(sheet)

@@ -164,7 +164,7 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">查找</span><input id=\"find\" class=\"find-input\" placeholder=\"文本或显示值\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"查找内容\"></div>",
   )
   sb.write_string(
-    "<div class=\"group\"><span class=\"label\">名称</span><input id=\"name-input\" class=\"find-input\" placeholder=\"给选区起名，如 预算\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"名称\"><button class=\"btn\" id=\"name-define\">定义</button></div>",
+    "<div class=\"group\"><span class=\"label\">名称</span><input id=\"name-input\" class=\"find-input\" placeholder=\"给选区起名，如 预算\" spellcheck=\"false\" autocomplete=\"off\" aria-label=\"名称\"><button class=\"btn\" id=\"name-define\">定义</button><button class=\"btn\" id=\"name-remove\">删除</button></div>",
   )
   sb.write_string(
     "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"slice-load\" title=\"把选中格的依赖闭包载入成一张新表\">打开切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",

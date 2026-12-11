@@ -30,7 +30,7 @@
 | `moonbitlang/mbtexcel` | 0.4.1 / 33,046 | .xlsx 读写（office 生态的底座） | **互补** | 可以：它做 I/O，这里做重算 |
 | `moonbitlang/office` | 0.3.5 / — | 面向 agent 的 Office / PDF 命令行工具（依赖 mbtexcel；旧的 `office-viewer` 已从注册表消失） | 互补 | 可以：它负责看与导，这里负责算 |
 | `hustcer/tabular` | 0.6.1 / 402 | 终端里的表格排版 | 互补 | 无关但相邻 |
-| **`shine-gengar/cutoff`** | **0.3.4 / 1** | **表格语义下的重算调度：哪些、按什么顺序、为什么停** | — | — |
+| **`shine-gengar/cutoff`** | **0.3.5 / 1** | **表格语义下的重算调度：哪些、按什么顺序、为什么停** | — | — |
 
 > 版本与下载是 2026-12 在 mooncakes 上看到的快照。`python scripts/check-landscape.py` 会按注册表把这张表的**版本**重新核对一遍（下载数那个接口不返回，只能人工看）；它也会指出像 `office-viewer` 那样已经下架的模块。
 

@@ -614,6 +614,29 @@ fn define_name() -> Unit {
 }
 
 ///|
+/// Removes the name typed in the box. Cells that used it keep their text and go
+/// back to `#PARSE!`, which is what Excel answers for a name it cannot find.
+fn remove_named() -> Unit {
+  let a = app()
+  let input = by_id("name-input")
+  if absent(input) {
+    return
+  }
+  let name : String = "\{el_value(input).trim()}"
+  if name.length() == 0 {
+    toast("先在名称框里写上要删的名字")
+    return
+  }
+  if @engine.remove_name(a.sheet, name) {
+    toast("已删除名称 \{name}")
+    refresh_all(a)
+    schedule_save(a)
+  } else {
+    toast("没有叫 \{name} 的名称")
+  }
+}
+
+///|
 /// Downloads the cells the selected cell is computed from. The CSV is built by
 /// the engine, so what a reviewer gets is the engine's own view of the graph —
 /// sorted, quoted, re-loadable — rather than a reconstruction in the page.
@@ -892,6 +915,8 @@ fn on_click(ev : Event) -> Unit {
     autoplay()
   } else if !absent(closest(target, "#name-define")) {
     define_name()
+  } else if !absent(closest(target, "#name-remove")) {
+    remove_named()
   } else if !absent(closest(target, "#export")) {
     export_csv()
   } else if !absent(closest(target, "#slice")) {

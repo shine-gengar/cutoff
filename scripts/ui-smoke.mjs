@@ -748,6 +748,19 @@ async function main() {
     badName,
   );
 
+  await evaluate(`(() => {
+    const box = document.getElementById("name-input");
+    box.value = "预算";
+    document.getElementById("name-remove").click();
+  })()`);
+  await sleep(300);
+  const afterRemove = await text("#sheet-meta");
+  check(
+    "removing a name takes it back out of the meta line",
+    !/名称/.test(afterRemove),
+    afterRemove,
+  );
+
   // Opening the slice: same addresses, only the closure, same value.
   await pick(3, 6);
   const valueBefore = await cellText(3, 6);
