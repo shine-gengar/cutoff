@@ -40,6 +40,8 @@ pub fn is_error(Value) -> Bool
 
 pub fn letters_of_col(Int32) -> String
 
+pub fn lint_sheet(Sheet) -> Array[LintFinding]
+
 pub fn load_cells(Sheet, Array[(Int32, Int32, String)]) -> Int32
 
 pub fn new_sheet(Int32, Int32) -> Sheet
@@ -135,6 +137,12 @@ pub struct ExprStep {
   text : String
   value : String
   depth : Int32
+}
+
+pub struct LintFinding {
+  col : Int32
+  row : Int32
+  msg : String
 }
 
 pub struct ParseError {

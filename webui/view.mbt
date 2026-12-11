@@ -161,7 +161,7 @@ pub fn shell_html(version : String) -> String {
     "<div class=\"group\"><span class=\"label\">错误注入</span><button class=\"btn danger\" data-inject=\"cycle\">循环引用</button><button class=\"btn danger\" data-inject=\"ref\">#REF!</button><button class=\"btn danger\" data-inject=\"div0\">除零</button><button class=\"btn danger\" data-inject=\"parse\">语法错误</button></div>",
   )
   sb.write_string(
-    "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
+    "<div class=\"group\"><span class=\"label\">工作表</span><button class=\"btn\" id=\"export\">导出 CSV</button><button class=\"btn\" id=\"import\">导入 CSV</button><button class=\"btn\" id=\"slice\" title=\"把选中格的依赖闭包导出成 CSV\">依赖切片</button><button class=\"btn\" id=\"reset\">重置</button><input type=\"file\" id=\"csv-file\" accept=\".csv,text/csv\" hidden></div></section>",
   )
   sb.write_string(
     "<main><section class=\"panel grid-panel\"><div class=\"panel-head\"><h2>工作簿 <span class=\"meta\" id=\"sheet-meta\"></span></h2><div class=\"formula-bar\"><span class=\"addr\" id=\"cell-addr\">A1</span><input id=\"formula-input\" aria-label=\"当前单元格内容\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"输入数值、文本，或 =SUM(A2:A6) 这样的公式\"><button class=\"btn tiny\" id=\"commit\">提交</button></div></div>",

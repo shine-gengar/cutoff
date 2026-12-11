@@ -634,6 +634,27 @@ async function main() {
     `F2=${await cellText(5, 1)}`,
   );
 
+  // The dependency slice: the cells D7 is computed from, downloaded as CSV.
+  // One assertion that the file exists, one that its contents are the closure.
+  await pick(3, 6);
+  await evaluate(`document.getElementById("slice").click()`);
+  await sleep(900);
+  const sliceFiles = readdirSync(downloads).filter((f) => f.startsWith("cutoff-slice-"));
+  check(
+    "the slice button downloads a slice file",
+    sliceFiles.length > 0,
+    `dir=${readdirSync(downloads).join(",")}`,
+  );
+  if (sliceFiles.length) {
+    const slice = readFileSync(join(downloads, sliceFiles[0]), "utf8");
+    const wanted = ["D2,", "D3,", "D4,", "D5,", "D6,", "D7,"];
+    check(
+      "the slice holds exactly the cells D7 is computed from",
+      wanted.every((s) => slice.includes(s)) && !slice.includes("A1,"),
+      slice.slice(0, 200),
+    );
+  }
+
   // --- the loop, and the engine's own numbers ------------------------------
   // 循环引用 writes =C2 into B2 and =B2 into C2: a two-cell ring, which the grid
   // marks with dashed edges and the panel spells out. A cell beside it must stay

@@ -46,6 +46,7 @@ fn main {
   let mut edit : (Int32, Int32, String)? = None
   let mut slice_at : (Int32, Int32)? = None
   let mut want_slice = false
+  let mut want_lint = false
   let mut i = 0
   let mut seen_edit_flag = false
   while i < args.length() {
@@ -54,6 +55,8 @@ fn main {
       seen_edit_flag = true
     } else if arg == "--slice" {
       want_slice = true
+    } else if arg == "--lint" {
+      want_lint = true
     } else if arg.contains("=") {
       let eq = arg.find("=").unwrap_or(0)
       let name = arg[:eq].to_owned()
@@ -80,7 +83,7 @@ fn main {
   }
   if cells.is_empty() {
     println(
-      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--slice B1]",
+      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--slice B1] [--lint]",
     )
     return
   }
@@ -106,5 +109,13 @@ fn main {
       println(@engine.slice_csv(sheet, p.0, p.1))
     }
     None => ()
+  }
+  if want_lint {
+    let findings = @engine.lint_sheet(sheet)
+    println("")
+    println("lint: \{findings.length()} finding(s)")
+    for f in findings {
+      println("  \{@engine.cell_name(f.col, f.row)}  \{f.msg}")
+    }
   }
 }

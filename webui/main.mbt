@@ -534,6 +534,29 @@ fn inject(kind : String) -> Unit {
 // ---------------------------------------------------------------- csv
 
 ///|
+/// Downloads the cells the selected cell is computed from. The CSV is built by
+/// the engine, so what a reviewer gets is the engine's own view of the graph —
+/// sorted, quoted, re-loadable — rather than a reconstruction in the page.
+fn export_slice() -> Unit {
+  let a = app()
+  let cells = @engine.slice_cells(a.sheet, a.sel_col, a.sel_row)
+  let name = "cutoff-slice-\{@engine.cell_name(a.sel_col, a.sel_row)}.csv"
+  download_text(name, "text/csv;charset=utf-8", @engine.slice_csv(
+    a.sheet,
+    a.sel_col,
+    a.sel_row,
+  ))
+  push_log(
+    a,
+    "依赖切片",
+    "\{@engine.cell_name(a.sel_col, a.sel_row)} 的依赖闭包",
+    "\{cells.length()} 格",
+  )
+  render_side(a)
+  toast("已导出 \{@engine.cell_name(a.sel_col, a.sel_row)} 的依赖切片（\{cells.length()} 格）")
+}
+
+///|
 fn export_csv() -> Unit {
   let a = app()
   let csv = @engine.csv_from_sheet(a.sheet)
@@ -744,6 +767,8 @@ fn on_click(ev : Event) -> Unit {
     autoplay()
   } else if !absent(closest(target, "#export")) {
     export_csv()
+  } else if !absent(closest(target, "#slice")) {
+    export_slice()
   } else if !absent(closest(target, "#import")) {
     start_import()
   } else if !absent(closest(target, "#reset")) {
