@@ -32,7 +32,7 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes�
 
 ## 2. 交付物
 
-一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.3.5`，163 KB 的发布包，解压 390 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
+一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.3.6`，164 KB 的发布包，解压 393 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
 
 1. **内核**：Pratt 解析器 → AST → 依赖图（单元格边 + 区间矩形边）→ DFS 后序拓扑 → 带 early cutoff 的增量重算；
 2. **可验证性**：朴素实现 oracle + 差分对拍（随机工作表 × 随机编辑，逐格比对）+ 基准脚本 + CI；
@@ -50,7 +50,7 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes�
 
 ## 4. 怎么证明它是对的、快的
 
-- `moon test`：103 个测试，含 6 组随机工作表 × 25 次随机编辑的**逐格差分对拍**（引擎 vs 朴素实现，含错误值）；
+- `moon test`：105 个测试，含 6 组随机工作表 × 25 次随机编辑的**逐格差分对拍**（引擎 vs 朴素实现，含错误值）；
 - `node scripts/bench.mjs`：同一套公开 API 驱动，10 万格场景下单次编辑重算 7 格（≈0.11–0.26 ms），
   全量重算 6016 格（≈2.9–4.8 ms），倍率 ×18–26；
 - cutoff 场景：一次编辑 `visited=12 / recomputed=2 / skipped=10`，可在页面上逐帧看到"传播在 B1 处停止"；

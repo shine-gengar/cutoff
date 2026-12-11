@@ -7,10 +7,14 @@
 //   * the copy that did not get filled: row 40 still reads `=B2*C2` while rows
 //     2..39 read `=Bn*Cn`, so the cell quietly repeats row 2 forever;
 //   * the reference that points outside the sheet, which the engine answers with
-//     #REF! but which is easier to fix when it is named than when it is a colour.
+//     #REF! but which is easier to fix when it is named than when it is a colour;
+//   * the name over cells that hold no numbers: `=SUM(预算)` answers 0, and a 0
+//     that looks like a total is the kind of wrong answer nobody notices.
 //
-// Both are static properties of the text and the coordinates: no values are read,
-// so the report does not change when the numbers do.
+// The first two are static properties of the text and the coordinates: no values
+// are read, so the report does not change when the numbers do. The third one does
+// read values — it is about the rectangle, not about this formula — and it is the
+// only rule that can change as the sheet fills in.
 
 ///|
 /// One finding: where, and what.
@@ -47,6 +51,36 @@ fn lint_refs(ast : Ast, out : Array[(Int32, Int32)]) -> Unit {
         lint_refs(args[i], out)
       }
   }
+}
+
+///|
+fn rect_label(rect : (Int32, Int32, Int32, Int32)) -> String {
+  let (c1, r1, c2, r2) = rect
+  if c1 == c2 && r1 == r2 {
+    cell_name(c1, r1)
+  } else {
+    cell_name(c1, r1) + ":" + cell_name(c2, r2)
+  }
+}
+
+///|
+/// How many cells of the rectangle currently hold a number. Reads values, which
+/// the other two rules never do; see the note at the top of the file.
+fn rect_numbers(sheet : Sheet, rect : (Int32, Int32, Int32, Int32)) -> Int32 {
+  let (c1, r1, c2, r2) = rect
+  let mut n = 0
+  let mut r = r1
+  while r <= r2 {
+    let mut c = c1
+    while c <= c2 {
+      if value_at(sheet, c, r) is VNum(_) {
+        n = n + 1
+      }
+      c = c + 1
+    }
+    r = r + 1
+  }
+  n
 }
 
 ///|
@@ -102,6 +136,18 @@ fn lint_one(
               msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
             })
           }
+        }
+      }
+      // 3. The names this text mentions whose rectangle holds no numbers at all.
+      //    `=SUM(预算)` over empty or textual cells is 0, and a 0 that looks like
+      //    a total is exactly the quiet wrong answer this pass is for.
+      for key, rect in sheet.names {
+        if mentions_name(text, key) && rect_numbers(sheet, rect) == 0 {
+          out.push(LintFinding::{
+            col: c,
+            row: r,
+            msg: "名称 \{key}（\{rect_label(rect)}）里没有一个数字，用到它只会得到 0",
+          })
         }
       }
     }
@@ -190,5 +236,22 @@ test "literals and unparseable formulas are not pattern findings" {
   ignore(set_cell(sheet, 0, 0, "hello"))
   ignore(set_cell(sheet, 0, 1, "=1+"))
   ignore(set_cell(sheet, 0, 2, "3"))
+  assert_eq(lint_sheet(sheet).length(), 0)
+}
+
+///|
+test "a name over cells without numbers is called out" {
+  let sheet = new_sheet(3, 3)
+  ignore(set_cell(sheet, 0, 0, "a"))
+  ignore(set_cell(sheet, 0, 1, "b"))
+  ignore(set_name(sheet, "总", 0, 0, 0, 1))
+  // `=SUM(总)` over two pieces of text is 0, which looks like a total.
+  ignore(set_cell(sheet, 1, 0, "=SUM(总)"))
+  let findings = lint_sheet(sheet)
+  assert_eq(findings.length(), 1)
+  assert_true(findings[0].msg.contains("总"), msg=findings[0].msg)
+  assert_true(findings[0].msg.contains("A1:A2"), msg=findings[0].msg)
+  // Put a number in the rectangle and the finding goes away.
+  ignore(set_cell(sheet, 0, 1, "7"))
   assert_eq(lint_sheet(sheet).length(), 0)
 }

@@ -43,15 +43,15 @@ ignore(@cutoff.set_name(sheet, "预算", 0, 0, 0, 2))   // A1:A3
 ignore(@cutoff.set_cell(sheet, 2, 0, "=SUM(预算)"))   // 三个格子之和
 ```
 
-另外两个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。
+另外两个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。
 
 ```bash
-moon test                    # 103 个测试
+moon test                    # 105 个测试
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数，再加上命名区间与「这一格是怎么算出来的」）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`；想连命名区间一起试：`moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算) --names`；想看一格到底由哪些格算出来：`moon run cmd/cutoff -- A1=2 B1==A1*3 C1==B1+1 D1==SUM(A1:C1) --slice D1`，它把依赖闭包打成 `cell,text` 的 CSV（排序、可重载），就是一个能拿去复核的子工作簿；想知道哪些公式「跑得对但可疑」：`--lint`（成块复制的公式断了一行、引用跑到表外），页面工具栏的「依赖切片」按钮把同一个闭包直接下载下来。
+只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数，再加上命名区间与「这一格是怎么算出来的」）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`；想连命名区间一起试：`moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算) --names`；想看一格到底由哪些格算出来：`moon run cmd/cutoff -- A1=2 B1==A1*3 C1==B1+1 D1==SUM(A1:C1) --slice D1`，它把依赖闭包打成 `cell,text` 的 CSV（排序、可重载），就是一个能拿去复核的子工作簿；想知道哪些公式「跑得对但可疑」：`--lint`（成块复制的公式断了一行、引用跑到表外、名字盖住的区域没有数字），页面工具栏的「依赖切片」按钮把同一个闭包直接下载下来。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。

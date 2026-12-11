@@ -9,6 +9,6 @@ preferred_target = "wasm-gc"
 description = "Development harness: compares the published cutoff engine with buguoshixc/mooncalc on the formulas both claim to support"
 
 import {
-  "shine-gengar/cutoff@0.3.5",
+  "shine-gengar/cutoff@0.3.6",
   "buguoshixc/mooncalc@0.5.0",
 }
