@@ -179,6 +179,16 @@ async function main() {
   await cdp.send("Page.enable");
   await cdp.send("Runtime.enable");
   await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
+  // Drive a 1280x900 window. The default 800x600 is narrow enough that the
+  // toolbar wraps onto an extra row, which pushed the invoice's lower rows out of
+  // the viewport — a synthetic mouseup at a cell's centre then landed on nothing,
+  // and the fill-handle test failed on CI while passing in a wider local probe.
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
 
   const evaluate = async (expression) => {
     const out = await cdp.send("Runtime.evaluate", {
