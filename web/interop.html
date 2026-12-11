@@ -6,7 +6,7 @@
     <title>Cutoff · 跨引擎对拍：cutoff 与 mooncalc</title>
     <meta
       name="description"
-      content="同一批 6000 次求值同时交给 cutoff@0.1.7 与 buguoshixc/mooncalc@0.5.0：一致 5616 格（93.6%），384 格分歧按四类登记，每类给一个最小复现。"
+      content="同一批 6000 次求值同时交给 cutoff@0.3.1 与 buguoshixc/mooncalc@0.5.0：一致 5618 格（93.6%），382 格分歧按四类登记，每类给一个最小复现。"
     />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
@@ -18,7 +18,7 @@
     <meta property="og:title" content="Cutoff · 跨引擎对拍：cutoff 与 mooncalc" />
     <meta
       property="og:description"
-      content="同一批 6000 次求值，两个独立实现，一致率 93.6%。剩下 384 格按四类登记，每类一个最小复现。"
+      content="同一批 6000 次求值，两个独立实现，一致率 93.6%。剩下 382 格按四类登记，每类一个最小复现。"
     />
     <meta property="og:url" content="https://shine-gengar.github.io/cutoff/interop.html" />
     <meta property="og:image" content="https://shine-gengar.github.io/cutoff/og.png" />
@@ -247,7 +247,7 @@
         <div>
           <h1>跨引擎对拍</h1>
           <p>
-            cutoff 与 buguoshixc/mooncalc 对同一批 6000 次求值：一致 5616 格，分歧 384 格
+            cutoff 与 buguoshixc/mooncalc 对同一批 6000 次求值：一致 5618 格，分歧 382 格
           </p>
         </div>
       </div>
@@ -303,9 +303,8 @@
             <td><code>2</code></td>
             <td><code>COUNTIF</code> 对数字型判据先把文本当数字试一次：像数字的按数字比，转不了才算不满足</td>
             <td>
-              <strong>他们</strong>：Excel 把「看起来像数字的文本」当数字（社区实测
-              <code>=COUNTIF(范围,"000123")</code> 对 <code>{"123";123;"0123"}</code> 返回 3）；
-              我们按文本比，少数了一格
+              <strong>平</strong>：0.3.1 起我们也按数字比（社区实测
+              <code>=COUNTIF(范围,"000123")</code> 对 <code>{"123";123;"0123"}</code> 返回 3），两边都是 2
             </td>
           </tr>
           <tr>
@@ -383,19 +382,19 @@
           </tr>
         </thead>
         <tbody>
-          <tr><td>完全一致</td><td><strong>5612</strong></td><td>数值按位相等、文本相等、错误码同类</td></tr>
+          <tr><td>完全一致</td><td><strong>5614</strong></td><td>数值按位相等、文本相等、错误码同类</td></tr>
           <tr><td>近似一致（&lt; 1e-9）</td><td>4</td><td></td></tr>
-          <tr><td>数值不同</td><td>17</td><td>其中 8 格是下游，见下</td></tr>
+          <tr><td>数值不同</td><td>15</td><td>其中 8 格是下游，见下</td></tr>
           <tr><td>文本不同</td><td>1</td><td>数字转文本的精度</td></tr>
           <tr><td>错误类型不同</td><td>128</td><td>主要是 <code>#TYPE!</code> 对 <code>#VALUE!</code></td></tr>
           <tr><td>值的类型不同</td><td>238</td><td>一方是值、另一方是错误</td></tr>
         </tbody>
       </table>
-      <p><strong>一致率 93.6%（6000 格中 5616 格一致，384 格有分歧）。</strong></p>
+      <p><strong>一致率 93.6%（6000 格中 5618 格一致，382 格有分歧）。</strong></p>
       <p>
         分歧按函数名分布（前 12）：<code>operator</code> 198、<code>IF</code> 61、<code>PRODUCT</code> 19、
         <code>MIN</code> 18、<code>MAX</code> 16、<code>SUM</code> 12、<code>AVERAGE</code> 11、
-        <code>SUMIF</code> 9、<code>COUNTIF</code> 7、<code>COUNT</code> 7、<code>ROUND</code> 7、<code>MOD</code> 6。
+        <code>SUMIF</code> 9、<code>ROUND</code> 7、<code>COUNT</code> 7、<code>MOD</code> 6、<code>COUNTIF</code> 5。
       </p>
 
       <h2>这次对拍改掉的七件事</h2>
@@ -485,8 +484,9 @@
         旁证更硬：<a href="https://github.com/PHPOffice/PhpSpreadsheet/pull/5144">PhpSpreadsheet #5144</a>
         修的就是这个洞——<code>&gt;</code>/<code>&lt;</code>/<code>&gt;=</code>/<code>&lt;=</code> 的判据只匹配与操作数同类型的值，
         Excel 存下的工作簿是 6，他们算出 7，多出来的正是文本。
-        所以这两半的判决是相反的：<strong>数字文本该转</strong>（他们对我们错）、<strong>普通文本不该数</strong>（我们对他们错）——
-        不是谁更严，是「转换」与「类型」两件事各对一半。
+        所以这两半的判决曾经相反：<strong>数字文本该转</strong>（他们对我们错）、<strong>普通文本不该数</strong>（我们对他们错）。
+        <strong>0.3.1 把前一半也改了</strong>：数字判据现在把能解析成数字的文本按数字比（<code>crit_match</code> 里唯一的一次强转，
+        只存在于判据语言，<code>=A1+1</code> 仍然拒绝文本），于是语料里那两格从分歧变成一致（5612 → 5614、17 → 15）。
         语料里 9 格 <code>SUMIF</code> 的分歧全部来自 <code>&lt;&gt;</code> 这一半：
         <code>=SUMIF(A1:C1,"&lt;&gt;0",B1:D1)</code> 我们 <code>5</code>、他们 <code>1</code>。
       </p>
@@ -499,7 +499,7 @@
         <strong>它不是语义分歧</strong>，是对错误的分类方式不同。
       </p>
 
-      <h2>17 格数值不同：一半是下游</h2>
+      <h2>15 格数值不同：一半是下游</h2>
       <p>
         一个数不一样的格子，可能是真的算错了，也可能只是在数一批本身就不一样的格子。
         harness 把每一格的引用展开（区间按矩形展开），再看它读到的格子里有没有已经不一致的：
@@ -513,9 +513,9 @@
         </thead>
         <tbody>
           <tr><td>读到了一格已经不一致（下游）</td><td><strong>8</strong></td></tr>
-          <tr><td>不读任何不一致的格子</td><td><strong>9</strong></td></tr>
-          <tr><td>└ 其中判据里带 <code>&lt;&gt;</code></td><td>7</td></tr>
-          <tr><td>└ 另外 2 格</td><td>见下</td></tr>
+          <tr><td>不读任何不一致的格子</td><td><strong>7</strong></td></tr>
+          <tr><td>└ 其中判据里带 <code>&lt;&gt;</code></td><td>6</td></tr>
+          <tr><td>└ 另外 1 格</td><td>见下</td></tr>
         </tbody>
       </table>
       <p>
@@ -524,14 +524,13 @@
         <strong>分歧本身是 A 类的，只是被一个 COUNT 数了出来</strong>。
       </p>
       <p>
-        不读上游的 9 格，7 格是 C 类判据（<code>=COUNTIF(D2:D2,"&lt;&gt;3")</code> 对文本给 1 和 0）。剩下 2 格是单元格模型：
+        不读上游的 7 格，6 格是 C 类判据（<code>=COUNTIF(D2:D2,"&lt;&gt;3")</code> 对文本给 1 和 0）。剩下 1 格是单元格模型：
       </p>
-      <pre><code>=COUNTA(B1:C1)                    C1 = =IF(29&gt;A1,,A1)   cutoff=[2]   mooncalc=[1]
-=COUNTIF(B1:D4,"&gt;0")              范围里有 =TRIM(C1) 这种空文本   cutoff=[3]   mooncalc=[4]</code></pre>
+      <pre><code>=COUNTA(B1:C1)                    C1 = =IF(29&gt;A1,,A1)   cutoff=[2]   mooncalc=[1]</code></pre>
       <p>
-        第一格：省略的实参我们读成数字 <code>0</code>，他们读成空，于是 <code>COUNTA</code> 数出 2 和 1
-        （Excel 站在我们这边，<code>=IF(TRUE,,5)</code> 就是 0）。第二格是 <code>&gt;</code> 判据撞上空文本，
-        Excel 的数字判据忽略文本，所以我们 3 是对的、他们 4 多算了一格（证据见上面 C 类）。两条都记在下面。
+        唯一剩下的一格是单元格模型：省略的实参我们读成数字 <code>0</code>，他们读成空，于是 <code>COUNTA</code> 数出 2 和 1
+        （Excel 站在我们这边，<code>=IF(TRUE,,5)</code> 就是 0）。上一版这里的第二格（<code>=COUNTIF(B1:D4,"&gt;0")</code>，范围里有空文本）
+        在 0.3.1 之后不再分歧：那一格里还有<strong>数字文本</strong>，判据现在按数字比了（上面 C 类）。
       </p>
 
       <h2>238 格「值的类型不同」：谁先拒绝</h2>
@@ -624,7 +623,7 @@
         </li>
         <li><strong>不覆盖 42 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 42 个（第一语料 18 + 第二语料 16 + 第三语料 8）。</li>
         <li>
-          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.0</code>，不是工作树——一个目录里带
+          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.1</code>，不是工作树——一个目录里带
           <code>moon.pkg</code> 就会被上层模块当成自己的包编译，把 mooncalc 拖进发布依赖图。所以它验证的是
           「别人 <code>moon add</code> 拿到的那份」，这也正是「独立验证」应有的口径。
         </li>
@@ -636,10 +635,9 @@
       </p>
       <ol>
         <li>
-          <strong><code>&gt;</code> 判据里的数字文本</strong>：<code>=COUNTIF(A1:B1,"&gt;0")</code>，A1 是 <code>=TRIM("2")</code>（文本）、B1=5，
-          我们 1、他们 2，Excel 也是 2——数字判据会把像数字的文本转成数字。这是<strong>唯一还没改的判据语义</strong>，
-          改它等于给判据开一个「按判据类型转换」的口子（与直接比较拒绝强转的决定相反）；空文本那一半已经定了：
-          普通文本（含空串）不该被数字判据数上，我们与 Excel 一致、他们不一致；
+          <strong><code>&gt;</code> 判据里的数字文本</strong>：<strong>已经改完（0.3.1）</strong>——<code>=COUNTIF(A1:B1,"&gt;0")</code> 现在两边都是 2，
+          按 Excel 的规则把能解析成数字的文本按数字比。判据语言里这是唯一一次强转，表达式依旧不转（<code>=A1+1</code> 对文本还是 <code>#TYPE!</code>），
+          <code>criteria_wbtest</code> 钉着四条判定；
         </li>
         <li>
           <strong>他们的聚合对空参数更严</strong>：<code>=MIN()</code> 我们 0、他们 <code>#VALUE!</code>。

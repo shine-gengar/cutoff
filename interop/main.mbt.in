@@ -1249,7 +1249,7 @@ fn main {
   // If this fails: run the harness, read which number moved, decide whether it was
   // the corpus or one engine's semantics, write that down in docs/interop.md, and
   // only then update the recorded line below.
-  let recorded = "6000|5612|4|17|1|128|0|238|211|15|12|operator=198|IF=61|PRODUCT=19|MIN=18|MAX=16|SUM=12|AVERAGE=11|SUMIF=9|COUNTIF=7|COUNT=7|ROUND=7|MOD=6|ABS=4|RIGHT=2|INT=2|LEN=2|UPPER=2|COUNTA=2|LOWER=1|TRIM=1|NOT=1"
+  let recorded = "6000|5614|4|15|1|128|0|238|211|15|12|operator=198|IF=61|PRODUCT=19|MIN=18|MAX=16|SUM=12|AVERAGE=11|SUMIF=9|ROUND=7|COUNT=7|MOD=6|COUNTIF=5|ABS=4|RIGHT=2|INT=2|LEN=2|UPPER=2|COUNTA=2|LOWER=1|TRIM=1|NOT=1"
   let now = signature(cells, counters, shape_side, pairs)
   println("")
   println("gate: every number docs/interop.md quotes, against what was recorded")

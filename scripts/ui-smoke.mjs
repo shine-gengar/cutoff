@@ -757,7 +757,7 @@ async function main() {
     const res = await fetch("./interop.html");
     if (!res.ok) return "status:" + res.status;
     const body = await res.text();
-    const shared = ["93.6%", "5616", "384"].filter((s) => body.includes(s));
+    const shared = ["93.6%", "5618", "382"].filter((s) => body.includes(s));
     return shared.length === 3 && body.includes("./style.css") ? "ok" : "body:" + shared.join(",");
   })()`);
   check(

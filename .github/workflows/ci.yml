@@ -90,7 +90,7 @@ jobs:
         run: |
           test -s web/interop.html
           grep -q "style.css" web/interop.html
-          for n in "93.6%" "5616" "6000" "384" "238" "128" "61" "96.7%" "774"; do
+          for n in "93.6%" "5618" "6000" "382" "238" "128" "61" "96.7%" "774"; do
             grep -q "$n" docs/interop.md || { echo "::error::docs/interop.md lacks $n"; exit 1; }
             grep -q "$n" web/interop.html || { echo "::error::web/interop.html lacks $n"; exit 1; }
           done
@@ -108,8 +108,8 @@ jobs:
           grep -q "103 个测试" README.md
           grep -q "103 个测试" docs/onepager.md
           grep -q "55 项" README.md
-          grep -q "0.3.0" docs/comparison.md
-          grep -q "0.3.0" docs/publishing.md
+          grep -q "0.3.1" docs/comparison.md
+          grep -q "0.3.1" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)

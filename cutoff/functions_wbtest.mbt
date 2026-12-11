@@ -143,13 +143,12 @@ test "SUMIF and COUNTIF match numbers, text and operators" {
   want_num(sheet, "=COUNTIF(A1:A3,\">1\")", 2.0)
   want_num(sheet, "=COUNTIF(A1:A4,\"x\")", 1.0)
   want_num(sheet, "=COUNTIF(A1:A4,2)", 1.0)
-  // A number criterion does not match text and a text criterion does not match
   // A criterion that parses as a number *is* a number: `"1"` matches the number
-  // 1. Text that merely looks like a number is not counted, which is the one
-  // asymmetry worth knowing about.
+  // 1, and — like Excel — a cell holding the text "1" matches it too. Text that
+  // does not parse as a number never matches a numeric criterion.
   want_num(sheet, "=COUNTIF(A1:A4,\"1\")", 1.0)
   ignore(set_cell(sheet, 0, 5, "=CONCAT(\"1\")"))
-  want_num(sheet, "=COUNTIF(A1:A6,\"1\")", 1.0)
+  want_num(sheet, "=COUNTIF(A1:A6,\"1\")", 2.0)
   want_num(sheet, "=COUNTIF(A1:A4,\"<>1\")", 3.0)
   want_num(sheet, "=SUMIF(A1:A4,\"<>1\")", 5.0)
   // `<>` with nothing after it counts the non-blank cells: text compares against

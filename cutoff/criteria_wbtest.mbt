@@ -52,24 +52,22 @@ fn want_c_bool(sheet : Sheet, text : String, want : Bool) -> Unit raise {
 }
 
 ///|
-test "a numeric criterion counts numbers and ignores text" {
-  // A1 is the number 1, B1 is the empty string a formula produced, C1 is text.
-  let sheet = criterion_sheet(["1", "=\"\"", "\"a\""])
-  // `>0` ignores text in Excel, the empty string included: it is not a number,
-  // and a numeric criterion only matches numbers.
-  want_c_num(sheet, "=COUNTIF(A1:C1,\">0\")", 1.0)
-  // `<>0` is the other half: it counts every non-empty cell that is not 0, and
-  // text is not 0. Three of the three cells.
-  want_c_num(sheet, "=COUNTIF(A1:C1,\"<>0\")", 3.0)
+test "a numeric criterion reads numeric text as a number" {
+  let sheet = criterion_sheet(["1", "=\"2\""])
+  // Excel reads the text "2" as the number 2 here and answers 2; the criterion
+  // language coerces even though expressions do not (`=A1+1` on text is still a
+  // type error). The next test is the half that stays text.
+  want_c_num(sheet, "=COUNTIF(A1:B1,\">0\")", 2.0)
 }
 
 ///|
-test "a numeric criterion does not coerce numeric text: our one deliberate gap" {
-  let sheet = criterion_sheet(["1", "=\"2\""])
-  // Excel reads the text "2" as the number 2 here and answers 2. This engine
-  // does not coerce, so it answers 1 — the same refusal as `=A1+1` on text, and
-  // the reason `docs/interop.md` puts this cell on mooncalc's side.
-  want_c_num(sheet, "=COUNTIF(A1:B1,\">0\")", 1.0)
+test "a numeric criterion ignores text that is not a number" {
+  let sheet = criterion_sheet(["1", "=\"\"", "\"a\""])
+  // The other half: an empty string and a word are not numbers, so a numeric
+  // criterion ignores them — including the empty string, which is where this
+  // engine and Excel agree against mooncalc.
+  want_c_num(sheet, "=COUNTIF(A1:C1,\">0\")", 1.0)
+  want_c_num(sheet, "=COUNTIF(A1:C1,\"<>0\")", 3.0)
 }
 
 ///|

@@ -212,6 +212,11 @@ fn crit_holds(op : CritOp, ord : Int32) -> Bool {
 /// are not 1 *and* every text cell — which is what a user means by "not 1" —
 /// while `COUNTIF(range,">1")` never drags text in. An error cell never matches;
 /// the caller has already turned a range containing an error into that error.
+///
+/// Text that *looks* like a number is the exception: a numeric criterion reads
+/// `"2"` as 2 before comparing, which is what Excel does (`=COUNTIF(范围,"000123")`
+/// counts `"0123"`). This is the one place the engine coerces, and it is the
+/// criterion language rather than an expression: `=A1+1` still refuses text.
 fn crit_match(c : Crit, v : Value) -> Bool {
   match v {
     VErr(_) => false
@@ -224,7 +229,10 @@ fn crit_match(c : Crit, v : Value) -> Bool {
       }
     other =>
       if c.is_num {
-        crit_is_ne(c.op)
+        match parse_num(to_text(other)) {
+          Some(x) => crit_holds(c.op, order_of(x, c.num))
+          None => crit_is_ne(c.op)
+        }
       } else {
         crit_holds(c.op, str_cmp(to_text(other), c.text))
       }
