@@ -28,6 +28,7 @@
 | 20 | 我给「拖填充一个公式」写的期望是 `2, 4, 6, 8`，页面给的是 `2, 4, 8, 16` | 自己写的浏览器探针第一次跑就红（当时准备把这个当成填充的 bug） | 页面是对的：相对引用逐个平移，`=F1*2` 拖到下一行就是 `=F2*2`，于是成了倍链。`ui smoke` 的填充断言现在用的就是这条 Excel 语义，不是我的直觉 |
 | 21 | `=AVERAGEIF(B1:C4,"")` 返回 `0`：分母用了「匹配到的格子数」，而 `""` 判据匹配的全是空格子，空格子没有数字可平均（Excel 与 mooncalc 都给 `#DIV/0!`） | **第二语料**（0.1.8 新函数的 800 格对拍）第一轮就红 | 分母改成「匹配到的数字个数」；`more_wbtest` 的「AVERAGEIF divides by the matches…」守着；随 0.1.9 发布 |
 | 22 | `=AND(A1)` / `=OR(A1)` 在 A1 是空格子时给 `FALSE`：Excel 忽略引用里的空格子，一个逻辑值都不剩就给 `#VALUE!`（3 格，另有 2 格是被那个 `FALSE` 喂出来的下游） | **第三语料**（C，另外八个函数）的逐例归因：反事实（把上游错误格换成 0 再算）+「读到一格已经不一致」把根和下游分开 | `functions_wbtest` 的「text is not a boolean, but AND and OR skip it in a reference」；随 0.2.1 发布，分歧 32 → 27 |
+| 23 | 我把 `>0` 判据里「空文本算不算」**判反了**：C 类那一栏写着「这一格对他们有利」，实际 Excel 的数字判据会忽略文本（空串也算文本），我们才是对的 | 查 [PhpSpreadsheet #5144](https://github.com/PHPOffice/PhpSpreadsheet/pull/5144) 与 [Stack Overflow 的实测表](https://stackoverflow.com/questions/79668000) 时发现的——两条都在描述或修同一个洞：`<`/`>` 判据只匹配与操作数同类型的值 | 没有改引擎：`cutoff/criteria_wbtest.mbt` 把四个判定钉住（`>0` 不数文本、`<>0` 数文本、数字文本不转、零实参聚合给 0）；`docs/interop.md` 的 C 类改成「两半判决相反」 |
 
 ## 从这张表里能看出的三件事
 

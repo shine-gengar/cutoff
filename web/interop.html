@@ -477,10 +477,16 @@
 =COUNTIF(A1:B1,"&gt;0")    A1==TRIM("2")（文本），B1=5   cutoff=[1]   mooncalc=[2]</code></pre>
       <p>
         Excel 里 <code>&lt;&gt;4</code> 会数上非空的文本（它确实不等于 4），空单元格不算——所以是 3；mooncalc 只数数字，所以是 2。
-        而 <code>&gt;0</code> 这一行反过来：<code>=TRIM("2")</code> 是<strong>数字文本</strong>，他们当数字比（数到 2 格），
-        我们不（1 格）。这一格<strong>对他们有利</strong>，而且有旁证：Excel 的 <code>COUNTIF</code> 会把看起来像数字的文本当数字
-        （社区实测 <code>=COUNTIF(范围,"000123")</code> 对 <code>{"123";123;"0123"}</code> 返回 3），而转换失败的普通文本不满足 <code>&gt;0</code>。
-        所以同一个函数的两半一边站我们、一边站他们——「判据语义」不是谁更严，是两边对「类型什么时候被忽略」的取法不同。
+        <code>&gt;0</code> 这一行要看被数的是什么：<strong>数字文本</strong>（<code>=TRIM("2")</code>）Excel 会转成数字来比
+        （<a href="https://techcommunity.microsoft.com/t5/excel/countif-amp-countifs-errors-for-numbers-stored-as-text-manual/m-p/4124932">社区实测</a>
+        <code>=COUNTIF(范围,"000123")</code> 对 <code>{"123";123;"0123"}</code> 返回 3），
+        <strong>普通文本</strong>（含公式产出的空串）则被忽略
+        （<a href="https://stackoverflow.com/questions/79668000">Stack Overflow 的实测表</a>：<code>"Test"</code> 对 <code>&gt;0</code> 是 0）。
+        旁证更硬：<a href="https://github.com/PHPOffice/PhpSpreadsheet/pull/5144">PhpSpreadsheet #5144</a>
+        修的就是这个洞——<code>&gt;</code>/<code>&lt;</code>/<code>&gt;=</code>/<code>&lt;=</code> 的判据只匹配与操作数同类型的值，
+        Excel 存下的工作簿是 6，他们算出 7，多出来的正是文本。
+        所以这两半的判决是相反的：<strong>数字文本该转</strong>（他们对我们错）、<strong>普通文本不该数</strong>（我们对他们错）——
+        不是谁更严，是「转换」与「类型」两件事各对一半。
         语料里 9 格 <code>SUMIF</code> 的分歧全部来自 <code>&lt;&gt;</code> 这一半：
         <code>=SUMIF(A1:C1,"&lt;&gt;0",B1:D1)</code> 我们 <code>5</code>、他们 <code>1</code>。
       </p>
@@ -625,15 +631,19 @@
       </ul>
 
       <h2>如果继续做</h2>
+      <p>
+        上一版这里列了三处「要先定规则」的判据语义。逐个查过 Excel 之后，两处已经<strong>有结论</strong>（不再是待办），一处是真的待办。
+      </p>
       <ol>
         <li>
-          <strong>判据里的空文本</strong>：<code>=COUNTIF(B1:D4,"&gt;0")</code> 我们 3、他们 4——
-          差别在 <code>=TRIM(C1)</code> 这种空文本算不算大于 0；要先决定空文本在比较里的位置，再谈谁对；
+          <strong><code>&gt;</code> 判据里的数字文本</strong>：<code>=COUNTIF(A1:B1,"&gt;0")</code>，A1 是 <code>=TRIM("2")</code>（文本）、B1=5，
+          我们 1、他们 2，Excel 也是 2——数字判据会把像数字的文本转成数字。这是<strong>唯一还没改的判据语义</strong>，
+          改它等于给判据开一个「按判据类型转换」的口子（与直接比较拒绝强转的决定相反）；空文本那一半已经定了：
+          普通文本（含空串）不该被数字判据数上，我们与 Excel 一致、他们不一致；
         </li>
         <li>
-          <strong>他们的聚合对空参数更严</strong>：<code>=MIN()</code> 我们 0、他们 <code>#VALUE!</code>
-          （Excel 里写不出来），<code>=AVERAGE</code> 撞上范围里的文本也是他们报错、我们跳过。
-          要不要跟着报错，要看「空参数」是不是该算作没有实参；
+          <strong>他们的聚合对空参数更严</strong>：<code>=MIN()</code> 我们 0、他们 <code>#VALUE!</code>。
+          Excel 里根本写不出 <code>=MIN()</code>，所以这一条没有「谁更接近」可言，它是<strong>两种默认值</strong>的选择而不是对错，保持现状；
         </li>
         <li>
           <strong>数字转文本</strong>：把 <code>fmt_num</code> 的 6 位小数换成最短往返表示，
