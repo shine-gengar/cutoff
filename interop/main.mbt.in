@@ -1339,7 +1339,7 @@ fn main {
   for p in c_tagged {
     println("    \{p.0}: \{p.1}")
   }
-  let c_recorded = "400|368|0|0|1|13|0|18|7|6|5|operator=16|IFERROR=6|CONCAT=4|AND=2|OR=2|NOT=1|INT=1"
+  let c_recorded = "400|373|0|0|1|13|0|13|7|1|5|operator=14|IFERROR=6|CONCAT=4|NOT=1|AND=1|INT=1"
   let c_now = signature(c_cells, c_counters, c_side, c_pairs)
   println("  recorded  " + c_recorded)
   println("  this run  " + c_now)

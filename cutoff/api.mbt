@@ -311,7 +311,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.2.0"
+  "0.2.1"
 }
 
 ///|

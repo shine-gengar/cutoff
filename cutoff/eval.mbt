@@ -319,14 +319,52 @@ fn aggregate(name : String, picked : Array[Value]) -> Value {
 }
 
 ///|
-fn bool_fold(name : String, picked : Array[Value]) -> Value {
+
+///|
+/// AND / OR over the arguments **as written**, because where a value came from
+/// decides how text and blanks are read. Excel ignores text and empty cells that
+/// arrive from a reference, and answers `#VALUE!` when nothing logical is left; a
+/// literal is an argument in its own right, so `=AND("x")` is a type error. That
+/// is the same split `SUM` makes for text: a range is data, a literal is a claim.
+/// `NOT` does not split — its one argument is the value itself.
+fn bool_fold(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
   let is_and = name == "AND"
   let mut acc = is_and
-  for i in 0..<picked.length() {
-    match to_bool(picked[i]) {
-      Err(e) => return VErr(e)
-      Ok(b) => if is_and { acc = acc && b } else { acc = acc || b }
+  let mut seen = false
+  for arg in args {
+    let from_ref = match arg {
+      ARef(_, _) => true
+      ARange(_, _, _, _) => true
+      _ => false
     }
+    for v in collect_values([arg], values, cols) {
+      match v {
+        VErr(e) => return VErr(e)
+        VBlank => ()
+        VStr(_) => if from_ref { () } else { return VErr(EType) }
+        other =>
+          match to_bool(other) {
+            Err(e) => return VErr(e)
+            Ok(b) => {
+              seen = true
+              if is_and {
+                acc = acc && b
+              } else {
+                acc = acc || b
+              }
+            }
+          }
+      }
+    }
+  }
+  // Every argument was text or empty: Excel has nothing to decide with.
+  if !seen {
+    return VErr(EValue)
   }
   VBool(acc)
 }
@@ -405,7 +443,7 @@ fn eval_call(
     return aggregate(name, collect_values(args, values, cols))
   }
   if name == "AND" || name == "OR" {
-    return bool_fold(name, collect_values(args, values, cols))
+    return bool_fold(name, args, values, cols)
   }
   if name == "NOT" {
     if args.length() != 1 {

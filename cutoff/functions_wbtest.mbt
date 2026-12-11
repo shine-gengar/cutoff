@@ -54,6 +54,15 @@ fn want_err(sheet : Sheet, text : String, want : ErrKind) -> Unit raise {
 }
 
 ///|
+fn want_bool(sheet : Sheet, text : String, want : Bool) -> Unit raise {
+  let got = probe_cell(sheet, text)
+  assert_true(
+    value_eq(got, VBool(want)),
+    msg="\{text} gave \{to_text(got)}, wanted \{want}",
+  )
+}
+
+///|
 test "text functions slice and clamp" {
   let sheet = fixture()
   // A5 is "  a  b  ": eight units, leading and internal spaces included.
@@ -289,17 +298,34 @@ test "a text literal is a type error in a numeric aggregate" {
 }
 
 ///|
-test "text is not a boolean" {
+/// `#TYPE!` for text stays where the value *is* the argument: `IF`'s condition
+/// and `NOT`'s one argument. `AND` / `OR` are variadic, and Excel reads a
+/// variadic argument list as claims it may skip: text and empty cells that
+/// arrive from a reference are ignored, and when nothing logical is left the
+/// answer is `#VALUE!`. A literal is still a claim, so `=AND("a")` is a type
+/// error — the same split `SUM` makes for text, and the rule 0.2.1 landed after
+/// corpus C found three cells where we answered `FALSE` and Excel did not.
+test "text is not a boolean, but AND and OR skip it in a reference" {
   let sheet = fixture()
-  // A4 is the text "x". In Excel a text condition is #VALUE!, not "true because
-  // it is not empty", and this engine now says the same (as a type error).
+  // A4 is the text "x", B1 is an empty cell.
   want_err(sheet, "=IF(A4,1,2)", EType)
   want_err(sheet, "=IF(\"a\",1,2)", EType)
   want_err(sheet, "=NOT(A4)", EType)
-  want_err(sheet, "=AND(A4,1>0)", EType)
-  want_err(sheet, "=OR(A4,1>0)", EType)
-  // Numbers, blanks and comparisons keep their meaning: 0 and blank are false,
-  // anything else numeric is true.
+  // A literal text argument is the claim itself, not something to skip.
+  want_err(sheet, "=AND(\"a\")", EType)
+  want_err(sheet, "=OR(\"a\",1>0)", EType)
+  // Text and blanks from a reference are ignored; what is left decides.
+  want_err(sheet, "=AND(A4)", EValue)
+  want_err(sheet, "=OR(B1)", EValue)
+  want_err(sheet, "=AND(B1,B2)", EValue)
+  want_bool(sheet, "=AND(A4,1>0)", true)
+  want_bool(sheet, "=OR(B1,1>0)", true)
+  want_bool(sheet, "=OR(A4,2>3)", false)
+  // Numbers and booleans are claims: 0 is false, anything else numeric is true.
+  want_bool(sheet, "=AND(A1,1>0)", true)
+  want_bool(sheet, "=AND(A1,0)", false)
+  want_bool(sheet, "=NOT(B1)", true)
+  // ... and so is a comparison. The IF cases below are unchanged by 0.2.1.
   want_num(sheet, "=IF(A1,7,8)", 7.0)
   want_num(sheet, "=IF(0,7,8)", 8.0)
   want_num(sheet, "=IF(B1,7,8)", 8.0)
