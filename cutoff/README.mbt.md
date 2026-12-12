@@ -24,6 +24,9 @@ let report = recompute_all(sheet)
 // report.skipped     因值未变被 cutoff 的
 // report.visited     受影响集合大小
 // report.changed     值真正变了的
+
+// 这次重算逐格的账本：cell,why,value,text,changed
+let trace = trace_csv(sheet, report)
 ```
 
 一次编辑（`set_cell`）只在受影响的子图上工作，并返回同样结构的 `RecalcReport`：
@@ -40,7 +43,7 @@ let report = set_cell(sheet, 0, 0, "41")
 moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41
 ```
 
-从 `NAME=TEXT` 参数建一张小表，改一格，打印四个计数。引擎不碰 DOM，所以它和 `examples/recalc` 一样能编到 native 与 wasm-gc。
+从 `NAME=TEXT` 参数建一张小表，改一格，打印四个计数（加 `--trace` 还能打出这次重算的逐格账本）。引擎不碰 DOM，所以它和 `examples/recalc` 一样能编到 native 与 wasm-gc。
 
 ## 三个设计点
 
@@ -58,6 +61,6 @@ moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41
 
 ## 边界
 
-公式语言是子集（26 个函数、`A1:B3` 区间、7 类错误值）；不做协同编辑、xlsx、图表、条件格式、迭代计算；一张表上限 262144 格；区间索引是「列桶 + 目标格」两级，上万条矩形需要换区间树（`engine.mbt` 里注明了替换点）。
+公式语言是子集（42 个函数、`A1:B3` 区间、7 类错误值）；不做协同编辑、xlsx、图表、条件格式、迭代计算；一张表上限 262144 格；区间索引是「列桶 + 目标格」两级，上万条矩形需要换区间树（`engine.mbt` 里注明了替换点）。
 
 完整说明见仓库的 `README.md`、`docs/design.md` 与 `docs/adr/`；最小可运行示例在 `examples/recalc`。

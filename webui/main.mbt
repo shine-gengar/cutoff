@@ -662,6 +662,28 @@ fn export_slice() -> Unit {
 }
 
 ///|
+/// Downloads the last sweep as one row per visited cell. The file is built from
+/// the same `RecalcReport` the graph and the counters read, so it cannot disagree
+/// with what the page is showing: `changed=no` on an `input_changed` row is the
+/// cutoff itself, and the `cutoff` rows below it are the wave that never came.
+fn export_trace() -> Unit {
+  let a = app()
+  download_text(
+    "cutoff-trace-\{today()}.csv",
+    "text/csv;charset=utf-8",
+    @engine.trace_csv(a.sheet, a.report),
+  )
+  push_log(
+    a,
+    "传播报告",
+    "本次重算的逐格原因",
+    "\{a.report.visited} 格",
+  )
+  render_side(a)
+  toast("已导出本次重算的传播报告（\{a.report.visited} 格）")
+}
+
+///|
 /// Opens the selected cell's dependency closure as a workbook of its own: same
 /// shape, same addresses, only the cells the value needs. Nothing is renumbered,
 /// which is what keeps the formulas working — a slice is a *subset* of the sheet,
@@ -923,6 +945,8 @@ fn on_click(ev : Event) -> Unit {
     export_slice()
   } else if !absent(closest(target, "#slice-load")) {
     open_slice()
+  } else if !absent(closest(target, "#trace")) {
+    export_trace()
   } else if !absent(closest(target, "#import")) {
     start_import()
   } else if !absent(closest(target, "#reset")) {

@@ -343,6 +343,27 @@ async function main() {
   check("Enter commits the edit", (await text(B2)) === "40", `B2=${await text(B2)}`);
   check("dependent cell recomputed", Number(await text(D2)) === 796, `D2=${await text(D2)}`);
 
+  // The trace report: the same RecalcReport the counters read, one row per
+  // visited cell. B2 changed and D2 followed it; both facts are in the file.
+  await evaluate(`document.getElementById("trace").click()`);
+  await sleep(700);
+  const traceFiles = readdirSync(downloads).filter((f) => f.startsWith("cutoff-trace-"));
+  check(
+    "the trace button downloads the sweep as a report",
+    traceFiles.length > 0,
+    `dir=${readdirSync(downloads).join(",")}`,
+  );
+  if (traceFiles.length) {
+    const trace = readFileSync(join(downloads, traceFiles[0]), "utf8");
+    check(
+      "the trace names the edited cell and the cell that followed it",
+      trace.startsWith("cell,why,value,text,changed\n") &&
+        trace.includes("B2,root,40,40,yes") &&
+        trace.includes("D2,input_changed,796,=B2*C2,yes"),
+      trace.slice(0, 240),
+    );
+  }
+
   // --- Escape reverts ------------------------------------------------------
   const beforeEsc = await text(C2);
   await dblclick(C2);
@@ -399,7 +420,9 @@ async function main() {
   // --- CSV export ----------------------------------------------------------
   await evaluate(`document.getElementById("export").click()`);
   await sleep(900);
-  const csvFiles = readdirSync(downloads).filter((f) => f.endsWith(".csv"));
+  const csvFiles = readdirSync(downloads).filter(
+    (f) => f.endsWith(".csv") && !f.startsWith("cutoff-trace-"),
+  );
   check("CSV file downloaded", csvFiles.length > 0, `dir=${readdirSync(downloads).join(",")}`);
   if (csvFiles.length) {
     const csv = readFileSync(join(downloads, csvFiles[0]), "utf8");

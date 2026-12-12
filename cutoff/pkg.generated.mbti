@@ -100,6 +100,8 @@ pub fn to_num(Value) -> Result[Double, ErrKind]
 
 pub fn to_text(Value) -> String
 
+pub fn trace_csv(Sheet, RecalcReport) -> String
+
 pub fn trace_edges(Sheet, RecalcReport) -> Array[(Int32, Int32)]
 
 pub fn trace_why_name(TraceWhy) -> String

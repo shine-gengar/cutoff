@@ -2,10 +2,9 @@
 // them is a visible edit rather than a drift.
 //
 // Every case here was checked against Excel's documented behaviour (the reading
-// and its sources are in docs/interop.md). One case is deliberately *not* what
-// Excel does — numeric text in a numeric criterion — and it is pinned too, so
-// that the difference cannot disappear by accident and cannot be mistaken for a
-// bug nobody noticed.
+// and its sources are in docs/interop.md). Numeric text in a numeric criterion
+// used to be the deliberate exception; 0.3.1 removed even that, so the case is
+// pinned at Excel's answer like the others.
 
 ///|
 fn criterion_sheet(values : Array[String]) -> Sheet {
@@ -53,11 +52,14 @@ fn want_c_bool(sheet : Sheet, text : String, want : Bool) -> Unit raise {
 
 ///|
 test "a numeric criterion reads numeric text as a number" {
-  let sheet = criterion_sheet(["1", "=\"2\""])
-  // Excel reads the text "2" as the number 2 here and answers 2; the criterion
+  // Both spellings of the same text: a literal string and `TRIM`'s result. The
+  // second is the exact formula `docs/interop.md` uses as its minimal repro, so
+  // the report's number has a test under it rather than a memory.
+  let sheet = criterion_sheet(["1", "=\"2\"", "=TRIM(\"2\")"])
+  // Excel reads the text "2" as the number 2 here and answers 3; the criterion
   // language coerces even though expressions do not (`=A1+1` on text is still a
   // type error). The next test is the half that stays text.
-  want_c_num(sheet, "=COUNTIF(A1:B1,\">0\")", 2.0)
+  want_c_num(sheet, "=COUNTIF(A1:C1,\">0\")", 3.0)
 }
 
 ///|

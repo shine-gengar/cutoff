@@ -6,7 +6,7 @@
     <title>Cutoff · 跨引擎对拍：cutoff 与 mooncalc</title>
     <meta
       name="description"
-      content="同一批 6000 次求值同时交给 cutoff@0.3.7 与 buguoshixc/mooncalc@0.5.0：一致 5618 格（93.6%），382 格分歧按四类登记，每类给一个最小复现。"
+      content="同一批 6000 次求值同时交给 cutoff@0.3.8 与 buguoshixc/mooncalc@0.5.0：一致 5618 格（93.6%），382 格分歧按四类登记，每类给一个最小复现。"
     />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
@@ -299,7 +299,7 @@
           </tr>
           <tr>
             <td>判据里的数字文本：<code>=COUNTIF(A1:B1,"&gt;0")</code>，A1=<code>=TRIM("2")</code>（文本）、B1=5</td>
-            <td><code>1</code></td>
+            <td><code>2</code></td>
             <td><code>2</code></td>
             <td><code>COUNTIF</code> 对数字型判据先把文本当数字试一次：像数字的按数字比，转不了才算不满足</td>
             <td>
@@ -474,7 +474,7 @@
       <h3>C. 判据里的类型：文本算不算，数字文本算不算</h3>
       <pre><code>=COUNTIF(A2:D2,"&lt;&gt;4")   A2=1, B2="a", C2=5, D2=4   cutoff=[3]   mooncalc=[2]
 =COUNTIF(A2:D2,"&gt;2")    同一行                     cutoff=[1]   mooncalc=[1]
-=COUNTIF(A1:B1,"&gt;0")    A1==TRIM("2")（文本），B1=5   cutoff=[1]   mooncalc=[2]</code></pre>
+=COUNTIF(A1:B1,"&gt;0")    A1==TRIM("2")（文本），B1=5   cutoff=[2]   mooncalc=[2]</code></pre>
       <p>
         Excel 里 <code>&lt;&gt;4</code> 会数上非空的文本（它确实不等于 4），空单元格不算——所以是 3；mooncalc 只数数字，所以是 2。
         <code>&gt;0</code> 这一行要看被数的是什么：<strong>数字文本</strong>（<code>=TRIM("2")</code>）Excel 会转成数字来比
@@ -485,7 +485,7 @@
         旁证更硬：<a href="https://github.com/PHPOffice/PhpSpreadsheet/pull/5144">PhpSpreadsheet #5144</a>
         修的就是这个洞——<code>&gt;</code>/<code>&lt;</code>/<code>&gt;=</code>/<code>&lt;=</code> 的判据只匹配与操作数同类型的值，
         Excel 存下的工作簿是 6，他们算出 7，多出来的正是文本。
-        所以这两半的判决曾经相反：<strong>数字文本该转</strong>（他们对我们错）、<strong>普通文本不该数</strong>（我们对他们错）。
+        所以这两半的判决曾经相反：<strong>数字文本该转</strong>（0.3.1 之前是他们对我们错）、<strong>普通文本不该数</strong>（我们对他们错）。
         <strong>0.3.1 把前一半也改了</strong>：数字判据现在把能解析成数字的文本按数字比（<code>crit_match</code> 里唯一的一次强转，
         只存在于判据语言，<code>=A1+1</code> 仍然拒绝文本），于是语料里那两格从分歧变成一致（5612 → 5614、17 → 15）。
         语料里 9 格 <code>SUMIF</code> 的分歧全部来自 <code>&lt;&gt;</code> 这一半：
@@ -624,7 +624,7 @@
         </li>
         <li><strong>不覆盖 42 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 42 个（第一语料 18 + 第二语料 16 + 第三语料 8）。</li>
         <li>
-          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.7</code>，不是工作树——一个目录里带
+          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.8</code>，不是工作树——一个目录里带
           <code>moon.pkg</code> 就会被上层模块当成自己的包编译，把 mooncalc 拖进发布依赖图。所以它验证的是
           「别人 <code>moon add</code> 拿到的那份」，这也正是「独立验证」应有的口径。
         </li>

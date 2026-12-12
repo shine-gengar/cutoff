@@ -49,5 +49,11 @@ fn main {
   // 7. Search over text and displayed values.
   want(@cutoff.find_all(sheet, "40", 100).length() >= 1, "find_all")
 
+  // 8. The sweep's own ledger: one row per visited cell, with the reason.
+  let tr = @cutoff.set_cell(sheet, 1, 0, "=A1*3")
+  let trace = @cutoff.trace_csv(sheet, tr)
+  want(trace.has_prefix("cell,why,value,text,changed\n"), "trace_csv header")
+  want(trace.contains("B1,root,120,=A1*3,yes"), "trace_csv row")
+
   println("consumer ok · cutoff " + @cutoff.version())
 }

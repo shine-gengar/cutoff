@@ -14,6 +14,7 @@
 | [0008](0008-known-limits-and-where-to-change.md) | 已知边界与改动点 | 限制写清楚，比假装没有限制可信 |
 | [0009](0009-tombstoned-rectangles.md) | 摘掉的矩形留墓碑，批量压缩 | 一次按键应该是 O(这条公式)，不是 O(整张表) |
 | [0010](0010-named-ranges-by-substitution.md) | 命名区间在解析前替换成 A1 文本 | 求值器一行改，依赖、环、增量全自动跟上 |
+| [0011](0011-trace-report-is-the-trace.md) | 传播报告直接导出 sweep 的 trace | 报告与子图、计数不可能互相矛盾 |
 
 ## 格式
 

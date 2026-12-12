@@ -4,11 +4,13 @@
 //     moon run cmd/cutoff -- A1=40 B1==A1*2 C1==B1+1
 //     moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41
 //     moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算)
+//     moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41 --trace
 //
 // Every argument is `NAME=TEXT`; the first `=` splits the address from the cell
 // text, so `B1==A1*2` means B1 holds the formula `=A1*2`. `--name NAME=A1[:B2]`
 // defines a named range before the cells are installed, and `--names` lists what
-// was defined.
+// was defined. `--trace` prints the sweep's per-cell report after the edit (or
+// the full recompute when there is no edit).
 
 ///|
 fn pad(s : String, width : Int32) -> String {
@@ -111,6 +113,7 @@ fn main {
   let mut want_slice = false
   let mut want_lint = false
   let mut want_names = false
+  let mut want_trace = false
   let mut want_name_arg = false
   let mut named = 0
   let mut i = 0
@@ -140,6 +143,8 @@ fn main {
       want_slice = true
     } else if arg == "--lint" {
       want_lint = true
+    } else if arg == "--trace" {
+      want_trace = true
     } else if arg.contains("=") {
       let eq = arg.find("=").unwrap_or(0)
       let name = arg[:eq].to_owned()
@@ -166,24 +171,31 @@ fn main {
   }
   if cells.is_empty() && named == 0 {
     println(
-      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--slice B1] [--lint] [--name 预算=A1:B2] [--names]",
+      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--trace] [--slice B1] [--lint] [--name 预算=A1:B2] [--names]",
     )
     return
   }
   let loaded = @engine.load_cells(sheet, cells)
   let full = @engine.recompute_all(sheet)
+  let mut shown = full
   println("loaded \{cells.length()} cells (\{loaded} parse error(s))")
   dump(sheet, 12)
   println(report_line("full recompute", full))
   match edit {
     Some(e) => {
       let report = @engine.set_cell(sheet, e.0, e.1, e.2)
+      shown = report
       println("")
       println("after \{@engine.cell_name(e.0, e.1)} = \{e.2}")
       dump(sheet, 12)
       println(report_line("incremental", report))
     }
     None => ()
+  }
+  if want_trace {
+    println("")
+    println("trace (cell,why,value,text,changed):")
+    println(@engine.trace_csv(sheet, shown))
   }
   match slice_at {
     Some(p) => {
