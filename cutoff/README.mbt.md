@@ -33,6 +33,9 @@ let rows = trace_rows(report)
 let partial = trace_truncated(report)
 
 // 被跳过的格子：cutoff_reason(sheet, report, col, row) 返回停点/公式/值/跳数
+
+// 另一半因果：这一格手里的错误从哪来（自己算的 / 上游哪一格 / 环上的谁）
+let err = error_source(sheet, 3, 0)
 ```
 
 一次编辑（`set_cell`）只在受影响的子图上工作，并返回同样结构的 `RecalcReport`：

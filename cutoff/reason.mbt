@@ -106,6 +106,18 @@ fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] 
 }
 
 ///|
+/// The trace entry for one cell, or `None` when the sweep never reached it (or
+/// the trace hit its cap before reaching it).
+fn why_of(report : RecalcReport, cell : Int32) -> TraceWhy? {
+  for entry in report.trace {
+    if entry.cell == cell {
+      return Some(entry.why)
+    }
+  }
+  None
+}
+
+///|
 /// Why `(col, row)` was skipped, or `None` when it was not a cutoff.
 ///
 /// A cell that recomputed and kept its value is itself the stop (`steps = 0`);
@@ -122,13 +134,7 @@ pub fn cutoff_reason(
     Some(cell) => cell
     None => return None
   }
-  let mut found : TraceWhy? = None
-  for entry in report.trace {
-    if entry.cell == cell {
-      found = Some(entry.why)
-    }
-  }
-  let why = match found {
+  let why = match why_of(report, cell) {
     Some(why) => why
     None => return None
   }
@@ -145,10 +151,41 @@ pub fn cutoff_reason(
   if !(why is TCutoff) {
     return None
   }
-  match stoppers(sheet, report).get(cell) {
-    Some((steps, stop)) => Some(reason_at(sheet, stop, steps))
-    None => None
+  // Walk *up* from the asked cell instead of building a table for every stop and
+  // walking down from all of them: the nearest stop above this cell is the stop
+  // the forward walk would have assigned it, and the walk only touches the path
+  // (a handful of cells) rather than the whole trace. Ties go to the smaller cell
+  // index, which is what the forward walk's sorted stop queue did.
+  let seen : Map[Int32, Bool] = Map([])
+  seen[cell] = true
+  let mut frontier : Array[Int32] = [cell]
+  let mut steps = 0
+  while frontier.length() > 0 && steps < TRACE_CAP {
+    let next : Array[Int32] = []
+    let mut best = -1
+    for node in frontier {
+      for p in precedent_list(sheet, node) {
+        if seen.get(p) is Some(true) {
+          continue
+        }
+        seen[p] = true
+        match why_of(report, p) {
+          Some(TInput) =>
+            if !report.changed_cells.contains(p) && (best < 0 || p < best) {
+              best = p
+            }
+          Some(TCutoff) => next.push(p)
+          _ => ()
+        }
+      }
+    }
+    steps = steps + 1
+    if best >= 0 {
+      return Some(reason_at(sheet, best, steps))
+    }
+    frontier = next
   }
+  None
 }
 
 ///|
@@ -202,4 +239,32 @@ test "a changed cell and a cell outside the sweep have no cutoff reason" {
   ignore(set_cell(full, 1, 0, "=A1+1"))
   let full_report = recompute_all(full)
   assert_true(cutoff_reason(full, full_report, 1, 0) is None)
+}
+
+///|
+/// Two stops at the same distance: the smaller cell index wins, which is what the
+/// forward walk's sorted stop queue used to decide.
+test "a tie between two stops goes to the smaller cell" {
+  let sheet = new_sheet(5, 2)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 1, 0, "=A1-A1+5"))
+  ignore(set_cell(sheet, 2, 0, "=A1-A1+7"))
+  ignore(set_cell(sheet, 3, 0, "=B1+C1"))
+  ignore(set_cell(sheet, 4, 0, "=D1+1"))
+  let report = set_cell(sheet, 0, 0, "9")
+  // D1 is one edge below two stops; E1 is two edges below both.
+  match cutoff_reason(sheet, report, 3, 0) {
+    Some(reason) => {
+      assert_eq((reason.col, reason.row), (1, 0))
+      assert_eq(reason.steps, 1)
+    }
+    None => fail("D1 should name B1")
+  }
+  match cutoff_reason(sheet, report, 4, 0) {
+    Some(reason) => {
+      assert_eq((reason.col, reason.row), (1, 0))
+      assert_eq(reason.steps, 2)
+    }
+    None => fail("E1 should name B1")
+  }
 }

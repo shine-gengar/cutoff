@@ -876,6 +876,24 @@ async function main() {
       !ringClasses[2].includes("ring"),
     JSON.stringify(ringClasses),
   );
+  // The other half of the panel: a cell *fed by* the ring holds a #CYCLE! it did
+  // not compute, and the panel has to name the ring member it came from — with the
+  // loop, not just the error's name.
+  await pick(5, 1);
+  await evaluate(`(() => {
+    document.getElementById("formula-input").value = "=B2+1";
+    document.getElementById("commit").click();
+  })()`);
+  await sleep(400);
+  const causeWhy = await text("#why");
+  check(
+    "a cell fed by the ring names the ring it came from",
+    causeWhy.includes("#CYCLE!") &&
+      causeWhy.includes("B2") &&
+      causeWhy.includes("环") &&
+      causeWhy.includes("→"),
+    `why=${causeWhy}`,
+  );
   const statsText = await text("#stats");
   check(
     "the engine reports its own bookkeeping",

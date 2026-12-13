@@ -1,6 +1,6 @@
 # 0011 · 传播报告就是那次 sweep 的 trace，不是第二遍遍历
 
-- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议；0.3.11 让 `full` 报告不再被读成停点；0.3.12 让 trace 上限自报（`trace_rows` / `trace_truncated`））
+- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议；0.3.11 让 `full` 报告不再被读成停点；0.3.12 让 trace 上限自报（`trace_rows` / `trace_truncated`）；0.3.13 把另一半因果补上：`error_source` 回答「这个错误从哪来」，环上时连带环路）
 - 影响：`cutoff/trace_report.mbt`、`cutoff/reason.mbt`（新增）、`cmd/cutoff`（`--trace`）、`webui/`（「传播报告」与「为什么」面板、回放）
 
 ## 背景

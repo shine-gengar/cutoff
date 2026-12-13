@@ -671,6 +671,11 @@ fn why_html(a : App) -> String {
           why = @engine.trace_why_name(entry.why)
         }
       }
+      // An error has its own story, and it does not need the trace: the graph
+      // alone says which cell computed it. This is the half the panel never had.
+      if @engine.error_source(a.sheet, a.sel_col, a.sel_row) is Some(src) {
+        return error_html(src)
+      }
       let rows = @engine.trace_rows(a.report)
       let truncated = @engine.trace_truncated(a.report)
       if why == "" && truncated {
@@ -1079,4 +1084,28 @@ pub fn refresh_all(a : App) -> Unit {
   render_status(a)
   sync_formula(a)
   render_toast(a)
+}
+
+///|
+/// Where the selected cell's error came from, in one sentence. The ring is quoted
+/// in path order when the error was born on a cycle, because `#CYCLE!` without
+/// the loop is a name, not an explanation.
+fn error_html(src : @engine.ErrorSource) -> String {
+  let at = @engine.cell_name(src.col, src.row)
+  let text = html_escape(src.text)
+  let code = html_escape(src.code)
+  let ring = src.ring.map(p => @engine.cell_name(p.0, p.1)).join(" → ")
+  if src.cycle {
+    if src.ring.length() == 0 {
+      "这一格在环上，值是 <code>\{code}</code>（<code>\{text}</code>）。"
+    } else if src.steps == 0 {
+      "这一格在环上，值是 <code>\{code}</code>；环是 <code>\{ring}</code>。"
+    } else {
+      "这一格的 <code>\{code}</code> 来自环上的 <code>\{at}</code>（<code>\{text}</code>，隔 \{src.steps} 跳）；环是 <code>\{ring}</code>。"
+    }
+  } else if src.steps == 0 {
+    "这一格的 <code>\{code}</code> 是它自己算出来的（<code>\{text}</code>），不是从上游收到的。"
+  } else {
+    "这个 <code>\{code}</code> 来自上游 <code>\{at}</code>（<code>\{text}</code>，隔 \{src.steps} 跳）。"
+  }
 }

@@ -11,7 +11,7 @@ node examples/node/main.mjs
 Expected output:
 
 ```
-cutoff 0.3.12 from Node (no DOM, no MoonBit toolchain)
+cutoff 0.3.13 from Node (no DOM, no MoonBit toolchain)
 after A1 = 42: visited=4 recomputed=2 skipped=2 changed=1
 A1..D1 = A1:42  B1:5  C1:6  D1:12
 trace: A1=root  B1=input_changed(same)  C1=cutoff(same)  D1=cutoff(same)

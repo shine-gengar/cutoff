@@ -64,16 +64,6 @@ fn err_json(msg : String) -> String {
 }
 
 ///|
-fn in_trace(report : RecalcReport, cell : Int32) -> Bool {
-  for i in 0..<report.trace.length() {
-    if report.trace[i].cell == cell {
-      return true
-    }
-  }
-  false
-}
-
-///|
 fn cell_json(sheet : Sheet, idx : Int32) -> String {
   jobj([
     jpair("cell", jstr(cell_name(idx % sheet.cols, idx / sheet.cols))),
@@ -107,12 +97,18 @@ fn report_json(sheet : Sheet, report : RecalcReport) -> String {
       ]),
     )
   }
+  // Membership in one map, built once: the per-edge scan this replaces was
+  // O(trace²) on a full 512-row trace, which is the common case on a big sheet.
+  let traced : Map[Int32, Bool] = Map([])
+  for i in 0..<report.trace.length() {
+    traced[report.trace[i].cell] = true
+  }
   let edges : Array[String] = []
   for i in 0..<report.trace.length() {
     let node = report.trace[i].cell
     let precs = precedent_list(sheet, node)
     for k in 0..<precs.length() {
-      if in_trace(report, precs[k]) {
+      if traced.get(precs[k]) is Some(true) {
         edges.push(
           jarr([
             jstr(cell_name(precs[k] % sheet.cols, precs[k] / sheet.cols)),
@@ -285,6 +281,38 @@ fn why_json(
 }
 
 ///|
+/// Where the asked cell's error came from, as one object. This is the other half
+/// of `why`: `why` explains a cell that was skipped, `cause` explains a cell that
+/// recomputed and holds an error.
+fn cause_json(sheet : Sheet, col : Int32, row : Int32) -> String {
+  let cell = cell_name(col, row)
+  match error_source(sheet, col, row) {
+    Some(src) =>
+      jobj([
+        jpair("kind", jstr("cause")),
+        jpair("cell", jstr(cell)),
+        jpair("error", jstr(src.code)),
+        jpair("source", jstr(cell_name(src.col, src.row))),
+        jpair("text", jstr(src.text)),
+        jpair("steps", jint(src.steps)),
+        jpair("cycle", jbool(src.cycle)),
+        jpair("ring", jarr(src.ring.map(p => jstr(cell_name(p.0, p.1))))),
+      ])
+    None =>
+      jobj([
+        jpair("kind", jstr("cause")),
+        jpair("cell", jstr(cell)),
+        jpair("error", jstr("")),
+        jpair("source", jstr("")),
+        jpair("text", jstr("")),
+        jpair("steps", jint(0)),
+        jpair("cycle", jbool(false)),
+        jpair("ring", jarr([])),
+      ])
+  }
+}
+
+///|
 /// The last sweep's `trace_csv`, for a JavaScript consumer that wants the same
 /// file the page's 「传播报告」 button downloads.
 fn trace_json(sheet : Sheet, report : RecalcReport) -> String {
@@ -355,6 +383,8 @@ fn handle(fields : Array[String]) -> String {
       field_int(fields, 1, 0),
       field_int(fields, 2, 0),
     )
+  } else if cmd == "cause" {
+    cause_json(current(), field_int(fields, 1, 0), field_int(fields, 2, 0))
   } else if cmd == "trace" {
     trace_json(current(), state_report[0])
   } else if cmd == "demo" {
@@ -430,7 +460,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.12"
+  "0.3.13"
 }
 
 ///|
@@ -480,6 +510,17 @@ test "api roundtrip" {
   assert_true(capped.contains("\"rows\":512"))
   assert_true(capped.contains("\"visited\":521"))
   assert_true(api("why\t1\t40").contains("\"trace_truncated\":true"))
+  // The other half of the panel: where an error came from.
+  ignore(api("new\t3\t2"))
+  ignore(api("set\t0\t0\t0"))
+  ignore(api("set\t1\t0\t=1/A1"))
+  ignore(api("set\t2\t0\t=B1+1"))
+  let cause = api("cause\t2\t0")
+  assert_true(cause.contains("\"error\":\"#DIV/0!\""))
+  assert_true(cause.contains("\"source\":\"B1\""))
+  assert_true(cause.contains("\"steps\":1"))
+  // A number has no cause, and the reply says so rather than inventing one.
+  assert_true(api("cause\t0\t0").contains("\"source\":\"\""))
 }
 
 ///|

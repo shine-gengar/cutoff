@@ -34,6 +34,8 @@ pub fn err_name(ErrKind) -> String
 
 pub fn error_of(Value) -> ErrKind?
 
+pub fn error_source(Sheet, Int32, Int32) -> ErrorSource?
+
 pub fn explain_cell(Sheet, Int32, Int32) -> Array[ExprStep]
 
 pub fn find_all(Sheet, String, Int32) -> Array[(Int32, Int32)]
@@ -168,6 +170,16 @@ pub enum ErrKind {
   EName
   EType
   EValue
+}
+
+pub struct ErrorSource {
+  col : Int32
+  row : Int32
+  code : String
+  text : String
+  steps : Int32
+  cycle : Bool
+  ring : Array[(Int32, Int32)]
 }
 
 pub struct ExprStep {
