@@ -313,6 +313,44 @@ fn cause_json(sheet : Sheet, col : Int32, row : Int32) -> String {
 }
 
 ///|
+/// The formula walk the 「求值过程」 panel draws: one line per subexpression with the
+/// value it produced. Same `explain_cell` the page calls, so the protocol and the
+/// panel cannot disagree about a formula.
+fn explain_json(sheet : Sheet, col : Int32, row : Int32) -> String {
+  let steps : Array[String] = []
+  for step in explain_cell(sheet, col, row) {
+    steps.push(
+      jobj([
+        jpair("text", jstr(step.text)),
+        jpair("value", jstr(step.value)),
+        jpair("depth", jint(step.depth)),
+      ]),
+    )
+  }
+  jobj([
+    jpair("kind", jstr("explain")),
+    jpair("cell", jstr(cell_name(col, row))),
+    jpair("steps", jarr(steps)),
+  ])
+}
+
+///|
+/// The ring through one cell, in path order. Empty when the cell is not on a
+/// ring — including when the ring merely *pollutes* it, which `cycle_path`
+/// already keeps apart and the protocol must not merge into one answer.
+fn cycle_json(sheet : Sheet, col : Int32, row : Int32) -> String {
+  let ring : Array[String] = []
+  for p in cycle_path(sheet, col, row) {
+    ring.push(jstr(cell_name(p.0, p.1)))
+  }
+  jobj([
+    jpair("kind", jstr("cycle")),
+    jpair("cell", jstr(cell_name(col, row))),
+    jpair("ring", jarr(ring)),
+  ])
+}
+
+///|
 /// The last sweep's `trace_csv`, for a JavaScript consumer that wants the same
 /// file the page's 「传播报告」 button downloads.
 fn trace_json(sheet : Sheet, report : RecalcReport) -> String {
@@ -385,6 +423,10 @@ fn handle(fields : Array[String]) -> String {
     )
   } else if cmd == "cause" {
     cause_json(current(), field_int(fields, 1, 0), field_int(fields, 2, 0))
+  } else if cmd == "explain" {
+    explain_json(current(), field_int(fields, 1, 0), field_int(fields, 2, 0))
+  } else if cmd == "cycle" {
+    cycle_json(current(), field_int(fields, 1, 0), field_int(fields, 2, 0))
   } else if cmd == "trace" {
     trace_json(current(), state_report[0])
   } else if cmd == "demo" {
@@ -460,7 +502,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.13"
+  "0.3.14"
 }
 
 ///|
@@ -521,6 +563,24 @@ test "api roundtrip" {
   assert_true(cause.contains("\"steps\":1"))
   // A number has no cause, and the reply says so rather than inventing one.
   assert_true(api("cause\t0\t0").contains("\"source\":\"\""))
+  // The two questions the page answered and the protocol did not: how a formula
+  // unfolds, and whether a cell is on a ring.
+  ignore(api("new\t3\t2"))
+  ignore(api("set\t0\t0\t3"))
+  ignore(api("set\t1\t0\t=A1*2"))
+  let explain = api("explain\t1\t0")
+  assert_true(explain.contains("\"kind\":\"explain\""))
+  assert_true(explain.contains("\"text\":\"A1*2\""))
+  assert_true(explain.contains("\"value\":\"6\""))
+  // A literal has nothing to expand, and an empty ring is an answer, not an error.
+  assert_true(api("explain\t0\t0").contains("\"steps\":[]"))
+  assert_true(api("cycle\t0\t0").contains("\"ring\":[]"))
+  // Two cells pointing at each other: the ring comes back in path order.
+  ignore(api("set\t0\t0\t=B1"))
+  let ring = api("cycle\t0\t0")
+  assert_true(ring.contains("\"kind\":\"cycle\""))
+  assert_true(ring.contains("\"A1\""))
+  assert_true(ring.contains("\"B1\""))
 }
 
 ///|
