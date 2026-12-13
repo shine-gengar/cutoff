@@ -17,7 +17,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The download of the toolchain has failed transiently on the Windows
+      # runner twice (setup-moonbit fetching its archive, not our code). One
+      # retry, and the job still fails if the second attempt fails too — the
+      # point is to not spend a whole run on a flake, not to hide it.
       - name: Install MoonBit toolchain
+        id: moonbit
+        continue-on-error: true
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Install MoonBit toolchain (retry once)
+        if: steps.moonbit.outcome == 'failure'
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
       - name: toolchain versions
