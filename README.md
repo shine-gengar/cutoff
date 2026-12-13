@@ -14,9 +14,9 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
 
-作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。
+作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 448 秒（包本身只有 644 KB），这几分钟里一行输出都没有——不要以为卡死了按 Ctrl+C。
 
-引擎的公开面就是下面八件事，可以直接抄（`cutoff/pkg.generated.mbti` 是完整清单）：
+引擎的公开面就是下面九件事，可以直接抄（`cutoff/pkg.generated.mbti` 是完整清单）：
 
 ```moonbit
 // 1. 建表、写格子、读报告
@@ -50,6 +50,13 @@ ignore(@cutoff.set_cell(sheet, 2, 0, "=A1-A1+5"))
 ignore(@cutoff.set_cell(sheet, 3, 0, "=C1+1"))
 let rep2 = @cutoff.set_cell(sheet, 0, 0, "41")
 let why = @cutoff.cutoff_reason(sheet, rep2, 3, 0)   // D1：停点 C1，value 5
+
+// 9. 读回来：值、它的文本、搜一格、名字、版本——「写进去之后怎么拿出来」
+let v = @cutoff.value_at(sheet, 3, 0)                 // Value：VNum / VStr / VBool / VErr / VBlank
+let shown = @cutoff.to_text(v)                        // "12"；错误给 "#DIV/0!"，空格子给 ""
+let hits = @cutoff.find_all(sheet, "41", 100)         // 文本或显示值命中，最多 100 个
+let names = @cutoff.names_of(sheet)                   // 已定义的名字，数组里的顺序稳定
+let ver = @cutoff.version()                           // "0.3.15"
 ```
 
 另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值，`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
