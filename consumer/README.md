@@ -13,15 +13,24 @@ moon add shine-gengar/cutoff
 moon run --target wasm-gc .     # consumer ok · cutoff <version>
 ```
 
-`main.mbt` only uses API the README advertises: one cell and its report, a batch,
-a named range, `explain_cell`, `cycle_path`, `slice_csv`, `lint_sheet`,
-`sheet_stats`, `find_all`, `version` — each with an assertion, so a package that
-drops a symbol fails here.
+`moon add` 之后这三个模板其实**本地就有了**：发布包里带着 `consumer/`（`.mooncakes/shine-gengar/cutoff/consumer/main.mbt.in` 等四个文件），所以 `cp` 那三行只在你手上没有发布包时才需要。
+
+`main.mbt` only uses API the README shows (its items 1–9): one cell and its
+report, a batch, a named range, `explain_cell`, `cycle_path`, `slice_csv`,
+`lint_sheet`, `sheet_stats`, `find_all`, `version` — each with an assertion, so a
+package that drops a symbol fails here.
 
 Two things it pins down that are easy to get wrong when documenting:
 
 - `moon add` writes the **dependency** into `moon.mod`; the **package import**
   in `moon.pkg` (`import { "shine-gengar/cutoff/cutoff" @cutoff }`) is the
   consumer's own line. The README says so; this file would fail if it did not.
-- the target is explicit (`--target wasm-gc`): wasm-gc needs no C compiler, so
-  the check runs anywhere the MoonBit toolchain does.
+- the target is explicit (`--target wasm-gc`) to make the check independent of any
+  default: `moon.mod.in` already pins `preferred_target = "wasm-gc"`, so a bare
+  `moon run .` works too on a machine without a C compiler, but CI spells the
+  target out so a change to that default cannot silently move the job onto the
+  native backend.
+- the last two output lines are deliberately different: `consumer ok · cutoff …`
+  is for a human, `PASS <version>` is for scripts — U+00B7 is mangled by a GBK
+  console, and a gate that grepped the pretty line would fail on Windows for a
+  reason that has nothing to do with the engine.

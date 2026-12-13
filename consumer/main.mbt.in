@@ -1,10 +1,14 @@
 // A consumer's-eye view of the published package.
 //
-// Everything below is API the README advertises, exercised the way someone who
-// has only read the README would: `moon add shine-gengar/cutoff`, import the
+// Everything below is API the README shows (items 1–9), exercised the way someone
+// who has only read the README would: `moon add shine-gengar/cutoff`, import the
 // package, call it. CI copies this file into an empty directory and runs it
-// against the *published* version, so a package that is missing a file, a
-// symbol or a doc line fails here rather than in someone else's project.
+// against the *published* version, so a package that is missing a file, a symbol
+// or a doc line fails here rather than in someone else's project.
+//
+// The last two lines are deliberate: the `·` line is for a human, the `PASS` line
+// is for scripts — a GBK console mangles U+00B7, and a gate that greps the pretty
+// line would fail on Windows for a reason that has nothing to do with the engine.
 
 ///|
 fn want(cond : Bool, what : String) -> Unit raise {
@@ -69,4 +73,5 @@ fn main {
   }
 
   println("consumer ok · cutoff " + @cutoff.version())
+  println("PASS " + @cutoff.version())
 }
