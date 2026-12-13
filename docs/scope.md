@@ -72,10 +72,11 @@
 2. **判据语义**：上一版列的三处已经查完 Excel。`>` 撞上**普通文本**（含空串）不该数——我们与 Excel 一致，他们不一致（[PhpSpreadsheet #5144](https://github.com/PHPOffice/PhpSpreadsheet/pull/5144) 是同一条证据）；`=MIN()` 这类零实参聚合 Excel 根本不允许输入，所以是「两种默认值」而非对错，保持 `0`；省略实参已按文本/非文本分开（`=LEFT(,1)` 空串、`=SUM(,1)` 为 1、`=IF(,1,2)` 取假支）。**这一处也已经改了（0.3.1）**：数字判据现在把能解析成数字的文本按数字比（`=COUNTIF(A1:B1,">0")`，A1=`=TRIM("2")`，现在 2，与 Excel 一致），这是判据语言里唯一一次强转，`=A1+1` 仍然拒绝文本；四条判定都钉在 `cutoff/criteria_wbtest.mbt` 里；
 3. **区间索引换区间树。** 已经有数字了：`moon bench` 的「1 万条矩形上改写一条」是 **2.66 µs**（[`docs/performance.md`](performance.md) 那张表，2026-12 复跑 2.73 µs），所以**不是「还没到量级」，是量到了但还不够痛**；换树的触发条件写在那一节末尾：一次装入上万条矩形出现在交互路径上，或 `ranges_of` 让某次 `set_cell` 超过 50 µs。替换点在 [ADR-0008](adr/0008-known-limits-and-where-to-change.md)。
 
-这一版新做完的五条，细节写在这里：
+这一版新做完的六条，细节写在这里：
 
 - **粘贴与拖拽填充**：`Ctrl+V` 落一块、拖右下角手柄填充、`Delete` 清一块，都是一次扫描加一条撤销记录，`ui smoke` 九条断言守着（含「填充公式时相对引用怎么平移」）。数字不拖拽递推而是循环复制：`1, 2` 不会变成 `3, 4`，插值是对意图的猜测；
 - **把对拍从「报告」变成「门禁」**：`interop/main.mbt.in` 末尾把报告里每个数字拼成一行，与记录值比对，动一个 CI 就红。守的不是一致率，是「记录过的差异不许悄悄变」。
 - **命名区间（0.3.0）**：`=SUM(预算)` 能用了。上一版这一堆写着「要做得分五处」，最后落的方案是**解析前替换**：`install_cell` 先把名字换成区间的 A1 文本再交给解析器，于是依赖、环、增量、溯源、切片全都不用改，求值器一行没动（[ADR-0010](adr/0010-named-ranges-by-substitution.md)）。代价转移到名字编辑上：定义/删除会重装提到它的格子并重算一次。控制台多了名称框（框选 → 起名 → 定义），名字写进页面的元信息行，并随 localStorage 一起保存与恢复。`cutoff/names_wbtest.mbt` 七条与本机浏览器探针八条守着。
 - **传播报告（0.3.8）**：`trace_csv(sheet, report)` 把一次重算的逐格 trace 导成 `cell,why,value,text,changed`，命令行是 `--trace`，页面是工具栏的「传播报告」。它直接读 `RecalcReport`，不另走一遍图，所以文件与子图、计数不会互相矛盾；`changed=no` 落在 `input_changed` 的行上时，那一行就是传播停下来的地方（[ADR-0011](adr/0011-trace-report-is-the-trace.md)）。
 - **因果解释（0.3.9）**：`cutoff_reason(sheet, report, col, row)` 把「为什么这一格被跳过」变成结构化答案（停点、公式、值、隔几跳），`trace_csv` 多一列 `stopped_by`；页面选中灰格时右侧直接写「上游 B1 重算后仍是 5（`=A1-A1+5`）」，工具栏「回放传播」按 trace 顺序用 12 步走完这次重算；对拍页的 382 格分歧有逐行清单（`disagreements.html`，可按类别/函数/格筛）；`examples/node` 用同一份 JS 产物在 Node 里跑出 `visited=4 recomputed=2 skipped=2`。
+- **JS 协议补齐（0.3.10）**：`cutoff_api` 新增 `why` / `trace` 命令，`report_json` 的每个 node 多一列 `stopped_by`；Node 示例现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`，页面外也能问「为什么停」。

@@ -12,6 +12,11 @@
 let state_cell : Array[Sheet] = [new_sheet(12, 14)]
 
 ///|
+/// The report of the last mutation on `state_cell`, so `why` and `trace` can
+/// answer without running a sweep of their own.
+let state_report : Array[RecalcReport] = [empty_report()]
+
+///|
 fn current() -> Sheet {
   state_cell[0]
 }
@@ -87,12 +92,18 @@ fn report_json(sheet : Sheet, report : RecalcReport) -> String {
     values.push(cell_json(sheet, report.changed_cells[i]))
   }
   let nodes : Array[String] = []
+  let stops = stoppers(sheet, report)
   for i in 0..<report.trace.length() {
     let e = report.trace[i]
+    let stopped = match stops.get(e.cell) {
+      Some((_, stop)) => cell_name(stop % sheet.cols, stop / sheet.cols)
+      None => ""
+    }
     nodes.push(
       jobj([
         jpair("cell", jstr(cell_name(e.cell % sheet.cols, e.cell / sheet.cols))),
         jpair("why", jstr(trace_why_name(e.why))),
+        jpair("stopped_by", jstr(stopped)),
       ]),
     )
   }
@@ -164,6 +175,7 @@ fn demo_json(name : String) -> String {
   ignore(load_cells(sheet, spec.2))
   let report = recompute_all(sheet)
   state_cell[0] = sheet
+  state_report[0] = report
   jobj([
     jpair("kind", jstr("demo")),
     jpair("cols", jint(cols)),
@@ -200,6 +212,7 @@ fn bulk_json(fields : Array[String]) -> String {
   ignore(load_cells(sheet, pairs))
   let report = recompute_all(sheet)
   state_cell[0] = sheet
+  state_report[0] = report
   jobj([
     jpair("kind", jstr("bulk")),
     jpair("cols", jint(cols)),
@@ -236,6 +249,50 @@ fn provenance_json(sheet : Sheet, col : Int32, row : Int32) -> String {
 }
 
 ///|
+/// Why a cell was skipped, as JSON: `stopped` says whether there is a stop,
+/// `stop` names it, and `steps` is the distance from the asked cell.
+fn why_json(
+  sheet : Sheet,
+  report : RecalcReport,
+  col : Int32,
+  row : Int32,
+) -> String {
+  let cell = cell_name(col, row)
+  match cutoff_reason(sheet, report, col, row) {
+    Some(reason) =>
+      jobj([
+        jpair("kind", jstr("why")),
+        jpair("cell", jstr(cell)),
+        jpair("stopped", jbool(true)),
+        jpair("stop", jstr(cell_name(reason.col, reason.row))),
+        jpair("text", jstr(reason.text)),
+        jpair("value", jstr(reason.value)),
+        jpair("steps", jint(reason.steps)),
+      ])
+    None =>
+      jobj([
+        jpair("kind", jstr("why")),
+        jpair("cell", jstr(cell)),
+        jpair("stopped", jbool(false)),
+        jpair("stop", jstr("")),
+        jpair("text", jstr("")),
+        jpair("value", jstr("")),
+        jpair("steps", jint(0)),
+      ])
+  }
+}
+
+///|
+/// The last sweep's `trace_csv`, for a JavaScript consumer that wants the same
+/// file the page's 「传播报告」 button downloads.
+fn trace_json(sheet : Sheet, report : RecalcReport) -> String {
+  jobj([
+    jpair("kind", jstr("trace")),
+    jpair("csv", jstr(trace_csv(sheet, report))),
+  ])
+}
+
+///|
 fn handle(fields : Array[String]) -> String {
   let cmd = fields[0]
   if cmd == "new" {
@@ -245,6 +302,7 @@ fn handle(fields : Array[String]) -> String {
     let safe_cols = shape.0
     let safe_rows = shape.1
     state_cell[0] = new_sheet(safe_cols, safe_rows)
+    state_report[0] = empty_report()
     jobj([
       jpair("kind", jstr("new")),
       jpair("cols", jint(safe_cols)),
@@ -258,6 +316,7 @@ fn handle(fields : Array[String]) -> String {
       field_int(fields, 2, 0),
       field_text(fields, 3),
     )
+    state_report[0] = report
     report_json(sheet, report)
   } else if cmd == "get" {
     let sheet = current()
@@ -271,6 +330,7 @@ fn handle(fields : Array[String]) -> String {
   } else if cmd == "full" {
     let sheet = current()
     let report = recompute_all(sheet)
+    state_report[0] = report
     report_json(sheet, report)
   } else if cmd == "cells" {
     let sheet = current()
@@ -283,6 +343,15 @@ fn handle(fields : Array[String]) -> String {
   } else if cmd == "prov" {
     let sheet = current()
     provenance_json(sheet, field_int(fields, 1, 0), field_int(fields, 2, 0))
+  } else if cmd == "why" {
+    why_json(
+      current(),
+      state_report[0],
+      field_int(fields, 1, 0),
+      field_int(fields, 2, 0),
+    )
+  } else if cmd == "trace" {
+    trace_json(current(), state_report[0])
   } else if cmd == "demo" {
     demo_json(field_text(fields, 1))
   } else if cmd == "bulk" {
@@ -354,7 +423,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.9"
+  "0.3.10"
 }
 
 ///|
@@ -371,6 +440,17 @@ test "api roundtrip" {
   assert_true(report.length() > 10)
   let cells = api("cells")
   assert_true(cells.length() > 10)
+  // A cutoff plus its downstream: the JSON protocol can explain it too.
+  ignore(api("set\t2\t0\t=A1-A1+5"))
+  ignore(api("set\t3\t0\t=C1+1"))
+  ignore(api("set\t0\t0\t5"))
+  let why = api("why\t3\t0")
+  assert_true(why.contains("\"stopped\":true"))
+  assert_true(why.contains("\"stop\":\"C1\""))
+  assert_true(why.contains("\"steps\":1"))
+  let trace = api("trace")
+  assert_true(trace.contains("\"kind\":\"trace\""))
+  assert_true(trace.contains("D1,cutoff"))
 }
 
 ///|

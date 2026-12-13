@@ -1,6 +1,6 @@
 # 0011 · 传播报告就是那次 sweep 的 trace，不是第二遍遍历
 
-- 状态：已采纳（0.3.8；0.3.9 追加 `cutoff_reason` 与 `stopped_by`）
+- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议）
 - 影响：`cutoff/trace_report.mbt`、`cutoff/reason.mbt`（新增）、`cmd/cutoff`（`--trace`）、`webui/`（「传播报告」与「为什么」面板、回放）
 
 ## 背景
@@ -36,6 +36,8 @@
 - `cutoff/trace_report.mbt` 两条：一条钉住「传播在 B1 停下」的完整 CSV（`A1,root,5,5,yes,` / `B1,input_changed,1,=A1-A1+1,no,B1` / `C1,cutoff,2,=B1+1,no,B1`），一条钉住带逗号与双引号的文本字段仍是一列；
 - `cutoff/reason.mbt` 两条：B1 是停点（`steps=0`），C1 与 J1 都指回 B1（`steps=1` / `8`），A1 是触发格没有 reason；变化过的格与不在 trace 里的格也没有；
 - `consumer/main.mbt.in` 在空目录 `moon add` 后调用 `cutoff_reason`，验证发布包里它真的可用；
+- `cutoff/api.mbt` 的 `api roundtrip` 追加 `why` / `trace`：D1 被跳过时 `stop=C1`、`steps=1`，`trace` 的 CSV 含 `D1,cutoff`；`report_json` 的 node 带 `stopped_by`；
+- `examples/node/main.mjs` 在 CI 里直接调用 `why\t2\t0`，打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`，证明页面外也能问「为什么停」；
 - `criteria_wbtest.mbt` 里数字文本判据的用例改用文档中的原式 `=TRIM("2")`，让 `docs/interop.md` C 类那一行的数字有测试托底；
 - 本机浏览器探针 `verify_trace.py` 十八项：落地页（12 格 trace：A1 是 root、B1 重算但没变、C1…J1 与 B3/C3 都是 cutoff）、发票页编辑 B2 后（B2 root、D2 与 D7 跟着变、E2 重算但值没变），以及文件行数与提示里的 `visited` 一致；
 - 本机浏览器探针 `verify_why_replay.py` 十二项：C1 的「为什么」面板点名 B1 与 `=A1-A1+5`，B1 说「重算后仍是 5」，A1 是触发格；回放 12 步后停在 `重算 2 · 跳过 10`；

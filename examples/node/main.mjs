@@ -48,3 +48,9 @@ console.log(
     .map((node) => `${node.cell}=${node.why}${changed.has(node.cell) ? "" : "(same)"}`)
     .join("  "),
 );
+
+// The JSON protocol can answer the causal question too, not just the page.
+const why = api("why\t2\t0");
+console.log(`why C1 -> ${why.stop} (${why.text}, ${why.value}, ${why.steps} hop)`);
+const trace = api("trace").csv.trim().split("\n");
+console.log(trace.slice(0, 3).join("\n"));

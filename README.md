@@ -6,7 +6,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 ![cutoff 演示](docs/demo.gif)
 
-> 上面这段是脚本生成的：`node scripts/make-demo-gif.mjs` 用无头浏览器驱动真实页面截帧，再用 Pillow 合成 GIF。改了界面就重跑，不会出现截图与代码对不上的情况。
+> 上面这段是脚本生成的：`node scripts/make-demo-gif.mjs` 用无头浏览器驱动真实页面截帧，再用 Pillow 合成 GIF（每帧带一行字幕）。改了界面就重跑，不会出现截图与代码对不上的情况。
 
 **[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；剩下 382 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面；每一格都在 [`disagreements.html`](https://shine-gengar.github.io/cutoff/disagreements.html) 里可筛：382 行，按类别 / 函数 / 格查。
 
@@ -52,7 +52,7 @@ let rep2 = @cutoff.set_cell(sheet, 0, 0, "41")
 let why = @cutoff.cutoff_reason(sheet, rep2, 3, 0)   // D1：停点 C1，value 5
 ```
 
-另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。
+另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。
 
 ```bash
 moon test                    # 111 个测试

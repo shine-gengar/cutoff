@@ -770,6 +770,19 @@ kbd {
   min-height: 44px;
 }
 
+/* The why panel is prose, not a list of rows: normal flow so the sentence and
+   its inline code wrap together instead of each node becoming a grid item. */
+.why {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.why code {
+  color: var(--text);
+  font-family: var(--mono);
+}
+
 .prov .item {
   display: flex;
   justify-content: space-between;

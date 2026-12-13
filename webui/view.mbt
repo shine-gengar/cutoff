@@ -185,10 +185,10 @@ pub fn shell_html(version : String) -> String {
     "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p><p class=\"ring-note\" id=\"ring-note\"></p><p class=\"ring-note\" id=\"replay-note\"></p></section>",
   )
   sb.write_string(
-    "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol><p class=\"lint\" id=\"lint\"></p></section>",
+    "<section class=\"panel\"><h2>为什么 <span class=\"meta\" id=\"why-cell\"></span></h2><div class=\"why\" id=\"why\"></div></section>",
   )
   sb.write_string(
-    "<section class=\"panel\"><h2>为什么 <span class=\"meta\" id=\"why-cell\"></span></h2><div class=\"prov\" id=\"why\"></div></section>",
+    "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol><p class=\"lint\" id=\"lint\"></p></section>",
   )
   sb.write_string(
     "<section class=\"panel\"><h2>溯源 <span class=\"meta\" id=\"prov-cell\"></span></h2><div class=\"prov\" id=\"prov\"></div></section>",

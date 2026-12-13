@@ -116,7 +116,7 @@ const send = (method, params = {}) =>
 
 let frame = 0;
 const shots = [];
-async function shot(label, durationMs) {
+async function shot(label, durationMs, caption = "") {
   frame += 1;
   const name = `${String(frame).padStart(2, "0")}-${label}.png`;
   const path = join(framesDir, name);
@@ -127,7 +127,7 @@ async function shot(label, durationMs) {
   });
   const { writeFileSync } = await import("node:fs");
   writeFileSync(path, Buffer.from(res.data, "base64"));
-  shots.push({ path, durationMs });
+  shots.push({ path, durationMs, caption });
   console.log(`  frame ${name} (${durationMs} ms)`);
 }
 
@@ -152,44 +152,34 @@ try {
   });
 
   console.log("capturing");
-  // Start from a sheet that has already been edited once, so the first frame is
-  // the interesting state (2 recomputed / 10 skipped) and not the initial full
-  // pass, which would read as "13 recomputed" and confuse the point.
+  // A story in five frames: the cutoff landing, the causal "why" panel, the
+  // 12-step replay (mid and end), the 382-row disagreement table, and the
+  // interop report. Every frame is the real page at the same viewport.
   await send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/?demo=chain&edit=A1=42` });
   await sleep(2400);
-  await shot("cutoff", 2000);
-
-  // Open the editor on A1 again and commit a different input.
-  await dblclick('td[data-c="0"][data-r="0"]');
+  await click('td[data-c="2"][data-r="0"]');
   await sleep(350);
-  await shot("editing", 1100);
-  await evaluate(`document.querySelector("td.editing input").value = "99"`);
-  await evaluate(
-    `document.querySelector("td.editing input").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))`,
-  );
-  await sleep(500);
-  await shot("recomputed", 1800);
+  await shot("why", 2600, "点 C1：为什么被跳过——上游 B1 重算后仍是 5");
 
-  // Undo brings the old value back, redo re-applies it.
-  await evaluate(
-    `document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"z",ctrlKey:true,bubbles:true}))`,
-  );
-  await sleep(450);
-  await shot("undo", 1300);
-  await evaluate(
-    `document.body.dispatchEvent(new KeyboardEvent("keydown",{key:"y",ctrlKey:true,bubbles:true}))`,
-  );
-  await sleep(450);
+  await click("#replay");
+  await sleep(900);
+  await shot("replay", 1800, "回放传播：逐格亮起，2 格重算、10 格跳过");
+  await sleep(3000);
+  await shot("replay-end", 2200, "停在 B1：重算 2 · 跳过 10");
 
-  // Full recompute against the incremental edit.
-  await click("#compare");
-  await sleep(600);
-  await shot("compare", 2000);
+  await send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/disagreements.html` });
+  await sleep(1200);
+  await evaluate(`(() => {
+    const s = document.getElementById("cls");
+    s.value = "number differs";
+    s.dispatchEvent(new Event("change"));
+  })()`);
+  await sleep(300);
+  await shot("rows", 2600, "382 格对拍分歧，逐行可筛");
 
-  // Error injection: the cycle is visible in the grid and in the graph.
-  await click('[data-inject="cycle"]');
-  await sleep(700);
-  await shot("cycle", 2200);
+  await send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/interop.html` });
+  await sleep(1200);
+  await shot("interop", 2400, "93.6% 一致；每一格都归了类");
 } catch (err) {
   console.error(`capture failed: ${err.message}`);
   ws.close();
