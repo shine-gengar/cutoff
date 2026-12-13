@@ -277,6 +277,8 @@ fn apply_group(edits : Array[(Int32, Int32, String)], op : String) -> Unit {
   a.last_ms = now_ms() - t0
   a.has_cmp = false
   a.report = rep
+  a.replay_gen = a.replay_gen + 1
+  a.replaying = false
   push_log(
     a,
     op,
@@ -507,6 +509,8 @@ fn compare() -> Unit {
   let full = @engine.recompute_all(a.sheet)
   let full_ms = now_ms() - t1
   a.report = inc
+  a.replay_gen = a.replay_gen + 1
+  a.replaying = false
   a.last_ms = inc_ms
   a.has_cmp = true
   a.cmp_inc_ms = inc_ms
@@ -596,6 +600,8 @@ fn define_name() -> Unit {
   let failure = try {
     let rep = @engine.set_name(a.sheet, name, c1, r1, c2, r2)
     a.report = rep
+    a.replay_gen = a.replay_gen + 1
+    a.replaying = false
     a.has_cmp = false
     a.last_ms = 0.0
     push_log(
@@ -638,6 +644,8 @@ fn remove_named() -> Unit {
     return
   }
   if @engine.remove_name(a.sheet, name) {
+    a.replay_gen = a.replay_gen + 1
+    a.replaying = false
     toast("已删除名称 \{name}")
     refresh_all(a)
     schedule_save(a)
@@ -712,6 +720,8 @@ fn open_slice() -> Unit {
   a.undo = []
   a.redo = []
   a.report = rep
+  a.replay_gen = a.replay_gen + 1
+  a.replaying = false
   a.log = []
   a.has_cmp = false
   a.last_ms = -1.0
@@ -792,6 +802,8 @@ fn import_text(text : String) -> Unit {
   a.sel_row = 0
   a.col_offset = 0
   a.report = rep
+  a.replay_gen = a.replay_gen + 1
+  a.replaying = false
   a.log = []
   a.has_cmp = false
   a.last_ms = -1.0

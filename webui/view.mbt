@@ -631,7 +631,29 @@ pub fn render_side(a : App) -> Unit {
 /// Why the selected cell took part in the sweep, in one sentence. This is the
 /// report's own trace plus `cutoff_reason`: a skipped cell names the upstream
 /// cell that recomputed and kept its value, which is the stop.
+///
+/// A full recompute is a different story: every formula was forced, so there is
+/// no skip to explain and `cutoff_reason` deliberately declines to invent one.
 fn why_html(a : App) -> String {
+  if a.report.full {
+    let cell = a.sel_row * a.sheet.cols + a.sel_col
+    let mut why = ""
+    for entry in a.report.trace {
+      if entry.cell == cell {
+        why = @engine.trace_why_name(entry.why)
+      }
+    }
+    if why == "" {
+      return "整表重算：这一格不是公式，没有参与这一次求值。"
+    }
+    if why == "cycle" {
+      return "整表重算：这一格在环上，值是 <code>#CYCLE!</code>。"
+    }
+    if a.report.changed_cells.contains(cell) {
+      return "整表重算（每个公式都算了一遍）：这一格重算了，值变了；它没有被「跳过」，所以没有传播停点。"
+    }
+    return "整表重算（每个公式都算了一遍）：这一格重算了，值没变；它没有被「跳过」，所以没有传播停点。"
+  }
   match @engine.cutoff_reason(a.sheet, a.report, a.sel_col, a.sel_row) {
     Some(reason) => {
       let at = @engine.cell_name(reason.col, reason.row)

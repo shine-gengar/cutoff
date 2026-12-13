@@ -296,6 +296,25 @@ async function main() {
     `note=${replayNote} done=${replayDone}`,
   );
 
+  // A demo load is a full recompute: every formula was forced, so nothing was
+  // skipped and the why panel must say that rather than name a stop that never
+  // happened. This is the ?demo= path, which applies no edit afterwards.
+  navigation.length = 0;
+  const chainLoad = waitForLoad();
+  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/?demo=chain` });
+  await chainLoad;
+  await waitFor(gridReady);
+  await sleep(300);
+  const fullCounters = await text("#counters");
+  await evaluate(`document.querySelector('td[data-c="2"][data-r="0"]').click()`);
+  await sleep(250);
+  const fullWhy = await text("#why");
+  check(
+    "a full recompute says nothing was skipped",
+    fullWhy.includes("整表重算") && fullWhy.includes("没有传播停点"),
+    `why=${fullWhy} counters=${fullCounters}`,
+  );
+
   // --- load the invoice scenario -------------------------------------------
   navigation.length = 0;
   const loaded = waitForLoad();
@@ -918,6 +937,31 @@ async function main() {
     "the report page rendered its sections",
     narrowReport.sections >= 10,
     `h2=${narrowReport.sections}`,
+  );
+
+  // The 382-row list is a page of its own: all rows are in the document, and the
+  // class filter is what makes the list usable rather than a wall.
+  const rowsLoad = waitForLoad();
+  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/disagreements.html` });
+  await rowsLoad;
+  await sleep(400);
+  const disagreementRows = await evaluate(`document.querySelectorAll("tbody tr").length`);
+  check(
+    "the 382-row page lists every disagreement",
+    disagreementRows === 382,
+    `rows=${disagreementRows}`,
+  );
+  await evaluate(`(() => {
+    const s = document.getElementById("cls");
+    s.value = "number differs";
+    s.dispatchEvent(new Event("change"));
+  })()`);
+  await sleep(200);
+  const filteredRows = await text("#count");
+  check(
+    "the row filter keeps only the numeric class",
+    filteredRows.includes("15 / 382"),
+    `count=${filteredRows}`,
   );
 
   ws.close();

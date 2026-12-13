@@ -57,6 +57,11 @@ fn push_edge(
 /// frontier itself. The walk only follows edges the sweep used (`trace_edges`),
 /// so it cannot invent a cause the engine did not have.
 fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] {
+  // A full recompute has no frontier: every formula was forced, so an unchanged
+  // cell is not a stop, it is just a cell that produced the same value again.
+  if report.full {
+    return Map([])
+  }
   let why : Map[Int32, TraceWhy] = Map([])
   let changed : Map[Int32, Bool] = Map([])
   for entry in report.trace {
@@ -127,6 +132,12 @@ pub fn cutoff_reason(
     Some(why) => why
     None => return None
   }
+  // Forced work is not stopped work: in a full recompute `TInput` only means
+  // "recomputed, not a root", so an unchanged cell would otherwise be read as a
+  // stop that never happened.
+  if report.full {
+    return None
+  }
   if why is TInput {
     let changed = report.changed_cells.contains(cell)
     return if changed { None } else { Some(reason_at(sheet, cell, 0)) }
@@ -180,4 +191,15 @@ test "a changed cell and a cell outside the sweep have no cutoff reason" {
   let report = set_cell(sheet, 0, 0, "2")
   assert_true(cutoff_reason(sheet, report, 1, 0) is None)
   assert_true(cutoff_reason(sheet, report, 3, 1) is None)
+  // A cycle is not a cutoff, and a full recompute has no cutoff cells.
+  let cyclic = new_sheet(2, 2)
+  ignore(set_cell(cyclic, 0, 0, "=B1"))
+  ignore(set_cell(cyclic, 1, 0, "=A1"))
+  let cyclic_report = recompute_all(cyclic)
+  assert_true(cutoff_reason(cyclic, cyclic_report, 0, 0) is None)
+  let full = new_sheet(2, 2)
+  ignore(set_cell(full, 0, 0, "1"))
+  ignore(set_cell(full, 1, 0, "=A1+1"))
+  let full_report = recompute_all(full)
+  assert_true(cutoff_reason(full, full_report, 1, 0) is None)
 }

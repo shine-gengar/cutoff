@@ -361,16 +361,15 @@ fn handle(fields : Array[String]) -> String {
   } else if cmd == "name" {
     let sheet = current()
     let failure = try {
-      ignore(
-        set_name(
-          sheet,
-          field_text(fields, 1),
-          field_int(fields, 2, 0),
-          field_int(fields, 3, 0),
-          field_int(fields, 4, 0),
-          field_int(fields, 5, 0),
-        ),
+      let report = set_name(
+        sheet,
+        field_text(fields, 1),
+        field_int(fields, 2, 0),
+        field_int(fields, 3, 0),
+        field_int(fields, 4, 0),
+        field_int(fields, 5, 0),
       )
+      state_report[0] = report
       None
     } catch {
       e => Some(e)
@@ -381,7 +380,10 @@ fn handle(fields : Array[String]) -> String {
     }
   } else if cmd == "unname" {
     let sheet = current()
-    ignore(remove_name(sheet, field_text(fields, 1)))
+    match remove_name_report(sheet, field_text(fields, 1)) {
+      Some(report) => state_report[0] = report
+      None => ()
+    }
     names_json(sheet)
   } else if cmd == "ping" {
     jobj([jpair("kind", jstr("pong")), jpair("gen", jint(current().gen))])
@@ -423,7 +425,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.10"
+  "0.3.11"
 }
 
 ///|
@@ -451,6 +453,14 @@ test "api roundtrip" {
   let trace = api("trace")
   assert_true(trace.contains("\"kind\":\"trace\""))
   assert_true(trace.contains("D1,cutoff"))
+  // Name edits also update the report `why` / `trace` read: after removing the
+  // name, C1 must be in the removal sweep as a parse error.
+  ignore(api("name\t预算\t0\t0\t0\t0"))
+  ignore(api("set\t2\t0\t=预算"))
+  ignore(api("unname\t预算"))
+  let after = api("trace")
+  assert_true(after.contains("C1"))
+  assert_true(after.contains("#PARSE!"))
 }
 
 ///|

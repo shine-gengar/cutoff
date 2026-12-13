@@ -33,8 +33,12 @@
 | 25 | 一张只有一条 `SUM` 的表，改那一格比在一万条矩形的表上改一条还慢（**5.9 µs vs 1.8 µs**）：墓碑一多，压缩每 64 次按键就重建一次整个 `ranges_of`，而它是 O(格子数) | **自己的基准互相打架**：`bench_engine_wbtest` 里两个场景的绝对值不符合直觉，一层层缩小表格尺寸后定位到压缩路径（不是对拍、也不是测试） | `compact_ranges` 改成只清理「拥有矩形的格子」再重填，重建 O(活矩形 + 列数)；新增基准「rewrite the only rectangle on a 100k-cell sheet」；随 0.3.2 发布，3.1× |
 | 26 | 命名区间的公式在「求值过程」里**一条步骤都没有**：`explain_cell` 与 `lint` 都直接解析原始文本，`=SUM(预算)` 对它们而言是解析错误，于是面板空白、体检也不看这类公式 | **扩充示例时发现的**：`examples/recalc` 加了一节命名区间，打印出来只有一行名字、没有任何步骤 | `explain.mbt` / `lint.mbt` 改成先 `expand_names` 再解析（与 `install_cell` 同一份文本）；`names_wbtest` 的「the trace parses through a name」守着；随 0.3.4 发布 |
 | 27 | `docs/interop.md` 与 `web/interop.html` 的 C 类那一行还写着 `cutoff=[1]`，而 0.3.1 起引擎给 `2`——同一行的判定已经写着「两边都是 2」，表格与判定自相矛盾 | 本轮把文档里的最小复现逐条交给 `cmd/cutoff`：`A1==TRIM("2") B1=5 C1==COUNTIF(A1:B1,">0")` 打出 2 | 数字文本判据改由 `criteria_wbtest` 的 `=TRIM("2")` 用例钉住（之前只钉了 `="2"`）；对拍页两处数字改成 2；同一轮还发现页首 lead 的 `cutoff@0.1.7` 停在更早的版本，也改成当时的发布版。这条同时说明文档里的数字没有自动门禁，只能靠发布前逐条复现 |
+| 28 | 一张刚载入的表（整表重算）选中 `C1`，「为什么」说「上游 B1 重算后仍是 5，传播在那里停住」——**根本没停过**，整表重算把每个公式都算了一遍；`cutoff_reason` 把 `TInput`（重算、非根）当成停点，而两种扫描里这个标记的含义不同 | 给 `cutoff_reason` 补「整表重算」用例时断言先红（`cutoff_reason(full, full_report, 1, 0) is None` 为假） | `stoppers` 与 `cutoff_reason` 对 `report.full` 直接返回空 / `None`，`why_html` 改说「整表重算，没有传播停点」；`reason.mbt` 的用例加了环与整表两种非停点，`ui smoke` 的「a full recompute says nothing was skipped」在真浏览器里断言（`跳过 0` + 文案）；随 0.3.11 发布 |
+| 29 | 改名 / 删除名字之后「回放传播」仍然停在旧的那次 trace 上，一步一步走的是已经不存在的扫描（同样的按钮在学习路径上会给人错的因果） | 读 `apply_group` 与 `define_name` 的分支时发现的：有的路径清了 `replaying`，有的没清 | 两处结构变更都递增 `replay_gen` 并关掉回放，`ui smoke` 的「the replay ends on the same counters」仍在，改名路径由名称框那几条断言覆盖；随 0.3.11 发布 |
 
 ## 从这张表里能看出的三件事
+
+
 
 1. **差分对拍是最赚钱的一条**（第 1–3 条）。它不是「多一个测试」，而是一个能做判决的对照物：引擎和朴素实现不一致时，不需要讨论谁看起来更对。
 2. **三次是「测量推翻了假设」**（第 6、10、13 条）。这几条都不是功能缺失，而是「一直以为没问题的地方其实有问题」；它们的共同点是先有一个数字，再有结论。

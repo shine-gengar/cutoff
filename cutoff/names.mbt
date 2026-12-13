@@ -263,17 +263,25 @@ pub fn set_name(
 }
 
 ///|
+/// The report a name removal produced, if the name existed. `api` needs it so
+/// the JSON protocol's `why` / `trace` see the same sweep; the public Bool
+/// wrapper below keeps the old signature.
+fn remove_name_report(sheet : Sheet, name : String) -> RecalcReport? {
+  let key = name_key(name)
+  match sheet.names.remove_and_get(key) {
+    None => None
+    Some(_) => Some(reinstall_name_users(sheet, key))
+  }
+}
+
+///|
 /// Removes a name. Cells that used it keep their text and become `#PARSE!`
 /// again — the text now says `=SUM(预算)` and 预算 is not a reference, which is
 /// the same answer Excel gives for a name it cannot find.
 pub fn remove_name(sheet : Sheet, name : String) -> Bool {
-  let key = name_key(name)
-  match sheet.names.remove_and_get(key) {
+  match remove_name_report(sheet, name) {
+    Some(_) => true
     None => false
-    Some(_) => {
-      ignore(reinstall_name_users(sheet, key))
-      true
-    }
   }
 }
 
