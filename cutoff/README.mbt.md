@@ -28,6 +28,10 @@ let report = recompute_all(sheet)
 // 这次重算逐格的账本：cell,why,value,text,changed,stopped_by
 let trace = trace_csv(sheet, report)
 
+// trace 有 512 格上限：trace_rows / trace_truncated 告诉你手里是整次扫描还是它的前缀
+let rows = trace_rows(report)
+let partial = trace_truncated(report)
+
 // 被跳过的格子：cutoff_reason(sheet, report, col, row) 返回停点/公式/值/跳数
 ```
 
