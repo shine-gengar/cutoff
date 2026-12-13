@@ -488,6 +488,19 @@ td.skipped {
   box-shadow: inset 3px 0 0 var(--cutoff);
 }
 
+/* Replay: the cell being visited, then the trail of cells already visited. The
+   current step keeps the yellow root outline; the trail is a quiet inset line so
+   it does not compete with the selection or the dependency highlight. */
+td.replay-done {
+  box-shadow: inset 0 0 0 1px #2b4a63;
+}
+
+td.replay-now {
+  outline: 2px solid var(--root);
+  outline-offset: -2px;
+  background: #241f12 !important;
+}
+
 .hint {
   margin: 10px 2px 0;
   color: var(--dim);

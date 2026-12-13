@@ -194,7 +194,7 @@ fn main {
   }
   if want_trace {
     println("")
-    println("trace (cell,why,value,text,changed):")
+    println("trace (cell,why,value,text,changed,stopped_by):")
     println(@engine.trace_csv(sheet, shown))
   }
   match slice_at {

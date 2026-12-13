@@ -25,8 +25,10 @@ let report = recompute_all(sheet)
 // report.visited     受影响集合大小
 // report.changed     值真正变了的
 
-// 这次重算逐格的账本：cell,why,value,text,changed
+// 这次重算逐格的账本：cell,why,value,text,changed,stopped_by
 let trace = trace_csv(sheet, report)
+
+// 被跳过的格子：cutoff_reason(sheet, report, col, row) 返回停点/公式/值/跳数
 ```
 
 一次编辑（`set_cell`）只在受影响的子图上工作，并返回同样结构的 `RecalcReport`：

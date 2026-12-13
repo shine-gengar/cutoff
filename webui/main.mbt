@@ -50,6 +50,10 @@ pub struct App {
   mut toast_gen : Int32
   mut save_gen : Int32
   mut playing : Bool
+  // A replay walks the last report's trace; `replay_gen` invalidates the timer
+  // chain when the user starts a new one or edits a cell.
+  mut replaying : Bool
+  mut replay_gen : Int32
   // One entry per user edit, and an entry is a *group* of (col, row, previous
   // text) triples: a single-cell edit is a group of one, a paste or a fill is a
   // group of many, and undo pops one group either way — the user made one edit
@@ -116,6 +120,8 @@ fn new_app() -> App {
     toast_gen: 0,
     save_gen: 0,
     playing: false,
+    replaying: false,
+    replay_gen: 0,
     undo: [],
     redo: [],
     filling: false,
@@ -340,6 +346,8 @@ fn apply_edits_ui(edits : Array[(Int32, Int32, String)], op : String) -> Unit {
   if changed.length() == 0 {
     return
   }
+  a.replay_gen = a.replay_gen + 1
+  a.replaying = false
   a.undo = push_group(a.undo, before)
   a.redo = []
   apply_group(changed, op)
@@ -447,6 +455,8 @@ fn finish_edit(commit : Bool) -> Unit {
 ///|
 fn load_demo(name : String) -> Unit {
   let a = app()
+  a.replay_gen = a.replay_gen + 1
+  a.replaying = false
   let demo = if is_demo(name) { name } else { "invoice" }
   let spec = @engine.demo_rows(demo)
   let sheet = @engine.new_sheet(spec.0, spec.1)
@@ -908,6 +918,116 @@ fn autoplay_step(step : Int32) -> Unit {
   on_timer(fn() { autoplay_step(step + 1) }, 1000.0)
 }
 
+///|
+/// How many trace entries a replay walks. The chain is 12; a capped trace can
+/// be 512, and 512 steps is not a demo any more. The cap is stated in the note.
+const REPLAY_CAP : Int32 = 32
+
+///|
+fn replay_clear() -> Unit {
+  for el in qsa(doc(), "td") {
+    toggle_class(el, "replay-now", false)
+    toggle_class(el, "replay-done", false)
+  }
+}
+
+///|
+fn replay_mark(col : Int32, row : Int32, now_on : Bool) -> Unit {
+  let el = qs(
+    "td[data-c=\"" + col.to_string() + "\"][data-r=\"" + row.to_string() + "\"]",
+  )
+  if absent(el) {
+    return
+  }
+  toggle_class(el, "replay-now", now_on)
+  toggle_class(el, "replay-done", !now_on)
+}
+
+///|
+/// The one-line caption for a replay step: the cell, what happened to it, and
+/// — when it is a stop or a skipped cell — the upstream cell that caused it.
+fn replay_caption(a : App, node : Int32, why : String) -> String {
+  let col = node % a.sheet.cols
+  let row = node / a.sheet.cols
+  let at = @engine.cell_name(col, row)
+  if why == "cutoff" {
+    match @engine.cutoff_reason(a.sheet, a.report, col, row) {
+      Some(reason) =>
+        "\{at} 被跳过（停点 \{@engine.cell_name(reason.col, reason.row)}）"
+      None => "\{at} 被跳过"
+    }
+  } else if why == "input_changed" {
+    match @engine.cutoff_reason(a.sheet, a.report, col, row) {
+      Some(reason) => "\{at} 重算后仍是 \{reason.value} → 传播停止"
+      None => "\{at} 重算，值变了 → 继续"
+    }
+  } else if why == "root" {
+    "触发格 \{at}"
+  } else if why == "cycle" {
+    "\{at} 在环上"
+  } else {
+    at
+  }
+}
+
+///|
+fn replay() -> Unit {
+  let a = app()
+  if a.replaying {
+    return
+  }
+  if a.report.trace.length() == 0 {
+    toast("这次重算没有可回放的格子")
+    return
+  }
+  a.replaying = true
+  a.playing = false
+  a.replay_gen = a.replay_gen + 1
+  let gen = a.replay_gen
+  replay_clear()
+  set_html(qs("#replay-note"), "")
+  toast("回放这次传播：\{a.report.trace.length()} 格")
+  replay_step(gen, 0)
+}
+
+///|
+fn replay_step(gen : Int32, step : Int32) -> Unit {
+  let a = app()
+  if a.replay_gen != gen {
+    return
+  }
+  let rep = a.report
+  let total = if rep.trace.length() < REPLAY_CAP {
+    rep.trace.length()
+  } else {
+    REPLAY_CAP
+  }
+  if step >= total {
+    a.replaying = false
+    if total > 0 {
+      let last = rep.trace[total - 1].cell
+      replay_mark(last % a.sheet.cols, last / a.sheet.cols, false)
+    }
+    let note = "回放结束：重算 \{rep.recomputed} · 跳过 \{rep.skipped} · 值变化 \{rep.changed}"
+    set_html(qs("#replay-note"), note)
+    toast(note)
+    return
+  }
+  if step > 0 {
+    let previous = rep.trace[step - 1].cell
+    replay_mark(previous % a.sheet.cols, previous / a.sheet.cols, false)
+  }
+  let entry = rep.trace[step]
+  let node = entry.cell
+  let col = node % a.sheet.cols
+  let row = node / a.sheet.cols
+  replay_mark(col, row, true)
+  let why = @engine.trace_why_name(entry.why)
+  let note = "<strong>回放 \{step + 1}/\{total}</strong> · \{replay_caption(a, node, why)}"
+  set_html(qs("#replay-note"), note)
+  on_timer(fn() { replay_step(gen, step + 1) }, 260.0)
+}
+
 // ---------------------------------------------------------------- events
 
 ///|
@@ -935,6 +1055,8 @@ fn on_click(ev : Event) -> Unit {
     compare()
   } else if !absent(closest(target, "#autoplay")) {
     autoplay()
+  } else if !absent(closest(target, "#replay")) {
+    replay()
   } else if !absent(closest(target, "#name-define")) {
     define_name()
   } else if !absent(closest(target, "#name-remove")) {

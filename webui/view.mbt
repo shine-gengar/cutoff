@@ -155,7 +155,7 @@ pub fn shell_html(version : String) -> String {
     "<section class=\"toolbar\"><div class=\"group\"><span class=\"label\">场景</span><button class=\"btn\" aria-pressed=\"false\" data-demo=\"invoice\">发票</button><button class=\"btn\" aria-pressed=\"false\" data-demo=\"chain\">Cutoff 链</button><button class=\"btn\" aria-pressed=\"false\" data-demo=\"grid\">10 万格</button></div>",
   )
   sb.write_string(
-    "<div class=\"group\"><span class=\"label\">对照</span><button class=\"btn\" id=\"compare\">全量重算 vs 增量</button><button class=\"btn accent\" id=\"autoplay\">自动演示</button></div>",
+    "<div class=\"group\"><span class=\"label\">对照</span><button class=\"btn\" id=\"compare\">全量重算 vs 增量</button><button class=\"btn accent\" id=\"autoplay\">自动演示</button><button class=\"btn\" id=\"replay\">回放传播</button></div>",
   )
   sb.write_string(
     "<div class=\"group\"><span class=\"label\">错误注入</span><button class=\"btn danger\" data-inject=\"cycle\">循环引用</button><button class=\"btn danger\" data-inject=\"ref\">#REF!</button><button class=\"btn danger\" data-inject=\"div0\">除零</button><button class=\"btn danger\" data-inject=\"parse\">语法错误</button></div>",
@@ -182,10 +182,13 @@ pub fn shell_html(version : String) -> String {
     "<aside class=\"side\"><section class=\"panel\"><h2>本次重算 <span class=\"meta\" id=\"gen\"></span></h2><div class=\"counters\" id=\"counters\" aria-live=\"polite\"></div><div class=\"bar\" id=\"bar\"></div><div class=\"timing\" id=\"timing\" aria-live=\"polite\"></div><div class=\"stats\" id=\"stats\"></div></section>",
   )
   sb.write_string(
-    "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p><p class=\"ring-note\" id=\"ring-note\"></p></section>",
+    "<section class=\"panel\"><h2>传播子图</h2><svg id=\"graph\" viewBox=\"0 0 340 230\" role=\"img\" aria-label=\"本次重算的依赖子图\"></svg><p class=\"legend\"><span class=\"dot root\"></span>触发 <span class=\"dot input\"></span>输入变化 <span class=\"dot cutoff\"></span>cutoff 跳过 <span class=\"dot cycle\"></span>环</p><p class=\"ring-note\" id=\"ring-note\"></p><p class=\"ring-note\" id=\"replay-note\"></p></section>",
   )
   sb.write_string(
     "<section class=\"panel\"><h2>求值过程 <span class=\"meta\" id=\"steps-cell\"></span></h2><ol class=\"steps\" id=\"steps\"></ol><p class=\"lint\" id=\"lint\"></p></section>",
+  )
+  sb.write_string(
+    "<section class=\"panel\"><h2>为什么 <span class=\"meta\" id=\"why-cell\"></span></h2><div class=\"prov\" id=\"why\"></div></section>",
   )
   sb.write_string(
     "<section class=\"panel\"><h2>溯源 <span class=\"meta\" id=\"prov-cell\"></span></h2><div class=\"prov\" id=\"prov\"></div></section>",
@@ -613,6 +616,51 @@ pub fn render_side(a : App) -> Unit {
   let lint = qs("#lint")
   if !absent(lint) {
     set_html(lint, lint_html(a))
+  }
+  let why = qs("#why")
+  if !absent(why) {
+    set_html(why, why_html(a))
+  }
+  let why_cell = qs("#why-cell")
+  if !absent(why_cell) {
+    set_html(why_cell, @engine.cell_name(a.sel_col, a.sel_row))
+  }
+}
+
+///|
+/// Why the selected cell took part in the sweep, in one sentence. This is the
+/// report's own trace plus `cutoff_reason`: a skipped cell names the upstream
+/// cell that recomputed and kept its value, which is the stop.
+fn why_html(a : App) -> String {
+  match @engine.cutoff_reason(a.sheet, a.report, a.sel_col, a.sel_row) {
+    Some(reason) => {
+      let at = @engine.cell_name(reason.col, reason.row)
+      if reason.steps == 0 {
+        "这一格重算了，但值仍是 <code>\{html_escape(reason.value)}</code>（<code>\{html_escape(reason.text)}</code>）；传播在这里停住，下游没有重算。"
+      } else {
+        "这一格被跳过。上游 <code>\{at}</code> 重算后仍是 <code>\{html_escape(reason.value)}</code>（<code>\{html_escape(reason.text)}</code>），传播在那里停住（隔 \{reason.steps} 跳）。"
+      }
+    }
+    None => {
+      let cell = a.sel_row * a.sheet.cols + a.sel_col
+      let mut why = ""
+      for entry in a.report.trace {
+        if entry.cell == cell {
+          why = @engine.trace_why_name(entry.why)
+        }
+      }
+      match why {
+        "root" =>
+          "触发格：这次编辑从 <code>\{@engine.cell_name(a.sel_col, a.sel_row)}</code> 开始。"
+        "input_changed" =>
+          "输入变了，重算后值也变了；传播继续。"
+        "cycle" =>
+          "它在环上；这个值会作为 <code>#CYCLE!</code> 向下游传播。"
+        "cutoff" =>
+          "这一格被跳过，但报告里找不到停点（可能是 trace 上限截断）。"
+        _ => "这一格不在本次重算的受影响集合里。"
+      }
+    }
   }
 }
 

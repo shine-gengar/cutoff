@@ -1,7 +1,7 @@
 # 0011 · 传播报告就是那次 sweep 的 trace，不是第二遍遍历
 
-- 状态：已采纳（0.3.8）
-- 影响：`cutoff/trace_report.mbt`（新增）、`cmd/cutoff`（`--trace`）、`webui/`（「传播报告」按钮）
+- 状态：已采纳（0.3.8；0.3.9 追加 `cutoff_reason` 与 `stopped_by`）
+- 影响：`cutoff/trace_report.mbt`、`cutoff/reason.mbt`（新增）、`cmd/cutoff`（`--trace`）、`webui/`（「传播报告」与「为什么」面板、回放）
 
 ## 背景
 
@@ -11,13 +11,15 @@
 
 ## 决定
 
-**直接把 `report.trace` 导出来。** `trace_csv(sheet, report)` 只做四件事：按地址排序（两次运行得到同一份文件）、把 `why` 用 JSON API 同一个词表写出来、附上当前值与源文本、再补一列 `changed`。
+**直接把 `report.trace` 导出来。** `trace_csv(sheet, report)` 只做五件事：按地址排序（两次运行得到同一份文件）、把 `why` 用 JSON API 同一个词表写出来、附上当前值与源文本、再补 `changed` 与 `stopped_by` 两列。
 
-列是 `cell,why,value,text,changed`：
+列是 `cell,why,value,text,changed,stopped_by`：
 
 - `why` 是 `trace_why_name` 的输出，页面、JSON 与文件因此说同一种话；
 - `changed` 是 `changed_cells` 的成员关系，不是根据值的猜测；
-- 一行 `input_changed` 加 `changed=no` 就是 cutoff 本身：这一格重算了、答案没变，下面那些 `cutoff` 行是因此没被碰的格子。
+- `stopped_by` 是停点：一行 `input_changed` 加 `changed=no` 就是 cutoff 本身（这一格重算了、答案没变），下面那些 `cutoff` 行写的就是它的地址。
+
+`cutoff_reason(sheet, report, col, row)` 把同一份数据变成结构化答案（停点、公式、值、隔几跳）：停点是 trace 里 `input_changed && changed=false` 的格子，沿 `trace_edges` 反向走最近的一个；不是第二套求值，也不猜。
 
 **带表头。** `csv_from_sheet` 与 `slice_csv` 都不带表头，因为它们导出的是**工作簿**，要能被重新载入；传播报告不是工作簿，它要能被一个没读过这份代码的人打开，所以第一行写列名。
 
@@ -31,7 +33,10 @@
 
 ## 验证
 
-- `cutoff/trace_report.mbt` 两条：一条钉住「传播在 B1 停下」的完整 CSV（`A1,root,5,5,yes` / `B1,input_changed,1,=A1-A1+1,no` / `C1,cutoff,2,=B1+1,no`），一条钉住带逗号与双引号的文本字段仍是一列；
+- `cutoff/trace_report.mbt` 两条：一条钉住「传播在 B1 停下」的完整 CSV（`A1,root,5,5,yes,` / `B1,input_changed,1,=A1-A1+1,no,B1` / `C1,cutoff,2,=B1+1,no,B1`），一条钉住带逗号与双引号的文本字段仍是一列；
+- `cutoff/reason.mbt` 两条：B1 是停点（`steps=0`），C1 与 J1 都指回 B1（`steps=1` / `8`），A1 是触发格没有 reason；变化过的格与不在 trace 里的格也没有；
+- `consumer/main.mbt.in` 在空目录 `moon add` 后调用 `cutoff_reason`，验证发布包里它真的可用；
 - `criteria_wbtest.mbt` 里数字文本判据的用例改用文档中的原式 `=TRIM("2")`，让 `docs/interop.md` C 类那一行的数字有测试托底；
 - 本机浏览器探针 `verify_trace.py` 十八项：落地页（12 格 trace：A1 是 root、B1 重算但没变、C1…J1 与 B3/C3 都是 cutoff）、发票页编辑 B2 后（B2 root、D2 与 D7 跟着变、E2 重算但值没变），以及文件行数与提示里的 `visited` 一致；
-- `scripts/ui-smoke.mjs` 两条：按钮真的下载了以 `cutoff-trace-` 开头的文件，文件里有 `B2,root,40,40,yes` 与 `D2,input_changed,796,=B2*C2,yes`。
+- 本机浏览器探针 `verify_why_replay.py` 十二项：C1 的「为什么」面板点名 B1 与 `=A1-A1+5`，B1 说「重算后仍是 5」，A1 是触发格；回放 12 步后停在 `重算 2 · 跳过 10`；
+- `scripts/ui-smoke.mjs` 四条：按钮真的下载了以 `cutoff-trace-` 开头的文件，文件里有 `B2,root,40,40,yes` 与 `D2,input_changed,796,=B2*C2,yes`；选中 C1 时「为什么」面板点名 B1；回放结束在计数器上。

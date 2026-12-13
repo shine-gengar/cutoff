@@ -52,8 +52,21 @@ fn main {
   // 8. The sweep's own ledger: one row per visited cell, with the reason.
   let tr = @cutoff.set_cell(sheet, 1, 0, "=A1*3")
   let trace = @cutoff.trace_csv(sheet, tr)
-  want(trace.has_prefix("cell,why,value,text,changed\n"), "trace_csv header")
-  want(trace.contains("B1,root,120,=A1*3,yes"), "trace_csv row")
+  want(trace.has_prefix("cell,why,value,text,changed,stopped_by\n"), "trace_csv header")
+  want(trace.contains("B1,root,120,=A1*3,yes,"), "trace_csv row")
+
+  // 9. Why a cell was skipped: the upstream stop and its value.
+  ignore(@cutoff.set_cell(sheet, 3, 1, "=A2-A2"))
+  ignore(@cutoff.set_cell(sheet, 4, 1, "=D2+1"))
+  let cut = @cutoff.set_cell(sheet, 0, 1, "41")
+  match @cutoff.cutoff_reason(sheet, cut, 4, 1) {
+    Some(reason) => {
+      want(reason.col == 3 && reason.row == 1, "cutoff_reason.stop")
+      want(reason.value == "0", "cutoff_reason.value")
+      want(reason.steps == 1, "cutoff_reason.steps")
+    }
+    None => fail("cutoff_reason: no reason")
+  }
 
   println("consumer ok · cutoff " + @cutoff.version())
 }

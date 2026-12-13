@@ -32,11 +32,11 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes�
 
 ## 2. 交付物
 
-一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.3.8`，170 KB 的发布包，解压 407 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
+一个 MoonBit 库 `shine-gengar/cutoff`（Apache-2.0），已发布到 mooncakes：`moon add shine-gengar/cutoff`（`0.3.9`，175 KB 的发布包，解压 418 KB，引擎 + 命令行 + 示例 + 设计文档）。三个部分：
 
 1. **内核**：Pratt 解析器 → AST → 依赖图（单元格边 + 区间矩形边）→ DFS 后序拓扑 → 带 early cutoff 的增量重算；
 2. **可验证性**：朴素实现 oracle + 差分对拍（随机工作表 × 随机编辑，逐格比对）+ 基准脚本 + CI；
-3. **验证台**：同样用 MoonBit 写的页面（DOM 绑定集中在 dom.mbt，其余是状态、渲染和事件），把每次重算的计数、耗时、传播子图、溯源链、选中公式的求值过程（子表达式各自的值）画出来，并能把这一次重算的逐格 trace 导出成 CSV；所有数字直接来自引擎返回值。
+3. **验证台**：同样用 MoonBit 写的页面（DOM 绑定集中在 dom.mbt，其余是状态、渲染和事件），把每次重算的计数、耗时、传播子图、溯源链、选中公式的求值过程（子表达式各自的值）画出来；选中被跳过的格子时，「为什么」面板直接点名上游停点与公式，工具栏「回放传播」按 trace 顺序走完 12 步；这一次重算的逐格 trace 可导出 CSV，382 格对拍分歧有逐行清单，Node 示例用同一份 JS 产物在页面外跑；所有数字直接来自引擎返回值。
 
 ## 3. 思路与取舍
 
@@ -50,11 +50,12 @@ MoonBit 生态里已有相邻的公开工作（截至 2026-12 检索 mooncakes�
 
 ## 4. 怎么证明它是对的、快的
 
-- `moon test`：109 个测试，含 6 组随机工作表 × 25 次随机编辑的**逐格差分对拍**（引擎 vs 朴素实现，含错误值）；
+- `moon test`：111 个测试，含 6 组随机工作表 × 25 次随机编辑的**逐格差分对拍**（引擎 vs 朴素实现，含错误值）；
 - `node scripts/bench.mjs`：同一套公开 API 驱动，10 万格场景下单次编辑重算 7 格（≈0.11–0.26 ms），
   全量重算 6016 格（≈2.9–4.8 ms），倍率 ×18–26；
-- cutoff 场景：一次编辑 `visited=12 / recomputed=2 / skipped=10`，可在页面上逐帧看到"传播在 B1 处停止"；
-- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎与 `buguoshixc/mooncalc@0.5.0`，一致率 93.6%；剩下 382 格按四类登记，每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条（数字转文本的精度）。报告在 `docs/interop.md`，可点开的版本是 <https://shine-gengar.github.io/cutoff/interop.html>；
+- cutoff 场景：一次编辑 `visited=12 / recomputed=2 / skipped=10`，可在页面上逐帧看到"传播在 B1 处停止"；选中被跳过的格子，右侧「为什么」直接点名 `B1` 与 `=A1-A1+5`，工具栏「回放传播」按 trace 顺序 12 步走完；
+- **跨引擎对拍**：同一批 6000 次求值同时交给本引擎与 `buguoshixc/mooncalc@0.5.0`，一致率 93.6%；剩下 382 格按四类登记，每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条（数字转文本的精度）。报告在 `docs/interop.md`，可点开的版本是 <https://shine-gengar.github.io/cutoff/interop.html>；382 格逐行清单在 <https://shine-gengar.github.io/cutoff/disagreements.html>，可按类别/函数/格筛；
+- `node examples/node/main.mjs`：同一份 JS 产物在 Node 里跑出 `visited=4 recomputed=2 skipped=2`，证明引擎不依赖页面或 MoonBit 工具链；
 - CI：`moon check --deny-warn` + `moon fmt` 零 diff + 双后端测试 + JS 产物构建 + 基准运行。
 
 ## 5. 边界

@@ -270,6 +270,32 @@ async function main() {
     `meta=${landingMeta}`,
   );
 
+  // The why panel: a skipped cell names the upstream cell that stopped the wave.
+  await evaluate(`document.querySelector('td[data-c="2"][data-r="0"]').click()`);
+  await sleep(250);
+  const whyText = await text("#why");
+  check(
+    "a skipped cell names the upstream stop",
+    whyText.includes("B1") &&
+      whyText.includes("=A1-A1+5") &&
+      whyText.includes("跳过"),
+    `why=${whyText}`,
+  );
+
+  // The replay walks the report's trace and ends on the same counters.
+  await evaluate(`document.getElementById("replay").click()`);
+  await sleep(3800);
+  const replayNote = await text("#replay-note");
+  const replayDone = await evaluate(`document.querySelectorAll("td.replay-done").length`);
+  check(
+    "the replay ends on the same counters",
+    replayNote.includes("回放结束") &&
+      replayNote.includes("重算 2") &&
+      replayNote.includes("跳过 10") &&
+      replayDone >= 10,
+    `note=${replayNote} done=${replayDone}`,
+  );
+
   // --- load the invoice scenario -------------------------------------------
   navigation.length = 0;
   const loaded = waitForLoad();
@@ -357,7 +383,7 @@ async function main() {
     const trace = readFileSync(join(downloads, traceFiles[0]), "utf8");
     check(
       "the trace names the edited cell and the cell that followed it",
-      trace.startsWith("cell,why,value,text,changed\n") &&
+      trace.startsWith("cell,why,value,text,changed,stopped_by\n") &&
         trace.includes("B2,root,40,40,yes") &&
         trace.includes("D2,input_changed,796,=B2*C2,yes"),
       trace.slice(0, 240),

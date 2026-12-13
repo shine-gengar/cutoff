@@ -17,10 +17,12 @@
 ///|
 /// One CSV row per cell the sweep visited, sorted by address.
 ///
-/// Columns: `cell,why,value,text,changed`. `why` is the same stable name the
-/// JSON API uses (`root`, `input_changed`, `cutoff`, `cycle`); `value` is the
-/// value the cell holds now; `text` is its source, so a formula keeps its `=`;
-/// `changed` says whether this sweep wrote a new value into the cell.
+/// Columns: `cell,why,value,text,changed,stopped_by`. `why` is the same stable
+/// name the JSON API uses (`root`, `input_changed`, `cutoff`, `cycle`); `value`
+/// is the value the cell holds now; `text` is its source, so a formula keeps its
+/// `=`; `changed` says whether this sweep wrote a new value into the cell;
+/// `stopped_by` names the upstream cell that stopped the wave (itself, on a
+/// stop row), and is empty where nothing stopped.
 ///
 /// A trace is a report rather than a workbook, so unlike `csv_from_sheet` and
 /// `slice_csv` it carries a header line. The trace is capped at 512 entries
@@ -37,7 +39,8 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     changed[node] = true
   }
   let sb = StringBuilder()
-  sb.write_string("cell,why,value,text,changed\n")
+  sb.write_string("cell,why,value,text,changed,stopped_by\n")
+  let stops = stoppers(sheet, report)
   let mut previous = -1
   for row in rows {
     let node = row.0
@@ -62,6 +65,14 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     } else {
       sb.write_string("no")
     }
+    sb.write_char(',')
+    match stops.get(node) {
+      Some((_, stop)) =>
+        sb.write_string(
+          slice_field(cell_name(stop % sheet.cols, stop / sheet.cols)),
+        )
+      None => ()
+    }
     sb.write_char('\n')
   }
   sb.to_string()
@@ -81,10 +92,10 @@ test "a trace names the cell where the wave stopped" {
   // from a counter.
   assert_eq(
     csv,
-    "cell,why,value,text,changed\n" +
-    "A1,root,5,5,yes\n" +
-    "B1,input_changed,1,=A1-A1+1,no\n" +
-    "C1,cutoff,2,=B1+1,no\n",
+    "cell,why,value,text,changed,stopped_by\n" +
+    "A1,root,5,5,yes,\n" +
+    "B1,input_changed,1,=A1-A1+1,no,B1\n" +
+    "C1,cutoff,2,=B1+1,no,B1\n",
   )
 }
 
@@ -100,8 +111,8 @@ test "a trace quotes text the way the other CSV exports do" {
   // to the same CSV field here; both stay one field, so the report opens as a
   // table rather than as shifted columns.
   let want =
-    #|cell,why,value,text,changed
-    #|A1,root,"""c,""""d""""""","""c,""""d""""""",yes
-    #|B1,input_changed,"""c,""""d""""""x","=CONCAT(A1,""x"")",yes
+    #|cell,why,value,text,changed,stopped_by
+    #|A1,root,"""c,""""d""""""","""c,""""d""""""",yes,
+    #|B1,input_changed,"""c,""""d""""""x","=CONCAT(A1,""x"")",yes,
   assert_eq(csv, want + "\n")
 }

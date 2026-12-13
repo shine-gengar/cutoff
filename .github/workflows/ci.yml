@@ -67,6 +67,12 @@ jobs:
       - name: benchmark harness runs
         run: node scripts/bench.mjs
 
+      # The same engine bundle, called from Node with no DOM and no MoonBit
+      # toolchain. This is the "reusable library" claim as a command.
+      - name: the engine runs from Node too
+        if: matrix.os == 'ubuntu-latest'
+        run: node examples/node/main.mjs
+
       # The page distributes JavaScript that embeds MoonBit core, so the deployed
       # directory must carry both the license text (4(a)) and the attribution
       # (4(d)). This step exists because a review caught it missing once.
@@ -94,6 +100,9 @@ jobs:
             grep -q "$n" docs/interop.md || { echo "::error::docs/interop.md lacks $n"; exit 1; }
             grep -q "$n" web/interop.html || { echo "::error::web/interop.html lacks $n"; exit 1; }
           done
+          test -s web/disagreements.html
+          grep -q "382" web/disagreements.html
+          grep -q "disagreements.html" web/interop.html
 
       # The counts are hand-synced across the README, the one-pager, the comparison
       # table and ADR-0008. This is the cheap half of keeping them true: the same
@@ -105,11 +114,11 @@ jobs:
           grep -q "42 个函数" README.md
           grep -q "42 个函数" docs/comparison.md
           grep -q "42 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "109 个测试" README.md
-          grep -q "109 个测试" docs/onepager.md
-          grep -q "61 项" README.md
-          grep -q "0.3.8" docs/comparison.md
-          grep -q "0.3.8" docs/publishing.md
+          grep -q "111 个测试" README.md
+          grep -q "111 个测试" docs/onepager.md
+          grep -q "63 项" README.md
+          grep -q "0.3.9" docs/comparison.md
+          grep -q "0.3.9" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)

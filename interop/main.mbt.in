@@ -898,7 +898,38 @@ fn run_uncovered_corpus() -> (
 }
 
 ///|
+/// One machine-readable line per disagreement, for the row-by-row page. The
+/// normal run does not print these; `--dump` does, so the CI output stays the
+/// report it was before.
+fn dump_row(
+  kind : String,
+  texts : Array[String],
+  ours : Array[@cutoff.Value],
+  theirs : Array[@mooncalc.Value],
+  slots : Map[String, Int32],
+  i : Int32,
+) -> Unit {
+  let mut downstream = false
+  for r in refs_of(texts[i]) {
+    match slots.get(cell_name(r.0, r.1)) {
+      Some(s) => if s > 1 { downstream = true }
+      None => ()
+    }
+  }
+  let scope = if downstream { "downstream" } else { "own" }
+  println(
+    "ROW\t\{kind}\t\{cell_name(i % COLS, i / COLS)}\t\{fn_name_of(texts[i])}\t\{texts[i]}\t\{show_ours(ours[i])}\t\{show_theirs(theirs[i])}\t\{scope}",
+  )
+}
+
+///|
 fn main {
+  let mut dump = false
+  for arg in @env.args() {
+    if arg == "--dump" {
+      dump = true
+    }
+  }
   let rng = Rng::{ s: 20261212, }
   let sheets = 300
   let mut cells = 0
@@ -970,6 +1001,9 @@ fn main {
         let key = fn_name_of(texts[i])
         by_name[key] = by_name.get(key).unwrap_or(0) + 1
         let slot_i = slot.to_int()
+        if dump {
+          dump_row(verdict_name(verdict), texts, ours, theirs, slots, i)
+        }
         if per_bucket[slot_i] < 2 {
           examples.push(
             "[\{verdict_name(verdict)}] \{cell_name(i % COLS, i / COLS)} = [\{texts[i]}]  cutoff=[\{show_ours(ours[i])}]  mooncalc=[\{show_theirs(theirs[i])}]",

@@ -1,6 +1,7 @@
 import {
   "shine-gengar/cutoff/cutoff" @cutoff,
   "buguoshixc/mooncalc" @mooncalc,
+  "moonbitlang/core/env",
 }
 
 pkgtype(kind: "executable")
