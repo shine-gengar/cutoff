@@ -52,5 +52,11 @@ console.log(
 // The JSON protocol can answer the causal question too, not just the page.
 const why = api("why\t2\t0");
 console.log(`why C1 -> ${why.stop} (${why.text}, ${why.value}, ${why.steps} hop)`);
-const trace = api("trace").csv.trim().split("\n");
+const traceJson = api("trace");
+const trace = traceJson.csv.trim().split("\n");
 console.log(trace.slice(0, 3).join("\n"));
+// The trace is capped, and the protocol says which one you got: a prefix is not
+// the sweep, and a consumer that wants every cell should look at the counters.
+console.log(
+  `trace covers ${traceJson.rows} of ${traceJson.visited} visited cells (truncated: ${traceJson.truncated})`,
+);

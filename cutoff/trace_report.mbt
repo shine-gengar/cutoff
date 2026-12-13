@@ -13,6 +13,28 @@
 // The `changed` column is what makes an early cutoff legible: a cell with
 // `input_changed` and `changed=no` recomputed and landed on the same value, and
 // the cells below it are `cutoff` because of that one row.
+//
+// The file carries no extra rows when the trace was truncated; `trace_truncated`
+// and `trace_rows` say that, and every caller that shows the file shows the count
+// next to it.
+
+///|
+/// How many cells this report kept. `push_trace` writes one entry per visited
+/// cell until the trace reaches `TRACE_CAP`.
+pub fn trace_rows(report : RecalcReport) -> Int32 {
+  report.trace.length()
+}
+
+///|
+/// Whether the trace is only a prefix of the sweep.
+///
+/// Every visited cell gets exactly one entry (cutoff, cycle, root or input) until
+/// the cap, and `visited` counts the cells the sweep looked at, so a trace shorter
+/// than `visited` can only mean the cap was reached. The exports say so instead of
+/// letting a 512-row file pass for a 2040-cell sweep.
+pub fn trace_truncated(report : RecalcReport) -> Bool {
+  report.visited > report.trace.length()
+}
 
 ///|
 /// One CSV row per cell the sweep visited, sorted by address.
@@ -97,6 +119,9 @@ test "a trace names the cell where the wave stopped" {
     "B1,input_changed,1,=A1-A1+1,no,B1\n" +
     "C1,cutoff,2,=B1+1,no,B1\n",
   )
+  // Three cells is well under the cap, and the report says so.
+  assert_true(!trace_truncated(report))
+  assert_eq(trace_rows(report), 3)
 }
 
 ///|
@@ -115,4 +140,39 @@ test "a trace quotes text the way the other CSV exports do" {
     #|A1,root,"""c,""""d""""""","""c,""""d""""""",yes,
     #|B1,input_changed,"""c,""""d""""""x","=CONCAT(A1,""x"")",yes,
   assert_eq(csv, want + "\n")
+}
+
+///|
+/// A trace that hits the cap says so instead of passing for the whole sweep.
+test "a trace that hits the cap is marked, not passed off as the sweep" {
+  // One chain of 520 formulas under B1, which is pinned to 1: editing A1 stops at
+  // B1 and skips the other 519, so the sweep visits the edited root plus 520
+  // formulas while the report keeps 512 of them.
+  let sheet = new_sheet(2, 520)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 1, 0, "=A1-A1+1"))
+  for r in 1..<520 {
+    ignore(set_cell(sheet, 1, r, "=B\{r}+1"))
+  }
+  ignore(recompute_all(sheet))
+  let report = set_cell(sheet, 0, 0, "5")
+  assert_eq(report.visited, 521)
+  assert_true(trace_truncated(report))
+  assert_eq(trace_rows(report), 512)
+  let rows = trace_csv(sheet, report)
+    .split("\n")
+    .collect()
+    .filter(line => !line.is_blank())
+    .length()
+  assert_eq(rows, 513)
+  // Inside the prefix the answer is there; outside it the report declines to
+  // guess, and `trace_truncated` is how a caller tells the two apart.
+  match cutoff_reason(sheet, report, 1, 5) {
+    Some(reason) => {
+      assert_eq((reason.col, reason.row), (1, 0))
+      assert_eq(reason.steps, 5)
+    }
+    None => fail("B6 should name B1")
+  }
+  assert_true(cutoff_reason(sheet, report, 1, 519) is None)
 }

@@ -106,6 +106,10 @@ pub fn trace_csv(Sheet, RecalcReport) -> String
 
 pub fn trace_edges(Sheet, RecalcReport) -> Array[(Int32, Int32)]
 
+pub fn trace_rows(RecalcReport) -> Int32
+
+pub fn trace_truncated(RecalcReport) -> Bool
+
 pub fn trace_why_name(TraceWhy) -> String
 
 pub fn value_at(Sheet, Int32, Int32) -> Value

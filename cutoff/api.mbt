@@ -268,6 +268,7 @@ fn why_json(
         jpair("text", jstr(reason.text)),
         jpair("value", jstr(reason.value)),
         jpair("steps", jint(reason.steps)),
+        jpair("trace_truncated", jbool(trace_truncated(report))),
       ])
     None =>
       jobj([
@@ -278,6 +279,7 @@ fn why_json(
         jpair("text", jstr("")),
         jpair("value", jstr("")),
         jpair("steps", jint(0)),
+        jpair("trace_truncated", jbool(trace_truncated(report))),
       ])
   }
 }
@@ -289,6 +291,9 @@ fn trace_json(sheet : Sheet, report : RecalcReport) -> String {
   jobj([
     jpair("kind", jstr("trace")),
     jpair("csv", jstr(trace_csv(sheet, report))),
+    jpair("visited", jint(report.visited)),
+    jpair("rows", jint(trace_rows(report))),
+    jpair("truncated", jbool(trace_truncated(report))),
   ])
 }
 
@@ -425,7 +430,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.11"
+  "0.3.12"
 }
 
 ///|
@@ -461,6 +466,20 @@ test "api roundtrip" {
   let after = api("trace")
   assert_true(after.contains("C1"))
   assert_true(after.contains("#PARSE!"))
+  // A sweep past the trace cap: `trace` says it is a prefix instead of handing
+  // back 512 rows as if they were the whole sweep.
+  let sb = StringBuilder()
+  sb.write_string("bulk\t2\t520\tA1\t1\tB1\t=A1-A1+1")
+  for r in 1..<520 {
+    sb.write_string("\tB\{r + 1}\t=B\{r}+1")
+  }
+  ignore(api(sb.to_string()))
+  ignore(api("set\t0\t0\t5"))
+  let capped = api("trace")
+  assert_true(capped.contains("\"truncated\":true"))
+  assert_true(capped.contains("\"rows\":512"))
+  assert_true(capped.contains("\"visited\":521"))
+  assert_true(api("why\t1\t40").contains("\"trace_truncated\":true"))
 }
 
 ///|

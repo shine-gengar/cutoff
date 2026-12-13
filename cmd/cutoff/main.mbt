@@ -196,6 +196,13 @@ fn main {
     println("")
     println("trace (cell,why,value,text,changed,stopped_by):")
     println(@engine.trace_csv(sheet, shown))
+    if @engine.trace_truncated(shown) {
+      // The cap is part of the answer: 512 rows out of a larger sweep is a prefix,
+      // and a reader who is not told so will count them as the whole thing.
+      println(
+        "(trace kept \{@engine.trace_rows(shown)} of \{shown.visited} visited cells: TRACE_CAP)",
+      )
+    }
   }
   match slice_at {
     Some(p) => {

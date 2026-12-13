@@ -691,14 +691,17 @@ fn export_trace() -> Unit {
     "text/csv;charset=utf-8",
     @engine.trace_csv(a.sheet, a.report),
   )
-  push_log(
-    a,
-    "传播报告",
-    "本次重算的逐格原因",
-    "\{a.report.visited} 格",
-  )
+  // The file is the trace, and the trace is capped: say which of the two a reader
+  // has, so a 512-row file is not mistaken for a 2040-cell sweep.
+  let rows = @engine.trace_rows(a.report)
+  let note = if @engine.trace_truncated(a.report) {
+    "\{a.report.visited} 格（trace 留前 \{rows} 格）"
+  } else {
+    "\{a.report.visited} 格"
+  }
+  push_log(a, "传播报告", "本次重算的逐格原因", note)
   render_side(a)
-  toast("已导出本次重算的传播报告（\{a.report.visited} 格）")
+  toast("已导出本次重算的传播报告（\{note}）")
 }
 
 ///|

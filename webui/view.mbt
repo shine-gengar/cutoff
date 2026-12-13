@@ -671,6 +671,16 @@ fn why_html(a : App) -> String {
           why = @engine.trace_why_name(entry.why)
         }
       }
+      let rows = @engine.trace_rows(a.report)
+      let truncated = @engine.trace_truncated(a.report)
+      if why == "" && truncated {
+        return "这次扫描碰了 \{a.report.visited} 格，报告只留了前 \{rows} 格的 trace（上限），这一格不在其中，所以查不到停点。"
+      }
+      let skipped = if truncated {
+        "这一格被跳过；它的停点在 trace 之外（这次扫描 \{a.report.visited} 格，报告只留前 \{rows} 格）。"
+      } else {
+        "这一格被跳过，但报告里找不到停点——报告是引擎自己写的，这不该发生。"
+      }
       match why {
         "root" =>
           "触发格：这次编辑从 <code>\{@engine.cell_name(a.sel_col, a.sel_row)}</code> 开始。"
@@ -678,8 +688,7 @@ fn why_html(a : App) -> String {
           "输入变了，重算后值也变了；传播继续。"
         "cycle" =>
           "它在环上；这个值会作为 <code>#CYCLE!</code> 向下游传播。"
-        "cutoff" =>
-          "这一格被跳过，但报告里找不到停点（可能是 trace 上限截断）。"
+        "cutoff" => skipped
         _ => "这一格不在本次重算的受影响集合里。"
       }
     }

@@ -504,6 +504,17 @@ async function main() {
     gridCells >= 2000 && gridMeta.includes("100,000"),
     `cells=${gridCells} meta=${gridMeta}`,
   );
+  // A full recompute of this sheet visits all 6016 non-empty cells, well past the
+  // trace cap: the export must say it kept 512 of them instead of handing back a
+  // prefix as if it were the sweep.
+  await evaluate(`document.getElementById("trace").click()`);
+  await sleep(600);
+  const capLog = await text("#log");
+  check(
+    "the trace export says when it is a prefix",
+    capLog.includes("留前 512 格") && capLog.includes("6016"),
+    `log=${capLog.slice(0, 200)}`,
+  );
   const A1 = 'td[data-c="0"][data-r="0"]';
   const editA1 = async (value) => {
     await dblclick(A1);
