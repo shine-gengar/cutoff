@@ -4,7 +4,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 用 MoonBit 写的表格计算引擎，以及一个也用 MoonBit 写的可视化页面。引擎是增量重算库：改一格只重算受影响的格子，某格算出来和原来一样就停在那儿；页面把这次传播画出来，每一格都带原因（触发 / 输入变化 / cutoff 跳过 / 环）。默认打开的「Cutoff 链」就是这件事最短的演示：改 A1，重算 2 格、跳过 10 格。
 
-![cutoff 演示](docs/demo.gif)
+![cutoff 演示](https://shine-gengar.github.io/cutoff/demo.gif)
 
 > 上面这段是脚本生成的：`node scripts/make-demo-gif.mjs` 用无头浏览器驱动真实页面截帧，再用 Pillow 合成 GIF（每帧带一行字幕）。改了界面就重跑，不会出现截图与代码对不上的情况。
 
@@ -171,7 +171,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；页面上的耗时只计引擎那一段（`apply_cell` 在 `refresh_all` 之前就停表），不含 DOM——这一项是偏乐观的。DOM 那侧也不必猜：工作簿标题里写着「渲染写入 N 格」，就是上一次渲染真正写过的格子数。表格不再每次重建：结构不变时只写文本或样式变了的格子，10 万格场景改一格写 1 格，之前是 3000 格。
 
-![10 万格](docs/screenshot-grid.png)
+![10 万格](https://shine-gengar.github.io/cutoff/grid.png)
 
 ## 没做的
 
