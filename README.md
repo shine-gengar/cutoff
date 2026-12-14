@@ -12,9 +12,9 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 ## 跑起来
 
-需要 MoonBit 工具链（https://www.moonbitlang.com/download/）和 Node。
+需要 MoonBit 工具链（https://www.moonbitlang.com/download/）。**只当库用的话不需要 Node**——Node 只有跑仓库里的页面（`node scripts/build-web.mjs`）与脚本（冒烟、对拍、基准）时才要。
 
-作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 448 秒（包本身只有 644 KB），这几分钟里一行输出都没有——不要以为卡死了按 Ctrl+C。
+作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 **319–448 秒**（同一台机器两次；包本身只有 644 KB），这几分钟里一行输出都没有——不要以为卡死了按 Ctrl+C。
 
 引擎的公开面就是下面九件事，可以直接抄（`cutoff/pkg.generated.mbti` 是完整清单）：
 
@@ -53,7 +53,7 @@ let why = @cutoff.cutoff_reason(sheet, rep2, 3, 0)   // D1：停点 C1，value 5
 
 // 9. 读回来：值、它的文本、搜一格、名字、版本——「写进去之后怎么拿出来」
 let v = @cutoff.value_at(sheet, 3, 0)                 // Value：VNum / VStr / VBool / VErr / VBlank
-let shown = @cutoff.to_text(v)                        // "12"；错误给 "#DIV/0!"，空格子给 ""
+let shown = @cutoff.to_text(v)                        // "6"（D1 = C1+1，C1 是 5）；错误给 "#DIV/0!"，空格子给 ""
 let hits = @cutoff.find_all(sheet, "41", 100)         // 文本或显示值命中，最多 100 个
 let names = @cutoff.names_of(sheet)                   // 已定义的名字，数组里的顺序稳定
 let ver = @cutoff.version()                           // "0.3.15"
@@ -62,7 +62,7 @@ let ver = @cutoff.version()                           // "0.3.15"
 另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值，`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
 
 ```bash
-moon test                    # 116 个测试
+moon test                    # 120 个测试
 node examples/node/main.mjs   # 同一个引擎在 Node 里跑（无 DOM）
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
@@ -228,7 +228,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **怎么验证 AI 写的代码**
 
-- 116 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、表格尺寸上限的边界，以及批量写入只扫一次、填充时公式的相对引用怎么平移、求值过程与引擎自己的答案一致、0.1.8 新增的 12 个函数各自的语义、依赖切片与它的 CSV 转义、传播报告的排序与转义、cutoff_reason 的停点与跳数、静态体检的两条规则（单格与全表两条路径给同样的答案）、trace 的上限（512 格截断时报告自己会标记）、`visited` 恰好等于闭包（随机编辑下与一个朴素闭包逐次比对，多算一格就红）、`error_source` 的三种溯源（自己算的 / 上游传来的 / 环上的，环要给出环路）；
+- 120 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、表格尺寸上限的边界，以及批量写入只扫一次、填充时公式的相对引用怎么平移、求值过程与引擎自己的答案一致、0.1.8 新增的 12 个函数各自的语义、依赖切片与它的 CSV 转义、传播报告的排序与转义、cutoff_reason 的停点与跳数、静态体检的两条规则（单格与全表两条路径给同样的答案）、trace 的上限（512 格截断时报告自己会标记）、`visited` 恰好等于闭包（随机编辑下与一个朴素闭包逐次比对，多算一格就红）、`error_source` 的三种溯源（自己算的 / 上游传来的 / 环上的，环要给出环路）；
 - 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 68 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete（含整块清空）、拖拽框选、Ctrl+C 复制、Ctrl+V 粘贴一块（制表符分隔）、拖右下角手柄填充（相对引用随位移平移）、依赖切片按钮真的下载一个 CSV 且内容是那一格的闭包、把切片载入成新表后地址不变而其余格子消失、传播报告按钮真的下载一次 sweep 的逐格 CSV、选中灰格时「为什么」面板点名停点、整表重算时它直说没有停点、回放按 trace 走完并停在计数器上、循环引用时环上的格子被虚线框出而下游不框、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔）；四条断言盯着页面上那几个数字，两条盯着页脚，三条盯着 430px 的窄窗口，九条盯着粘贴与填充（含「一次撤销改回一整块」），两条盯着「求值过程」，四条盯着传播报告与回放，三条盯着环与引擎自检，两条盯着 382 行分歧清单页，一条盯着 10 万格时报告自报 trace 上限，一条盯着环下游格子的错误溯源；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；

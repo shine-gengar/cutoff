@@ -15,9 +15,10 @@ moon run --target wasm-gc .     # consumer ok · cutoff <version>
 
 `moon add` 之后这三个模板其实**本地就有了**：发布包里带着 `consumer/`（`.mooncakes/shine-gengar/cutoff/consumer/main.mbt.in` 等四个文件），所以 `cp` 那三行只在你手上没有发布包时才需要。
 
-`main.mbt` only uses API the README shows (its items 1–9): one cell and its
-report, a batch, a named range, `explain_cell`, `cycle_path`, `slice_csv`,
-`lint_sheet`, `sheet_stats`, `find_all`, `version` — each with an assertion, so a
+`main.mbt` only uses API the README shows (its items 1–9), sixteen functions in
+all — `new_sheet`, `set_cell`, `set_cells`, `set_name`, `names_of`, `value_at`,
+`to_text`, `explain_cell`, `cycle_path`, `slice_csv`, `lint_sheet`, `sheet_stats`,
+`find_all`, `trace_csv`, `cutoff_reason`, `version` — each with an assertion, so a
 package that drops a symbol fails here.
 
 Two things it pins down that are easy to get wrong when documenting:
