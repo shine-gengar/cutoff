@@ -40,6 +40,7 @@
 
 | 32 | 外部性能分析：`any_precedent_changed` 判断「这一代有没有变化」时把整个矩形逐格走一遍（10.5 ns/格）——`SUM(A1:A1000)` 下的同值编辑每次按键都付；基准还把 `new_sheet` 包进粘贴计时，读起来像「粘贴 2000 格要 4–7 ms」 | 外部报告的白盒探针（按场景逐条实测） | 按列维护本代变化行水位（stamp/min/max），范围判断 O(宽)：`moon bench cutoff` 的 `same-value edit under SUM(A1:A1000)` 28.4 → 22.4 µs，100 格版 3.7 → 3.2 µs；两条新基准钉住它；`open a 400 x 250 sheet` 单列一条（3.2 ms），粘贴 1.96 ms；随 0.3.21 发布 |
 | 33 | 外部性能分析：`SUM(A1:A1000)` 的一次编辑把同一个矩形物化两次——`precedent_list` 展开 1000 元素 `Array[Int32]`、`collect_values` 再展开 1000 元素 `Array[Value]`；同值编辑 12.1 µs、真重算 22.2 µs | 外部报告的分段探针（按场景逐条实测） | `dfs_order` 每层改游标（不分配数组，矩形夹紧后按行主序直接算格号），`SUM`/`AVERAGE`/`AVG`/`MIN`/`MAX`/`COUNT`/`COUNTA` 直接读矩形；`moon bench cutoff` 同值编辑 12.1 → 5.5 µs、真重算 22.2 → 11.4 µs（新增 `change a literal cell under SUM(A1:A1000)`）；计数门禁 / 121 测试 / 69 冒烟不动；随 0.3.22 发布 |
+| 34 | 外部性能分析：解析缓存只有 1 格（粘贴 8 种公式循环 3.14 ms，同式只要 0.89 ms）；`trace_csv` 每导一次 512 行都重建 rows / 两个 changed Map / 无容量的 StringBuilder（421.8 µs） | 外部报告的探针 + `moon bench cutoff` 新增两条基准 | 64 槽按 `String::hash` 直接映射的 AST 缓存（冲突覆盖、错误不缓存）：8 种公式粘贴 3.14 → 0.84 ms；`trace_csv` 复用 changed 集合、`write_cell_name` 直写、`get_or_default` 去掉 Option 分配、`trace_edges` 不再逐格 `precedent_list`：512 行 421.8 → 241.8 µs；随 0.3.23 发布 |
 
 ## 从这张表里能看出的三件事
 

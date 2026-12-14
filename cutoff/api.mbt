@@ -86,7 +86,11 @@ fn report_json(sheet : Sheet, report : RecalcReport) -> String {
   // them. Two `trace_edges` calls used to mean two `precedent_list` walks per
   // traced cell, which is the most expensive part of a report.
   let sweep_edges = trace_edges(sheet, report)
-  let stops = stoppers_with(sweep_edges, report)
+  let changed : Map[Int32, Bool] = Map([])
+  for cell in report.changed_cells {
+    changed[cell] = true
+  }
+  let stops = stoppers_with(sweep_edges, report, changed)
   for i in 0..<report.trace.length() {
     let e = report.trace[i]
     let stopped = match stops.get(e.cell) {
@@ -497,7 +501,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.22"
+  "0.3.23"
 }
 
 ///|

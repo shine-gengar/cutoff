@@ -60,9 +60,12 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
   for node in report.changed_cells {
     changed[node] = true
   }
-  let sb = StringBuilder()
+  // Pre-sized for the common row shape (address, why, value, source, yes/no,
+  // stop): the builder still grows if a sheet carries long texts.
+  let sb = StringBuilder(capacity=64 + rows.length() * 40)
   sb.write_string("cell,why,value,text,changed,stopped_by\n")
-  let stops = stoppers(sheet, report)
+  let stops = stoppers_with(trace_edges(sheet, report), report, changed)
+  let no_stop = (-1, -1)
   let mut previous = -1
   for row in rows {
     let node = row.0
@@ -74,26 +77,25 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     previous = node
     let c = node % sheet.cols
     let r = node / sheet.cols
-    sb.write_string(slice_field(cell_name(c, r)))
+    // Cell addresses and `why` names are made of letters, digits and '_' —
+    // none of them can ever need CSV quoting.
+    write_cell_name(sb, c, r)
     sb.write_char(',')
-    sb.write_string(slice_field(trace_why_name(row.1)))
+    sb.write_string(trace_why_name(row.1))
     sb.write_char(',')
     sb.write_string(slice_field(to_text(value_at(sheet, c, r))))
     sb.write_char(',')
     sb.write_string(slice_field(text_at(sheet, c, r)))
     sb.write_char(',')
-    if changed.get(node) == Some(true) {
+    if changed.get_or_default(node, false) {
       sb.write_string("yes")
     } else {
       sb.write_string("no")
     }
     sb.write_char(',')
-    match stops.get(node) {
-      Some((_, stop)) =>
-        sb.write_string(
-          slice_field(cell_name(stop % sheet.cols, stop / sheet.cols)),
-        )
-      None => ()
+    let stop = stops.get_or_default(node, no_stop)
+    if stop.0 >= 0 {
+      write_cell_name(sb, stop.1 % sheet.cols, stop.1 / sheet.cols)
     }
     sb.write_char('\n')
   }

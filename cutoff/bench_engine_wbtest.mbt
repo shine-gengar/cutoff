@@ -183,3 +183,39 @@ test "bench: change a literal cell under SUM(A1:A1000)" (b : @bench.T) {
     ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
   })
 }
+
+///|
+test "bench: paste 2000 cells carrying eight different formulas" (b : @bench.T) {
+  // A mixed-formula paste (a copied block cycling through eight SUMs): the
+  // one-slot parse memo never hits here, a 64-slot cache should.
+  let sheet = new_sheet(400, 250)
+  let edits : Array[(Int32, Int32, String)] = []
+  let clear : Array[(Int32, Int32, String)] = []
+  for i in 0..<2000 {
+    let c = 5 + i % 10
+    let r = 10 + i / 10
+    let lo = 1 + i % 8
+    edits.push((c, r, "=SUM(B\{lo}:B\{lo + 1})"))
+    clear.push((c, r, ""))
+  }
+  b.bench(fn() {
+    ignore(set_cells(sheet, clear))
+    ignore(set_cells(sheet, edits))
+  })
+}
+
+///|
+test "bench: export a 512-row trace_csv" (b : @bench.T) {
+  // A capped 512-row trace: what the console's report button and `--trace`
+  // write out. The sweep is the edit (built once outside); the CSV is the
+  // export being measured.
+  let sheet = new_sheet(2, 520)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 1, 0, "=A1-A1+1"))
+  for r in 1..<520 {
+    ignore(set_cell(sheet, 1, r, "=B\{r}+1"))
+  }
+  ignore(recompute_all(sheet))
+  let report = set_cell(sheet, 0, 0, "5")
+  b.bench(fn() { ignore(trace_csv(sheet, report)) })
+}

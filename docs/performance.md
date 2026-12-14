@@ -137,3 +137,8 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 - **DFS 不再展开区间**：`dfs_order` 的栈上每层改存游标（`bwd` 下标 / 矩形下标 + 行 / 列），矩形按表尺寸夹紧后按行主序直接用 `row * cols + col` 取格，不再为每个被访问节点分配 `Array[Int32]`；产出顺序、越界跳过与环标记与旧实现一致（121 测试 + `bench --check` 计数不动）。
 - **聚合直接吃矩形**：`SUM`/`AVERAGE`/`AVG`/`MIN`/`MAX`/`COUNT`/`COUNTA` 直接在矩形上累加，不再先建中间 `Array[Value]`；越界格仍按 `#REF!` 喂入、顺序不变。其他函数（`SUMIF` 等）仍走原来的展开。
 - 数字（`moon bench cutoff`，wasm-gc，本机）：`same-value edit under SUM(A1:A1000)` 12.1 → **5.5 µs**；新增的 `change a literal cell under SUM(A1:A1000)`（真重算）22.2 → **11.4 µs**；100 格版 1.85 → 1.17 µs；`full recalculation of 2000 formulas` 446 → 368 µs；`propagate along a 200-cell chain` 31.2 → 28.7 µs。
+
+## 0.3.23：64 槽解析缓存，以及更瘦的 trace_csv
+
+- **解析缓存**：`parse_for_install` 原来只有 `last_text/last_ast` 一格；粘贴一块交替出现的公式（例如复制下来的 8 种 SUM 循环）每一格都会重新解析。现在按 `String::hash` 直接映射到 64 个槽（冲突覆盖；解析错误不缓存），AST 仍然不可变、可共享。`moon bench cutoff` 新增 `paste 2000 cells carrying eight different formulas`：**3.14 → 0.84 ms**（与同式粘贴的 0.89 ms 基本持平）；同式基准 0.89 → 0.88 ms 不变。
+- **`trace_csv`**：复用 changed 集合（`stoppers_with` 不再自建一份）、`StringBuilder(capacity=…)` 预分配、`write_cell_name` 直写地址（不再每行建 `letters` 与数字字符串）、`get_or_default` 去掉每行 `Map.get` 的 Option 分配、`trace_edges` 直接走 `bwd`/矩形不再为每个 trace 格分配 `precedent_list`。新增 `export a 512-row trace_csv` 基准：**421.8 → 241.8 µs**（其中 `trace_edges` 41.8 → 23.2 µs、导出循环 154 → 104 µs）；输出逐字节不变（两条精确字符串测试 + 69 项冒烟）。

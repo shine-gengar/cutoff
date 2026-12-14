@@ -89,12 +89,52 @@ pub fn parse_cell_name(s : String) -> (Int32, Int32)? {
 ///|
 /// `(1, 11)` becomes `B12`; the inverse of `parse_cell_name`.
 pub fn cell_name(col : Int32, row : Int32) -> String {
-  let letters = letters_of_col(col)
-  let num = row + 1
   let sb = StringBuilder()
-  sb.write_string(letters)
-  sb.write_string("\{num}")
+  write_cell_name(sb, col, row)
   sb.to_string()
+}
+
+///|
+/// Writes `B12` straight into a builder, without the intermediate letters and
+/// number strings `cell_name` allocates. Columns are clamped to 65535, so four
+/// base-26 digits cover every address the engine can produce.
+fn write_cell_name(sb : StringBuilder, col : Int32, row : Int32) -> Unit {
+  let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  if col < 0 {
+    sb.write_char('#')
+  } else {
+    let mut n = col + 1
+    let mut d0 = 0
+    let mut d1 = 0
+    let mut d2 = 0
+    let mut d3 = 0
+    let mut len = 0
+    while n > 0 {
+      let r = (n - 1) % 26
+      if len == 0 {
+        d0 = r
+      } else if len == 1 {
+        d1 = r
+      } else if len == 2 {
+        d2 = r
+      } else {
+        d3 = r
+      }
+      n = (n - 1) / 26
+      len = len + 1
+    }
+    if len >= 4 {
+      sb.write_char(ch_at(upper, d3))
+    }
+    if len >= 3 {
+      sb.write_char(ch_at(upper, d2))
+    }
+    if len >= 2 {
+      sb.write_char(ch_at(upper, d1))
+    }
+    sb.write_char(ch_at(upper, d0))
+  }
+  sb.write_object(row + 1)
 }
 
 ///|
