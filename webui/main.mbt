@@ -705,6 +705,31 @@ fn export_trace() -> Unit {
 }
 
 ///|
+/// Downloads the same sweep as one self-contained HTML page: counters, an
+/// inline SVG of the propagation subgraph, and the trace rows. It opens from
+/// disk with no server and no network.
+fn export_trace_html() -> Unit {
+  let a = app()
+  download_text(
+    "cutoff-report-\{today()}.html",
+    "text/html;charset=utf-8",
+    @engine.trace_html(a.sheet, a.report),
+  )
+  let rows = @engine.trace_rows(a.report)
+  let note = if @engine.trace_truncated(a.report) {
+    "\{a.report.visited} 格（trace 留前 \{rows} 格）"
+  } else {
+    "\{a.report.visited} 格"
+  }
+  push_log(
+    a, "传播报告 HTML", "单文件离线报告（计数 + 子图 + 逐格 trace）",
+    note,
+  )
+  render_side(a)
+  toast("已导出单文件 HTML 传播报告（\{note}）")
+}
+
+///|
 /// Opens the selected cell's dependency closure as a workbook of its own: same
 /// shape, same addresses, only the cells the value needs. Nothing is renumbered,
 /// which is what keeps the formulas working — a slice is a *subset* of the sheet,
@@ -1084,6 +1109,8 @@ fn on_click(ev : Event) -> Unit {
     open_slice()
   } else if !absent(closest(target, "#trace")) {
     export_trace()
+  } else if !absent(closest(target, "#trace-html")) {
+    export_trace_html()
   } else if !absent(closest(target, "#import")) {
     start_import()
   } else if !absent(closest(target, "#reset")) {

@@ -4,6 +4,24 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.25] - 2026-12
+
+**改了什么**
+
+- 新增 `trace_html(sheet, report)`：把一次重算导成单文件离线 HTML——计数卡片（visited / recomputed / skipped / changed / cycles / trace 行）、内嵌 SVG 传播子图（沿 `trace_edges` 分层，节点按 root / input_changed / cutoff / cycle 着色）、与 `trace_csv` 同序的逐格 trace 表；所有文本 HTML 转义，页面不引用任何外部脚本/样式。
+- 页面工具栏新增「传播报告 HTML」按钮（下载 `cutoff-report-<date>.html`），命令行新增 `--html`（打印同一份）；`ui smoke` 新增一条断言（70 项），引擎测试新增 `report_html_wbtest.mbt`（125 个测试）。
+- 文档：README 页面/导出说明、`docs/scope.md` 0.3.25 条目、`docs/validation.md` 第 35 条（HTML 转义兜底 bug 被新测试当场抓到）。
+
+**为什么**
+
+- 评审表「单文件 HTML 报告：离线可开，内嵌 trace + 图 + 计数」缺失；CSV 要表格软件，页面要服务器，单文件 HTML 可以直接作为评审附件打开。
+- 报告只读同一份 `RecalcReport` / `trace_edges` / `stoppers_with`，不另走一遍图，所以不会和页面、CSV 的数字打架。
+
+**代价 / 边界**
+
+- 图是分层布局而不是原页面的力导向图；层级很深的链（512 格）会很高，放在 `overflow:auto` 的容器里滚动；导出大小随 trace 行数线性增长。
+- 不走 `cutoff_api` 协议（页面和命令行直接调用引擎）；没有把 HTML 报告加进 `verify-live`。
+
 ## [0.3.24] - 2026-12
 
 **改了什么**

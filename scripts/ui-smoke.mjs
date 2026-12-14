@@ -409,6 +409,24 @@ async function main() {
     );
   }
 
+  // The single-file HTML report: counters, inline SVG graph and trace rows in
+  // one page that opens from disk with no server or network.
+  await evaluate(`document.getElementById("trace-html").click()`);
+  await sleep(700);
+  const htmlFiles = readdirSync(downloads).filter((f) => f.startsWith("cutoff-report-"));
+  const htmlReport = htmlFiles.length ? readFileSync(join(downloads, htmlFiles[0]), "utf8") : "";
+  check(
+    "the HTML report button downloads one self-contained offline page",
+    htmlFiles.length > 0 &&
+      htmlReport.startsWith("<!doctype html>") &&
+      htmlReport.includes("<svg") &&
+      htmlReport.includes("visited") &&
+      htmlReport.includes(">B2<") &&
+      htmlReport.includes(">D2<") &&
+      !htmlReport.includes("<script"),
+    `files=${htmlFiles.join(",")} head=${htmlReport.slice(0, 120)}`,
+  );
+
   // --- Escape reverts ------------------------------------------------------
   const beforeEsc = await text(C2);
   await dblclick(C2);
