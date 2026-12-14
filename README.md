@@ -8,7 +8,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 > 上面这段是脚本生成的：`node scripts/make-demo-gif.mjs` 用无头浏览器驱动真实页面截帧，再用 Pillow 合成 GIF（每帧带一行字幕）。改了界面就重跑，不会出现截图与代码对不上的情况。
 
-**[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；同一批 6000 次求值我们跑 12.4–15.0 ms、他们 31.5–38.1 ms（快 2.1–3.1 倍，批次吞吐，非门禁）；剩下 382 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面；每一格都在 [`disagreements.html`](https://shine-gengar.github.io/cutoff/disagreements.html) 里可筛：382 行，按类别 / 函数 / 格查。
+**[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；同一批 6000 次求值我们跑 13.3–16.5 ms、他们 39.0–42.7 ms（快 2.4–3.2 倍，批次吞吐，非门禁）；剩下 382 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面；每一格都在 [`disagreements.html`](https://shine-gengar.github.io/cutoff/disagreements.html) 里可筛：382 行，按类别 / 函数 / 格查。
 
 ## 跑起来
 
