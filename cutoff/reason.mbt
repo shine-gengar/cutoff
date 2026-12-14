@@ -44,9 +44,10 @@ fn push_edge(
   from : Int32,
   to : Int32,
 ) -> Unit {
-  match edges.get(from) {
-    Some(list) => list.push(to)
-    None => edges[from] = [to]
+  if edges.contains(from) {
+    edges.at(from).push(to)
+  } else {
+    edges[from] = [to]
   }
 }
 
@@ -59,6 +60,7 @@ fn push_edge(
 fn stoppers_with(
   edges : Array[(Int32, Int32)],
   report : RecalcReport,
+  changed : Map[Int32, Bool],
 ) -> Map[Int32, (Int32, Int32)] {
   // A full recompute has no frontier: every formula was forced, so an unchanged
   // cell is not a stop, it is just a cell that produced the same value again.
@@ -66,12 +68,8 @@ fn stoppers_with(
     return Map([])
   }
   let why : Map[Int32, TraceWhy] = Map([])
-  let changed : Map[Int32, Bool] = Map([])
   for entry in report.trace {
     why[entry.cell] = entry.why
-  }
-  for cell in report.changed_cells {
-    changed[cell] = true
   }
   let outgoing : Map[Int32, Array[Int32]] = Map([])
   for edge in edges {
@@ -79,7 +77,7 @@ fn stoppers_with(
   }
   let stops : Array[Int32] = []
   for entry in report.trace {
-    if entry.why is TInput && !(changed.get(entry.cell) is Some(true)) {
+    if entry.why is TInput && !changed.get_or_default(entry.cell, false) {
       stops.push(entry.cell)
     }
   }
@@ -90,32 +88,20 @@ fn stoppers_with(
     result[stop] = (0, stop)
     queue.push((stop, 0, stop))
   }
+  let no_nexts : Array[Int32] = []
   let mut head = 0
   while head < queue.length() {
     let (node, distance, stop) = queue[head]
     head = head + 1
-    let nexts : Array[Int32] = match outgoing.get(node) {
-      Some(list) => list
-      None => []
-    }
+    let nexts = outgoing.get_or_default(node, no_nexts)
     for next in nexts {
-      if result.get(next) is None && why.get(next) is Some(TCutoff) {
+      if !result.contains(next) && why.get_or_default(next, TInput) is TCutoff {
         result[next] = (distance + 1, stop)
         queue.push((next, distance + 1, stop))
       }
     }
   }
   result
-}
-
-///|
-/// The nearest stop for every cutoff cell, as `cell -> (steps, stop)`.
-///
-/// Stops are `input_changed` cells whose value did not change; they are the
-/// frontier itself. The walk only follows edges the sweep used (`trace_edges`),
-/// so it cannot invent a cause the engine did not have.
-fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] {
-  stoppers_with(trace_edges(sheet, report), report)
 }
 
 ///|

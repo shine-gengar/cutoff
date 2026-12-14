@@ -128,14 +128,21 @@ pub struct Sheet {
   root_gen : Array[Int32]
   mut gen : Int32
   mut total_recomputes : Int32
-  // The previous `expand_names` result and the AST it parsed to. A paste installs
-  // the same formula many times; parsing is the larger half of an install.
-  mut last_text : String
-  mut last_ast : Ast?
+  // A 64-slot direct-mapped memo from expanded text to AST: `parse_keys[slot]
+  // == text` means the cached AST is this text's parse. A paste installs the
+  // same formula many times (one slot covers that) and a copied block cycles
+  // through a handful of formulas (64 slots cover that). Conflicts overwrite;
+  // the AST is immutable, so sharing it is safe.
+  parse_keys : Array[String]
+  parse_asts : Array[Ast?]
 }
 
 ///|
 const TRACE_CAP : Int32 = 512
+
+///|
+/// Number of slots in the per-sheet parse memo (see `parse_for_install`).
+const PARSE_CACHE_SLOTS : Int32 = 64
 
 ///|
 /// A sheet is capped by total cells rather than by side length: a long thin
@@ -197,8 +204,8 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     root_gen: Array::make(n, 0),
     gen: 0,
     total_recomputes: 0,
-    last_text: "",
-    last_ast: None,
+    parse_keys: Array::make(PARSE_CACHE_SLOTS, ""),
+    parse_asts: Array::make(PARSE_CACHE_SLOTS, None),
   }
 }
 
@@ -419,21 +426,27 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
 /// copied column installs `=SUM(B1:B2)` a thousand times in a row. The cached
 /// AST is shared, which is safe because nothing in the engine mutates one.
 fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
-  if sheet.last_text == text {
-    match sheet.last_ast {
+  let h = text.hash()
+  let slot = if h < 0 {
+    (h % PARSE_CACHE_SLOTS + PARSE_CACHE_SLOTS) % PARSE_CACHE_SLOTS
+  } else {
+    h % PARSE_CACHE_SLOTS
+  }
+  if sheet.parse_keys[slot] == text {
+    match sheet.parse_asts[slot] {
       Some(ast) => return Ok(ast)
       None => ()
     }
   }
   let parsed = parse_cell_text(text)
-  sheet.last_text = text
+  sheet.parse_keys[slot] = text
   match parsed {
     Ok(ast) => {
-      sheet.last_ast = Some(ast)
+      sheet.parse_asts[slot] = Some(ast)
       Ok(ast)
     }
     Err(e) => {
-      sheet.last_ast = None
+      sheet.parse_asts[slot] = None
       Err(e)
     }
   }
@@ -1115,13 +1128,46 @@ pub fn trace_edges(
   for i in 0..<report.trace.length() {
     traced[report.trace[i].cell] = true
   }
+  let cols = sheet.cols
+  let rows = sheet.rows
   for i in 0..<report.trace.length() {
     let node = report.trace[i].cell
-    let precs = precedent_list(sheet, node)
-    for k in 0..<precs.length() {
-      if traced.get(precs[k]) is Some(true) {
-        out.push((precs[k], node))
-      }
+    // The precedents are visited straight from the graph (bwd list, then the
+    // clamped rectangles in row-major order) instead of allocating a fresh
+    // `precedent_list` array for every traced cell.
+    match sheet.bwd[node] {
+      Some(list) =>
+        for k in 0..<list.length() {
+          let p = list[k]
+          if traced.get_or_default(p, false) {
+            out.push((p, node))
+          }
+        }
+      None => ()
+    }
+    match sheet.ranges_of[node] {
+      Some(rids) =>
+        for k in 0..<rids.length() {
+          let rd = sheet.ranges[rids[k]]
+          let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
+          let cr2 = if rd.r2 >= rows { rows - 1 } else { rd.r2 }
+          let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
+          let cc2 = if rd.c2 >= cols { cols - 1 } else { rd.c2 }
+          let mut r = cr1
+          while r <= cr2 {
+            let base = r * cols
+            let mut c = cc1
+            while c <= cc2 {
+              let p = base + c
+              if traced.get_or_default(p, false) {
+                out.push((p, node))
+              }
+              c = c + 1
+            }
+            r = r + 1
+          }
+        }
+      None => ()
     }
   }
   out
