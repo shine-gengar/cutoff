@@ -21,7 +21,7 @@ all — `new_sheet`, `set_cell`, `set_cells`, `set_name`, `names_of`, `value_at`
 `find_all`, `trace_csv`, `cutoff_reason`, `version` — each with an assertion, so a
 package that drops a symbol fails here.
 
-Two things it pins down that are easy to get wrong when documenting:
+Four things it pins down that are easy to get wrong when documenting:
 
 - `moon add` writes the **dependency** into `moon.mod`; the **package import**
   in `moon.pkg` (`import { "shine-gengar/cutoff/cutoff" @cutoff }`) is the
@@ -35,3 +35,8 @@ Two things it pins down that are easy to get wrong when documenting:
   is for a human, `PASS <version>` is for scripts — U+00B7 is mangled by a GBK
   console, and a gate that grepped the pretty line would fail on Windows for a
   reason that has nothing to do with the engine.
+- **upgrading** is `moon add --upgrade shine-gengar/cutoff`. `moon update` only
+  refreshes the index and re-resolves; it does not touch the version written into
+  `moon.mod`, and a second plain `moon add` is refused with `already exists, will
+  not update it`. Both look like upgrades and neither is one — a stranger hit all
+  three paths on 0.3.15 and only the third moved the version.

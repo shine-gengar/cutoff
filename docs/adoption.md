@@ -64,3 +64,30 @@ PASS 0.3.15
 1. 448 秒是单次测量——已改成「319–448 秒（两次实测）」；
 2. README 第 9 条的注释写成 `"12"`，按第 1–8 条实际是 `"6"`（`D1 = C1+1`，`C1 = 5`）——已改，并注明来源；
 3. 「跑起来」第一句要求装 Node，但只 `moon add` 的消费者用不到——已改成「只当库用不需要 Node」。
+
+## 2026-12-14 · 第三轮（0.3.16）
+
+同样一次通过，而且把三种目标写法都试了：`--target wasm-gc`、不给 target（走 `preferred_target`）、`--target js`，三条路都打出
+
+```
+consumer ok · cutoff 0.3.16
+PASS 0.3.16
+```
+
+`moon check --deny-warn` 零警告。这一轮他们还**把发布包解压出来直接 `moon test`**：wasm-gc 与 js 各 **120/120** 通过——第一次有人从包里而不是从仓库里跑测试，也顺带验证了 `cutoff/cycle_wbtest.mbt` 那四条确实在包里。
+
+### 冷启动第三个样本
+
+同一台机器、同样删 `~/.moon/registry`：**188 / 319 / 448 秒**，波动 2.4 倍。写「区间」会被下一个样本打破，所以文档改成**列样本**：「首次约 3–8 分钟（本机三次 188 / 319 / 448 秒）」。
+
+### 升级路径（我们之前完全没写）
+
+他用 0.3.15 的项目试了三种：
+
+| 命令 | 结果 |
+|---|---|
+| `moon update` | 只刷索引 + 重解析，`moon.mod` 仍是 `@0.3.15`，跑出来还是 0.3.15 |
+| 再跑 `moon add shine-gengar/cutoff` | 拒绝：`already exists, will not update it` |
+| `moon add --upgrade shine-gengar/cutoff` | 升到 `@0.3.16`，正常 |
+
+README、`docs/publishing.md` 与 `consumer/README.md` 现在都写了这句：升级用 `--upgrade`，另外两个看起来像升级、实际都不升。
