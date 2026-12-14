@@ -166,3 +166,20 @@ test "bench: same-value edit under SUM(A1:A100)" (b : @bench.T) {
   }
   b.bench(fn() { ignore(set_cell(sheet, 0, 0, "1")) })
 }
+
+///|
+test "bench: change a literal cell under SUM(A1:A1000)" (b : @bench.T) {
+  // The full-recalculation path: A1 really changes, so the SUM is recomputed
+  // and walks the 1000-cell rectangle in eval. Paired with the same-value edit
+  // above, this splits "what DFS costs" from "what evaluation costs".
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=SUM(A1:A1000)"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}

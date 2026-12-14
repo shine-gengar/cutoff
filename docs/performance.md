@@ -129,3 +129,11 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 - **列水位早停**：`any_precedent_changed` 原来对每个范围**逐格扫面积**判断「这一代有没有东西变」，现在按列维护本代变化行的水位（stamp / min / max），范围查询是 O(宽) 而不是 O(面积)。`moon bench cutoff` 的 `same-value edit under SUM(A1:A1000)`：**28.4 → 22.4 µs**；100 格版 3.7 → 3.2 µs。
 - 剩下的 ~20 µs 不在这个函数里：`dfs_order` 的 `precedent_list` 仍按面积枚举范围单元（P3 类问题），改它必须同时重组 `in_cycle` 污染检查，不在这一版里。
 - **拆开建表**：`paste 2000` 与 `install 2000` 两条基准原来把 `new_sheet` 包在计时闭包里，读起来像「粘贴 2000 格要 4–7 ms」；现在建表单独一条基准（`open a 400 x 250 sheet`，3.2 ms），粘贴本身 1.96 ms。
+
+## 0.3.22：一个区间不再被物化两次
+
+外部性能分析把 `SUM(A1:A1000)` 的一次编辑逐段拆开：同一个矩形在拓扑排序里被 `precedent_list` 展开成 1000 元素 `Array[Int32]`，在求值里又被 `collect_values` 展开成 1000 元素 `Array[Value]`；真正「算」的 1000 次累加反倒最便宜。
+
+- **DFS 不再展开区间**：`dfs_order` 的栈上每层改存游标（`bwd` 下标 / 矩形下标 + 行 / 列），矩形按表尺寸夹紧后按行主序直接用 `row * cols + col` 取格，不再为每个被访问节点分配 `Array[Int32]`；产出顺序、越界跳过与环标记与旧实现一致（121 测试 + `bench --check` 计数不动）。
+- **聚合直接吃矩形**：`SUM`/`AVERAGE`/`AVG`/`MIN`/`MAX`/`COUNT`/`COUNTA` 直接在矩形上累加，不再先建中间 `Array[Value]`；越界格仍按 `#REF!` 喂入、顺序不变。其他函数（`SUMIF` 等）仍走原来的展开。
+- 数字（`moon bench cutoff`，wasm-gc，本机）：`same-value edit under SUM(A1:A1000)` 12.1 → **5.5 µs**；新增的 `change a literal cell under SUM(A1:A1000)`（真重算）22.2 → **11.4 µs**；100 格版 1.85 → 1.17 µs；`full recalculation of 2000 formulas` 446 → 368 µs；`propagate along a 200-cell chain` 31.2 → 28.7 µs。
