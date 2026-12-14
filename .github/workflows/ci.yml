@@ -130,7 +130,7 @@ jobs:
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -q "## [0.3.24]" CHANGELOG.md
+          grep -qF "## [0.3.24]" CHANGELOG.md
           grep -q "0.3.23" docs/comparison.md
           grep -q "0.3.23" docs/publishing.md
 
