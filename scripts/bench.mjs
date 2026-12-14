@@ -27,6 +27,13 @@ function fmt(ms) {
   return ms < 1 ? `${(ms * 1000).toFixed(0)}µs` : `${ms.toFixed(2)}ms`;
 }
 
+// The counts below are deterministic; the timings are not. `--check` compares
+// the counts against what this file records, so a change that widens the
+// affected set or recomputes cells it used to skip fails here instead of being
+// noticed months later in a README table.
+const CHECK = process.argv.includes("--check");
+const facts = {};
+
 console.log("Cutoff engine benchmark\n");
 
 /* ---------------------------------------------------------------- invoice */
@@ -48,6 +55,7 @@ console.log("Cutoff engine benchmark\n");
   console.log(`invoice (12 × 14, ${demo.cells.length} populated cells, ${demo.report.recomputed} formulas)`);
   console.log(`  inline edit  : ${inc.map((i) => fmt(i.ms)).join("  ")}  → recomputed ${inc.map((i) => i.rep.recomputed).join("/")}`);
   console.log(`  full recompute: ${fmt(fullMs)}  → recomputed ${full.recomputed}`);
+  facts.invoice = [demo.cells.length, demo.report.recomputed, inc.map((i) => i.rep.recomputed).join("/"), full.recomputed].join("|");
 }
 
 /* ---------------------------------------------------------------- cutoff */
@@ -60,6 +68,7 @@ console.log("Cutoff engine benchmark\n");
   );
   const whys = rep.nodes.map((n) => `${n.cell}:${n.why}`).join(" ");
   console.log(`  trace     : ${whys}`);
+  facts.chain = [rep.visited, rep.recomputed, rep.skipped, rep.changed].join("|");
 }
 
 /* ---------------------------------------------------------------- 100k */
@@ -88,6 +97,7 @@ console.log("Cutoff engine benchmark\n");
   console.log(
     `  ratio: ×${(median(fulls.map((i) => i.ms)) / Math.max(median(inc.map((i) => i.ms)), 0.001)).toFixed(1)}`,
   );
+  facts.grid = [demo.report.recomputed, inc[0].rep.recomputed, inc[0].rep.visited, fulls[0].rep.recomputed].join("|");
 }
 
 /* ---------------------------------------------------------------- stress */
@@ -115,6 +125,7 @@ console.log("Cutoff engine benchmark\n");
     `  edit A1: ${fmt(deepMs)} → visited ${deepRep.visited}, recomputed ${deepRep.recomputed}, skipped ${deepRep.skipped}`,
   );
   console.log(`  full recompute: ${fmt(deepFull)}`);
+  facts.deep = [deepRep.visited, deepRep.recomputed, deepRep.skipped].join("|");
 
   const wide = [];
   wide.push("A1", "1");
@@ -131,6 +142,28 @@ console.log("Cutoff engine benchmark\n");
     `  edit A1: ${fmt(wideMs)} → visited ${wideRep.visited}, recomputed ${wideRep.recomputed}, changed ${wideRep.changed}`,
   );
   console.log(`  full recompute: ${fmt(wideFull)}`);
+  facts.wide = [wideRep.visited, wideRep.recomputed, wideRep.changed].join("|");
+}
+
+if (CHECK) {
+  // What the repository records. Move these only with a commit that explains
+  // why the engine's work changed.
+  const recorded = {
+    invoice: "40|40|7/7/7|40",
+    chain: "12|2|10|1",
+    grid: "6016|7|7|6016",
+    deep: "5000|5000|0",
+    wide: "5001|5001|5001",
+  };
+  let bad = 0;
+  for (const [name, want] of Object.entries(recorded)) {
+    const got = facts[name] ?? "(missing)";
+    const ok = got === want;
+    if (!ok) bad++;
+    console.log(`  ${ok ? "ok  " : "FAIL"} ${name}: ${got}${ok ? "" : ` (recorded ${want})`}`);
+  }
+  console.log(bad ? `GATE: ${bad} count(s) moved` : "GATE: ok - no count moved");
+  process.exit(bad ? 1 : 0);
 }
 
 console.log("\ndone");

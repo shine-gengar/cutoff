@@ -74,8 +74,8 @@ jobs:
       - name: build the page bundles
         run: node scripts/build-web.mjs
 
-      - name: benchmark harness runs
-        run: node scripts/bench.mjs
+      - name: benchmark harness runs, and its counts have not moved
+        run: node scripts/bench.mjs --check
 
       # The same engine bundle, called from Node with no DOM and no MoonBit
       # toolchain. This is the "reusable library" claim as a command.
