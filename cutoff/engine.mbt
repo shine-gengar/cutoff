@@ -968,16 +968,6 @@ pub fn load_cells(
 }
 
 ///|
-fn trace_has(report : RecalcReport, cell : Int32) -> Bool {
-  for i in 0..<report.trace.length() {
-    if report.trace[i].cell == cell {
-      return true
-    }
-  }
-  false
-}
-
-///|
 /// Edges among the cells one sweep touched: `(precedent, node)`. Restricted to
 /// the trace so the cost is proportional to the work done, and so the graph shows
 /// the propagation that actually happened rather than the whole sheet.
@@ -986,11 +976,17 @@ pub fn trace_edges(
   report : RecalcReport,
 ) -> Array[(Int32, Int32)] {
   let out : Array[(Int32, Int32)] = []
+  // Membership once, not once per precedent: `trace_has` inside this loop made
+  // the export O(trace²) on a full 512-row trace, which is the common case.
+  let traced : Map[Int32, Bool] = Map([])
+  for i in 0..<report.trace.length() {
+    traced[report.trace[i].cell] = true
+  }
   for i in 0..<report.trace.length() {
     let node = report.trace[i].cell
     let precs = precedent_list(sheet, node)
     for k in 0..<precs.length() {
-      if trace_has(report, precs[k]) {
+      if traced.get(precs[k]) is Some(true) {
         out.push((precs[k], node))
       }
     }

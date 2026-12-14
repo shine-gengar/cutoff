@@ -82,7 +82,11 @@ fn report_json(sheet : Sheet, report : RecalcReport) -> String {
     values.push(cell_json(sheet, report.changed_cells[i]))
   }
   let nodes : Array[String] = []
-  let stops = stoppers(sheet, report)
+  // The sweep's edges, computed once: `stopped_by` needs them and the graph needs
+  // them. Two `trace_edges` calls used to mean two `precedent_list` walks per
+  // traced cell, which is the most expensive part of a report.
+  let sweep_edges = trace_edges(sheet, report)
+  let stops = stoppers_with(sweep_edges, report)
   for i in 0..<report.trace.length() {
     let e = report.trace[i]
     let stopped = match stops.get(e.cell) {
@@ -97,26 +101,15 @@ fn report_json(sheet : Sheet, report : RecalcReport) -> String {
       ]),
     )
   }
-  // Membership in one map, built once: the per-edge scan this replaces was
-  // O(trace²) on a full 512-row trace, which is the common case on a big sheet.
-  let traced : Map[Int32, Bool] = Map([])
-  for i in 0..<report.trace.length() {
-    traced[report.trace[i].cell] = true
-  }
+  // The same edges the stop walk used, serialised for the graph.
   let edges : Array[String] = []
-  for i in 0..<report.trace.length() {
-    let node = report.trace[i].cell
-    let precs = precedent_list(sheet, node)
-    for k in 0..<precs.length() {
-      if traced.get(precs[k]) is Some(true) {
-        edges.push(
-          jarr([
-            jstr(cell_name(precs[k] % sheet.cols, precs[k] / sheet.cols)),
-            jstr(cell_name(node % sheet.cols, node / sheet.cols)),
-          ]),
-        )
-      }
-    }
+  for edge in sweep_edges {
+    edges.push(
+      jarr([
+        jstr(cell_name(edge.0 % sheet.cols, edge.0 / sheet.cols)),
+        jstr(cell_name(edge.1 % sheet.cols, edge.1 / sheet.cols)),
+      ]),
+    )
   }
   let parse = if report.parse_msg.length() > 0 {
     jobj([
@@ -504,7 +497,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.19"
+  "0.3.20"
 }
 
 ///|

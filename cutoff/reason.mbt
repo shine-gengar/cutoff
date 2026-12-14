@@ -51,12 +51,15 @@ fn push_edge(
 }
 
 ///|
-/// The nearest stop for every cutoff cell, as `cell -> (steps, stop)`.
+/// The nearest stop for every cutoff cell, given the sweep's edges.
 ///
-/// Stops are `input_changed` cells whose value did not change; they are the
-/// frontier itself. The walk only follows edges the sweep used (`trace_edges`),
-/// so it cannot invent a cause the engine did not have.
-fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] {
+/// Split from `stoppers` so a caller that already has the edges (the JSON report
+/// builds them for its own output) does not make `trace_edges` compute them a
+/// second time — that call is a `precedent_list` per traced cell.
+fn stoppers_with(
+  edges : Array[(Int32, Int32)],
+  report : RecalcReport,
+) -> Map[Int32, (Int32, Int32)] {
   // A full recompute has no frontier: every formula was forced, so an unchanged
   // cell is not a stop, it is just a cell that produced the same value again.
   if report.full {
@@ -71,7 +74,7 @@ fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] 
     changed[cell] = true
   }
   let outgoing : Map[Int32, Array[Int32]] = Map([])
-  for edge in trace_edges(sheet, report) {
+  for edge in edges {
     push_edge(outgoing, edge.0, edge.1)
   }
   let stops : Array[Int32] = []
@@ -103,6 +106,16 @@ fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] 
     }
   }
   result
+}
+
+///|
+/// The nearest stop for every cutoff cell, as `cell -> (steps, stop)`.
+///
+/// Stops are `input_changed` cells whose value did not change; they are the
+/// frontier itself. The walk only follows edges the sweep used (`trace_edges`),
+/// so it cannot invent a cause the engine did not have.
+fn stoppers(sheet : Sheet, report : RecalcReport) -> Map[Int32, (Int32, Int32)] {
+  stoppers_with(trace_edges(sheet, report), report)
 }
 
 ///|
