@@ -14,7 +14,9 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）。**只当库用的话不需要 Node**——Node 只有跑仓库里的页面（`node scripts/build-web.mjs`）与脚本（冒烟、对拍、基准）时才要。
 
-作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 **319–448 秒**（同一台机器两次；包本身只有 644 KB），这几分钟里一行输出都没有——不要以为卡死了按 Ctrl+C。
+作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 **188 / 319 / 448 秒**（同一台机器三次，约 3–8 分钟，纯看网络；包本身只有 644 KB），这几分钟里一行输出都没有——不要以为卡死了按 Ctrl+C。
+
+**升级**用 `moon add --upgrade shine-gengar/cutoff`。`moon update` 只刷新索引并重解析，**不会**改动 `moon.mod` 里写死的版本；再跑一次不带参数的 `moon add` 会被拒绕（`already exists, will not update it`）——两种看起来都像升级，实际都不升。
 
 引擎的公开面就是下面九件事，可以直接抄（`cutoff/pkg.generated.mbti` 是完整清单）：
 
