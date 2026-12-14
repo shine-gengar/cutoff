@@ -114,6 +114,7 @@ fn main {
   let mut want_lint = false
   let mut want_names = false
   let mut want_trace = false
+  let mut want_html = false
   let mut want_name_arg = false
   let mut named = 0
   let mut i = 0
@@ -145,6 +146,8 @@ fn main {
       want_lint = true
     } else if arg == "--trace" {
       want_trace = true
+    } else if arg == "--html" {
+      want_html = true
     } else if arg.contains("=") {
       let eq = arg.find("=").unwrap_or(0)
       let name = arg[:eq].to_owned()
@@ -171,7 +174,7 @@ fn main {
   }
   if cells.is_empty() && named == 0 {
     println(
-      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--trace] [--slice B1] [--lint] [--name 预算=A1:B2] [--names]",
+      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--trace] [--html] [--slice B1] [--lint] [--name 预算=A1:B2] [--names]",
     )
     return
   }
@@ -203,6 +206,10 @@ fn main {
         "(trace kept \{@engine.trace_rows(shown)} of \{shown.visited} visited cells: TRACE_CAP)",
       )
     }
+  }
+  if want_html {
+    println("")
+    println(@engine.trace_html(sheet, shown))
   }
   match slice_at {
     Some(p) => {

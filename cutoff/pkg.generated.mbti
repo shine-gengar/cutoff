@@ -110,6 +110,8 @@ pub fn trace_csv(Sheet, RecalcReport) -> String
 
 pub fn trace_edges(Sheet, RecalcReport) -> Array[(Int32, Int32)]
 
+pub fn trace_html(Sheet, RecalcReport) -> String
+
 pub fn trace_rows(RecalcReport) -> Int32
 
 pub fn trace_truncated(RecalcReport) -> Bool
