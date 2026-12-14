@@ -33,13 +33,24 @@ test "bench: edit a cell on a sheet holding 2000 rectangles" (b : @bench.T) {
 
 ///|
 test "bench: install 2000 rectangle formulas" (b : @bench.T) {
-  // Opening a file, or pasting a column of SUMs.
+  // Opening a file, or pasting a column of SUMs. The sheet is built outside the
+  // timed closure: `new_sheet` on a 100k-cell grid is its own cost (next bench),
+  // and folding it in here made "paste 2000" read as ten milliseconds of work
+  // when most of them were allocation.
+  let sheet = new_sheet(400, 250)
   b.bench(fn() {
-    let sheet = new_sheet(400, 250)
     for i in 0..<2000 {
       ignore(set_cell(sheet, 5 + i % 10, 10 + i / 10, "=SUM(B1:B2)"))
     }
   })
+}
+
+///|
+test "bench: open a 400 x 250 sheet" (b : @bench.T) {
+  // `new_sheet` allocates seven arrays of n cells: this is what a 100k-cell
+  // workbook pays before anything is edited, and what the paste bench used to
+  // hide inside its closure.
+  b.bench(fn() { ignore(new_sheet(400, 250)) })
 }
 
 ///|
@@ -117,13 +128,41 @@ test "bench: rewrite the only rectangle on a 100k-cell sheet" (b : @bench.T) {
 test "bench: paste 2000 cells carrying the same formula" (b : @bench.T) {
   // What Ctrl+V of a copied column looks like: one batch, one formula text
   // repeated. This is the path the parse memo is for — a single edit goes through
-  // `set_cell` and does not touch it.
+  // `set_cell` and does not touch it. Sheet built outside the closure, and the
+  // cells are cleared between rounds so every round is a real install.
+  let sheet = new_sheet(400, 250)
+  let edits : Array[(Int32, Int32, String)] = []
+  let clear : Array[(Int32, Int32, String)] = []
+  for i in 0..<2000 {
+    let c = 5 + i % 10
+    let r = 10 + i / 10
+    edits.push((c, r, "=SUM(B1:B2)"))
+    clear.push((c, r, ""))
+  }
   b.bench(fn() {
-    let sheet = new_sheet(400, 250)
-    let edits : Array[(Int32, Int32, String)] = []
-    for i in 0..<2000 {
-      edits.push((5 + i % 10, 10 + i / 10, "=SUM(B1:B2)"))
-    }
+    ignore(set_cells(sheet, clear))
     ignore(set_cells(sheet, edits))
   })
+}
+
+///|
+test "bench: same-value edit under SUM(A1:A1000)" (b : @bench.T) {
+  // The early-stop check: A1 is a root, the SUM is in the affected set, and the
+  // sweep has to ask "did anything in this 1000-cell rectangle change?".
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=SUM(A1:A1000)"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  b.bench(fn() { ignore(set_cell(sheet, 0, 0, "1")) })
+}
+
+///|
+test "bench: same-value edit under SUM(A1:A100)" (b : @bench.T) {
+  let sheet = new_sheet(2, 101)
+  ignore(set_cell(sheet, 1, 0, "=SUM(A1:A100)"))
+  for r in 0..<100 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  b.bench(fn() { ignore(set_cell(sheet, 0, 0, "1")) })
 }

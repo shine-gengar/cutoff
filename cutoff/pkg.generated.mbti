@@ -248,6 +248,9 @@ pub struct Sheet {
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
+  changed_col_stamp : Array[Int32]
+  changed_row_min : Array[Int32]
+  changed_row_max : Array[Int32]
   in_cycle : Array[Bool]
   root_gen : Array[Int32]
   mut gen : Int32

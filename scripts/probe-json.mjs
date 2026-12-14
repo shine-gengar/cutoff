@@ -32,3 +32,16 @@ console.log(`set (includes report_json) ${time(() => api(`set\t0\t0\t${v++}`), 2
 console.log(`trace (512-row CSV)       ${time(() => api("trace"), 20).toFixed(2)} ms`);
 console.log(`why (one cell)            ${time(() => api("why\t1\t40"), 20).toFixed(2)} ms`);
 console.log(`cause (one cell)          ${time(() => api("cause\t1\t519"), 20).toFixed(2)} ms`);
+
+// A 1000-cell SUM: a same-value edit on A1 puts the SUM in the affected set and
+// makes the sweep ask "did anything in this rectangle change?" — the early-stop
+// check. It used to walk all 1000 cells; with the per-column watermark it walks
+// the range's width (1).
+api("new\t2\t1001");
+{
+  let bulk = "bulk\t2\t1001\tB1\t=SUM(A1:A1000)";
+  for (let r = 1; r <= 1000; r++) bulk += `\tA${r}\t1`;
+  api(bulk);
+}
+const sumUs = time(() => api("set\t0\t0\t1"), 50) * 1000;
+console.log(`same-value edit under SUM(A1:A1000) ${sumUs.toFixed(2)} µs`);
