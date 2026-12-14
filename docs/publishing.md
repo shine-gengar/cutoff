@@ -40,7 +40,7 @@ moon add shine-gengar/cutoff
 moon run --target wasm-gc .        # consumer ok · cutoff 0.3.15
 ```
 
-CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么快**。一位外部使用者删掉缓存后冷启动量到：`moon add` **448 秒**，`moon run --target wasm-gc .` 4 秒——而且那 7 分半里 `moon add` 一行输出都没有，只在结束时空降两行。README 的「作为库使用」那句因此加了一句提醒，见 [`docs/adoption.md`](adoption.md)。
+CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么快**。一位外部使用者删掉缓存后量了两次：`moon add` **319 秒 / 448 秒**（同一台机器，差 40%，纯看网络），`moon run --target wasm-gc .` 4 秒——而且那几分钟里 `moon add` 一行输出都没有，只在结束时空降两行。README 的「作为库使用」那句因此加了一句提醒，见 [`docs/adoption.md`](adoption.md)。
 
 模板里的 `main.mbt.in` 末尾会打两行：`consumer ok · cutoff <version>` 给人看，`PASS <version>` 给脚本看——`·` 是 U+00B7，GBK 控制台下会乱码，用漂亮那行做 `grep` 门禁会在 Windows 上因为跟引擎无关的原因失败。
 
