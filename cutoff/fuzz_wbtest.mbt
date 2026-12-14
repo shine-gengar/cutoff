@@ -47,7 +47,7 @@ fn fuzz_string(seed : Int32, chars : Array[String]) -> (Int32, String) {
 test "random strings never panic the parser or the evaluator" {
   let chars = fuzz_alphabet()
   let mut seed = 12345
-  for i in 0..<1500 {
+  for i in 0..<100000 {
     let pair = fuzz_string(seed, chars)
     seed = pair.0
     let text = pair.1
