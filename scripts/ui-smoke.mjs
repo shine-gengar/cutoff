@@ -639,6 +639,27 @@ async function main() {
     `steps=${(await text("#steps")).slice(0, 120)}`,
   );
 
+  // A formula past the step cap must say it was cut, not draw a prefix that
+  // reads as the whole tree. K1 is outside the invoice's data, so nothing that
+  // comes later (the D7 slice, the column lint) sees it; the undo puts the cell
+  // back anyway.
+  await pick(10, 0);
+  await evaluate(`(() => {
+    const terms = Array.from({ length: 60 }, (_, i) => "A" + (i + 1)).join("+");
+    document.getElementById("formula-input").value = "=" + terms;
+    document.getElementById("commit").click();
+  })()`);
+  await sleep(500);
+  const cutSteps = await text("#steps");
+  check(
+    "a formula past the step cap says it was cut",
+    cutSteps.includes("只画了前") && cutSteps.includes("96"),
+    `steps=${cutSteps.slice(-80)}`,
+  );
+  await evaluate(`document.getElementById("grid").focus()`);
+  await keyWith("z", { ctrlKey: true });
+  await sleep(300);
+
   await pick(5, 0);
   await paste("document", "10\t20\t30");
   const pasted = [cellText(5, 0), cellText(6, 0), cellText(7, 0)];

@@ -314,11 +314,12 @@ fn cause_json(sheet : Sheet, col : Int32, row : Int32) -> String {
 
 ///|
 /// The formula walk the 「求值过程」 panel draws: one line per subexpression with the
-/// value it produced. Same `explain_cell` the page calls, so the protocol and the
-/// panel cannot disagree about a formula.
+/// value it produced. Same `explain_steps` the page calls, so the protocol and the
+/// panel cannot disagree about a formula — including about whether it was cut.
 fn explain_json(sheet : Sheet, col : Int32, row : Int32) -> String {
   let steps : Array[String] = []
-  for step in explain_cell(sheet, col, row) {
+  let (list, cut) = explain_steps(sheet, col, row)
+  for step in list {
     steps.push(
       jobj([
         jpair("text", jstr(step.text)),
@@ -331,6 +332,7 @@ fn explain_json(sheet : Sheet, col : Int32, row : Int32) -> String {
     jpair("kind", jstr("explain")),
     jpair("cell", jstr(cell_name(col, row))),
     jpair("steps", jarr(steps)),
+    jpair("truncated", jbool(cut)),
   ])
 }
 
@@ -502,7 +504,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.18"
+  "0.3.19"
 }
 
 ///|
@@ -572,6 +574,18 @@ test "api roundtrip" {
   assert_true(explain.contains("\"kind\":\"explain\""))
   assert_true(explain.contains("\"text\":\"A1*2\""))
   assert_true(explain.contains("\"value\":\"6\""))
+  assert_true(explain.contains("\"truncated\":false"))
+  // Past the step cap the protocol says so, with the same flag the panel draws.
+  let long = StringBuilder()
+  long.write_string("=")
+  for i in 1..<61 {
+    if i > 1 {
+      long.write_char('+')
+    }
+    long.write_string("A\{i}")
+  }
+  ignore(api("set\t2\t0\t" + long.to_string()))
+  assert_true(api("explain\t2\t0").contains("\"truncated\":true"))
   // A literal has nothing to expand, and an empty ring is an answer, not an error.
   assert_true(api("explain\t0\t0").contains("\"steps\":[]"))
   assert_true(api("cycle\t0\t0").contains("\"ring\":[]"))
