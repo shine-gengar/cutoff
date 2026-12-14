@@ -54,6 +54,16 @@ fn step_text(ast : Ast) -> String {
 }
 
 ///|
+/// Whether the walk stopped at the cap. A formula bigger than `STEP_CAP` used to
+/// come back looking complete: the panel drew 96 lines and the protocol said
+/// `steps: [96]`, with nothing to tell a 96-node formula from a 2000-node one.
+/// The flag is set only when a node was actually skipped, so exactly 96 nodes
+/// still reports `false`.
+priv struct WalkState {
+  mut cut : Bool
+}
+
+///|
 /// Pre-order walk: the whole expression first, then its operands left to right.
 /// That is the order a reader wants — the answer, then how it was reached — and
 /// it is a list, not recursion in the panel.
@@ -63,8 +73,10 @@ fn walk_steps(
   cols : Int32,
   depth : Int32,
   out : Array[ExprStep],
+  state : WalkState,
 ) -> Unit {
   if out.length() >= STEP_CAP {
+    state.cut = true
     return
   }
   // A range is not a value: `eval_ast` reports #TYPE! for one standing alone, and
@@ -77,15 +89,45 @@ fn walk_steps(
   out.push(ExprStep::{ text: step_text(ast), value, depth, })
   match ast {
     ALit(_) | ARef(_, _) | ARange(_, _, _, _) | AOmitted => ()
-    AUnary(_, a) => walk_steps(a, values, cols, depth + 1, out)
+    AUnary(_, a) => walk_steps(a, values, cols, depth + 1, out, state)
     ABinary(_, a, b) => {
-      walk_steps(a, values, cols, depth + 1, out)
-      walk_steps(b, values, cols, depth + 1, out)
+      walk_steps(a, values, cols, depth + 1, out, state)
+      walk_steps(b, values, cols, depth + 1, out, state)
     }
     ACall(_, args) =>
       for i in 0..<args.length() {
-        walk_steps(args[i], values, cols, depth + 1, out)
+        walk_steps(args[i], values, cols, depth + 1, out, state)
       }
+  }
+}
+
+///|
+/// The cell's formula expanded into steps, along with whether the walk stopped at
+/// `STEP_CAP` before the formula ran out.
+///
+/// Callers that show the steps to a person should show `cut` too: a prefix of a
+/// tree, drawn without a note, reads as the whole tree.
+pub fn explain_steps(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+) -> (Array[ExprStep], Bool) {
+  let out : Array[ExprStep] = []
+  let text = text_at(sheet, col, row)
+  if text.length() == 0 || ch_at(text, 0) != '=' {
+    return (out, false)
+  }
+  // Names are substituted before parsing everywhere else, so the trace has to
+  // see the same text the evaluator saw — otherwise a formula that uses a name
+  // has no steps at all. The steps show the expansion, which is what was
+  // actually computed.
+  match parse_formula(expand_names(sheet, text)) {
+    Err(_) => (out, false)
+    Ok(ast) => {
+      let state = WalkState::{ cut: false, }
+      walk_steps(ast, sheet.values, sheet.cols, 0, out, state)
+      (out, state.cut)
+    }
   }
 }
 
@@ -94,23 +136,12 @@ fn walk_steps(
 /// is not a formula and for one whose formula does not parse — the panel tells
 /// those two apart by looking at the text, because "not a formula" and "broken
 /// formula" are different answers to the user.
+///
+/// This is the shape the API had before `explain_steps`; it stays so existing
+/// callers keep compiling. A caller that shows the list to a person should use
+/// `explain_steps` and say when it was cut.
 pub fn explain_cell(sheet : Sheet, col : Int32, row : Int32) -> Array[ExprStep] {
-  let out : Array[ExprStep] = []
-  let text = text_at(sheet, col, row)
-  if text.length() == 0 || ch_at(text, 0) != '=' {
-    return out
-  }
-  // Names are substituted before parsing everywhere else, so the trace has to
-  // see the same text the evaluator saw — otherwise a formula that uses a name
-  // has no steps at all. The steps show the expansion, which is what was
-  // actually computed.
-  match parse_formula(expand_names(sheet, text)) {
-    Err(_) => out
-    Ok(ast) => {
-      walk_steps(ast, sheet.values, sheet.cols, 0, out)
-      out
-    }
-  }
+  explain_steps(sheet, col, row).0
 }
 
 ///|
@@ -182,4 +213,29 @@ test "the trace agrees with the value the engine stored" {
     assert_true(steps.length() > 0)
     assert_eq(steps[0].value, step_value(value_at(sheet, 4, r.to_int())))
   }
+}
+
+///|
+test "a formula past the cap says it was cut" {
+  // 60 refs and 59 additions is 119 nodes: past the 96-step cap.
+  let sheet = new_sheet(2, 80)
+  let sb = StringBuilder()
+  sb.write_string("=")
+  for i in 1..<61 {
+    if i > 1 {
+      sb.write_char('+')
+    }
+    sb.write_string("A\{i}")
+  }
+  ignore(set_cell(sheet, 1, 0, sb.to_string()))
+  let (steps, cut) = explain_steps(sheet, 1, 0)
+  assert_eq(steps.length(), 96)
+  assert_true(cut)
+  // A small formula is not cut, and the old entry point still agrees.
+  let small = new_sheet(2, 2)
+  ignore(set_cell(small, 0, 0, "2"))
+  ignore(set_cell(small, 1, 0, "=A1*3"))
+  let (few, cut2) = explain_steps(small, 1, 0)
+  assert_true(!cut2)
+  assert_eq(explain_cell(small, 1, 0).length(), few.length())
 }

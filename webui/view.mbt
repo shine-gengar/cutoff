@@ -726,7 +726,7 @@ fn lint_html(a : App) -> String {
 /// engine returns a flat pre-order walk, and one `<li>` per step keeps this panel
 /// as cheap to re-render as the log next to it.
 fn steps_html(a : App) -> String {
-  let steps = @engine.explain_cell(a.sheet, a.sel_col, a.sel_row)
+  let (steps, cut) = @engine.explain_steps(a.sheet, a.sel_col, a.sel_row)
   if steps.length() == 0 {
     let text = @engine.text_at(a.sheet, a.sel_col, a.sel_row)
     if text.length() > 0 && ch_at(text, 0) == '=' {
@@ -740,6 +740,12 @@ fn steps_html(a : App) -> String {
     let pad = s.depth * 14
     sb.write_string(
       "<li style=\"padding-left:\{pad}px\"><code>\{html_escape(s.text)}</code><span class=\"v\">\{html_escape(s.value)}</span></li>",
+    )
+  }
+  if cut {
+    // A prefix drawn without a note reads as the whole tree.
+    sb.write_string(
+      "<li class=\"empty\">这个公式更大，只画了前 \{steps.length()} 步。</li>",
     )
   }
   sb.to_string()

@@ -124,9 +124,9 @@ jobs:
           grep -q "42 个函数" README.md
           grep -q "42 个函数" docs/comparison.md
           grep -q "42 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "120 个测试" README.md
-          grep -q "120 个测试" docs/onepager.md
-          grep -q "68 项" README.md
+          grep -q "121 个测试" README.md
+          grep -q "121 个测试" docs/onepager.md
+          grep -q "69 项" README.md
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
