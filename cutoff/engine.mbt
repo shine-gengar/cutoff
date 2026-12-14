@@ -116,6 +116,14 @@ pub struct Sheet {
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
+  // Per-column watermark of the rows whose value changed in this generation:
+  // `changed_col_stamp[c] == gen` means `changed_row_min[c]..changed_row_max[c]`
+  // brackets every changed row in column `c`. `any_precedent_changed` answers a
+  // column range in O(width) instead of walking its area — the cost a keystroke
+  // under a `SUM(A1:A1000)` used to pay.
+  changed_col_stamp : Array[Int32]
+  changed_row_min : Array[Int32]
+  changed_row_max : Array[Int32]
   in_cycle : Array[Bool]
   root_gen : Array[Int32]
   mut gen : Int32
@@ -182,6 +190,9 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
+    changed_col_stamp: Array::make(c, 0),
+    changed_row_min: Array::make(c, 0),
+    changed_row_max: Array::make(c, -1),
     in_cycle: Array::make(n, false),
     root_gen: Array::make(n, 0),
     gen: 0,
@@ -770,17 +781,18 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
     Some(rids) =>
       for k in 0..<rids.length() {
         let rd = sheet.ranges[rids[k]]
-        let mut r = rd.r1
-        while r <= rd.r2 {
-          let mut c = rd.c1
-          while c <= rd.c2 {
-            match cell_index(c, r, sheet.cols, sheet.rows) {
-              Some(p) => if sheet.changed_gen[p] == sheet.gen { return true }
-              None => ()
-            }
-            c = c + 1
+        // A range column whose changed rows bracket the range's rows by the
+        // column watermark: O(width). The bracket can only over-approximate
+        // (two changes with the range between them), never miss a change.
+        let mut c = rd.c1
+        let c2 = if rd.c2 >= sheet.cols { sheet.cols - 1 } else { rd.c2 }
+        while c <= c2 {
+          if sheet.changed_col_stamp[c] == sheet.gen &&
+            sheet.changed_row_min[c] <= rd.r2 &&
+            sheet.changed_row_max[c] >= rd.r1 {
+            return true
           }
-          r = r + 1
+          c = c + 1
         }
       }
     None => ()
@@ -876,6 +888,20 @@ fn sweep(
     if !value_eq(old, fresh) {
       sheet.values[node] = fresh
       sheet.changed_gen[node] = gen
+      let col = node % sheet.cols
+      let row = node / sheet.cols
+      if sheet.changed_col_stamp[col] != gen {
+        sheet.changed_col_stamp[col] = gen
+        sheet.changed_row_min[col] = row
+        sheet.changed_row_max[col] = row
+      } else {
+        if row < sheet.changed_row_min[col] {
+          sheet.changed_row_min[col] = row
+        }
+        if row > sheet.changed_row_max[col] {
+          sheet.changed_row_max[col] = row
+        }
+      }
       report.changed = report.changed + 1
       report.changed_cells.push(node)
     }

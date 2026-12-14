@@ -38,6 +38,8 @@
 | 30 | 10 万格演示里点「传播报告」，导出的 CSV 只有 512 行，日志却写「6016 格」——`report_json` 里 `visited=6016` 而 `nodes` 512，协议里**没有一个字**说明这是前缀 | 接「为什么」面板的截断分支时读到的：面板只能写「可能是 trace 上限截断」，因为报告根本没给这个事实 | `trace_rows` / `trace_truncated` 两个公开读取函数；`report_json`、`why`、`trace` 各带这两列；CLI 与页面在导出时写明「只留前 512 格」；面板对前缀外的格子直说「不在其中」（`trace_report.mbt` 的 512 格链用例 + `api roundtrip` 的 520 格 bulk 用例 + `ui smoke` 的 10 万格断言）；随 0.3.12 发布 |
 | 31 | JS 协议层两个平方级循环：`report_json` 对每条边再扫一遍 512 格的 trace，`cutoff_reason` 每问一格就把整个 trace 建成停点表——`set` 一次 3.93 ms、`trace` 2.41 ms、`why` 0.77 ms | 给 0.3.13 的错误溯源找基线时写的计时脚本（`scripts/probe-json.mjs`，现在在仓库里） | `in_trace` 换成一次建好的 `Map`；`cutoff_reason` 改成从问的那一格往上走（只碰路径，不建全表），并列时仍取较小格号；`why` 0.77 → 0.06 ms（约 13×）、`set` 3.9 → 3.0 ms；`reason.mbt` 新增「两个停点同距取小」用例锁住语义，`closure_wbtest` 锁住「不多算」；随 0.3.13 发布。0.3.20 发现 `trace_edges` 自己还有同一个形状（每条前驱扫一遍 trace），且 `report_json` 把边算了两遍：边只算一次后 `set` 3.09 → 2.73 ms、`trace` 1.99 → 1.63 ms |
 
+| 32 | 外部性能分析：`any_precedent_changed` 判断「这一代有没有变化」时把整个矩形逐格走一遍（10.5 ns/格）——`SUM(A1:A1000)` 下的同值编辑每次按键都付；基准还把 `new_sheet` 包进粘贴计时，读起来像「粘贴 2000 格要 4–7 ms」 | 外部报告的白盒探针（按场景逐条实测） | 按列维护本代变化行水位（stamp/min/max），范围判断 O(宽)：`moon bench cutoff` 的 `same-value edit under SUM(A1:A1000)` 28.4 → 22.4 µs，100 格版 3.7 → 3.2 µs；两条新基准钉住它；`open a 400 x 250 sheet` 单列一条（3.2 ms），粘贴 1.96 ms；随 0.3.21 发布 |
+
 ## 从这张表里能看出的三件事
 
 
