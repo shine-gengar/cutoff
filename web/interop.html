@@ -392,6 +392,10 @@
         </tbody>
       </table>
       <p><strong>一致率 93.6%（6000 格中 5618 格一致，382 格有分歧）。</strong></p>
+     <p>
+       <strong>速度：</strong>同一批 6000 次求值，两边各一次批量装入 + 一次整表求值：<code>cutoff</code> <strong>12.7–14.8 ms</strong>，
+       <code>mooncalc</code> 34.5–42.2 ms，快 <strong>2.5–3.2 倍</strong>（同一台机器三次；批次吞吐，不是交互延迟；不进 CI 门禁）。
+     </p>
       <p>
         <a href="./disagreements.html">382 格逐行清单：每一格都可以按类别 / 函数 / 格筛选 →</a>
       </p>

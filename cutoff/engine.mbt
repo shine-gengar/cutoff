@@ -947,8 +947,10 @@ pub fn recompute_all(sheet : Sheet) -> RecalcReport {
 }
 
 ///|
-/// Applies a batch of edits and recalculates once. Used by the scenario loader so
-/// building a 100k cell demo does not pay for 100k sweeps.
+/// Installs a batch of cells **without** recalculating — the caller runs
+/// `recompute_all` afterwards, which is what the scenario loader does so building
+/// a 100k cell demo does not pay for 100k sweeps. Use `set_cells` to install and
+/// sweep once.
 ///
 /// Returns the number of cells whose text failed to parse — not the number of
 /// cells applied; that one is `cells.length()`.

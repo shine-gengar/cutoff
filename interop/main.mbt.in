@@ -239,10 +239,15 @@ fn gen_sheet(rng : Rng) -> Array[String] {
 ///|
 fn eval_cutoff(texts : Array[String]) -> Array[@cutoff.Value] {
   let sheet = @cutoff.new_sheet(COLS, ROWS)
+  let cells : Array[(Int32, Int32, String)] = []
   for i in 0..<texts.length() {
-    ignore(@cutoff.set_cell(sheet, i % COLS, i / COLS, texts[i]))
+    cells.push((i % COLS, i / COLS, texts[i]))
   }
-  ignore(@cutoff.recompute_all(sheet))
+  // One batch install, one sweep — the same shape the other side uses
+  // (`grid.cells[...]` then `recalc`). Installing cell by cell would pay twenty
+  // sweeps per sheet and make any speed comparison a comparison of APIs, not of
+  // engines. `load_cells` still parses every formula the way `set_cell` does.
+  ignore(@cutoff.set_cells(sheet, cells))
   let out : Array[@cutoff.Value] = []
   for i in 0..<texts.length() {
     out.push(@cutoff.value_at(sheet, i % COLS, i / COLS))
@@ -923,6 +928,16 @@ fn dump_row(
 }
 
 ///|
+/// One decimal place, truncated — for the timing lines only. A formatter that
+/// rounds is `@cutoff.fmt_num`; this one just keeps the output short.
+fn one_dp(x : Double) -> String {
+  let tenths = (x * 10.0).to_int()
+  let whole = tenths / 10
+  let frac = tenths - whole * 10
+  "\{whole}.\{if frac < 0 { -frac } else { frac }}"
+}
+
+///|
 fn main {
   let mut dump = false
   for arg in @env.args() {
@@ -1105,6 +1120,38 @@ fn main {
   }
   let not_cycle = cells - counters[5]
   let agreed = counters[0] + counters[1]
+  // --- speed: the same corpus through both engines, timed
+  //
+  // Not a gate: this number moves with the machine. It is here because "how far
+  // apart are the answers" is only half of a comparison — the other half is what
+  // the answers cost. Both sides get one batch install and one full pass.
+  {
+    let rng2 = Rng::{ s: 20261212, }
+    let corpus : Array[Array[String]] = []
+    for _ in 0..<sheets {
+      corpus.push(gen_sheet(rng2))
+    }
+    let t0 = @bench.monotonic_clock_start()
+    for texts in corpus {
+      ignore(eval_cutoff(texts))
+    }
+    let ours_s = @bench.monotonic_clock_end(t0)
+    let t1 = @bench.monotonic_clock_start()
+    for texts in corpus {
+      ignore(eval_mooncalc(texts))
+    }
+    let theirs_s = @bench.monotonic_clock_end(t1)
+    // `monotonic_clock_end` counts microseconds here (calibrated with a 50M
+    // loop: raw 161,176 for ~160 ms), so the two sites divide by 1000.
+    let ours_ms = ours_s / 1000.0
+    let theirs_ms = theirs_s / 1000.0
+    let ratio = if ours_ms <= 0.001 { 0.0 } else { theirs_ms / ours_ms }
+    println("")
+    println("speed: the same \{cells} evaluations, one batch install and one pass each")
+    println("  cutoff   : \{one_dp(ours_ms)} ms")
+    println("  mooncalc : \{one_dp(theirs_ms)} ms")
+    println("  ratio    : ×\{one_dp(ratio)} (mooncalc time / cutoff time)")
+  }
   println(
     "cross-engine comparison: cutoff " +
     @cutoff.version() +
