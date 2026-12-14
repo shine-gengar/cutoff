@@ -16,10 +16,10 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 | 官网验收标准 | 证据（点开 / 跑一下就能核） |
 | --- | --- |
-| **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行、示例与脚本都是 MoonBit；`moon test --target wasm-gc cutoff` 121 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
+| **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行、示例与脚本都是 MoonBit；`moon test --target wasm-gc cutoff` 124 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
 | **仓库公开** | 本仓库（Apache-2.0），提交自 2026-11-28 连续；每个改动走 Issue → 分支 → PR → 自审合并（如 Issue #15 / PR #16），CI 记录在 Actions。 |
 | **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.23，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
-| **工作有效（本期实质新增）** | 0.1.0 → 0.3.23 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 34 件事在 [`docs/validation.md`](docs/validation.md)。 |
+| **工作有效（本期实质新增）** | 0.1.0 → 0.3.23 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 34 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
 | **开源合规** | Apache-2.0（[`LICENSE`](LICENSE)）；打包产物内含 MoonBit core，随附 [`NOTICE`](NOTICE) 与 `web/NOTICE.txt`、`web/LICENSE.txt`；未移植第三方代码，early cutoff / DFS 染色的参考思想注明在源文件与 [`docs/adr/`](docs/adr/)。 |
 | **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
 
@@ -77,7 +77,7 @@ let ver = @cutoff.version()                           // "0.3.23"
 另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值（96 步上限；超了带 `truncated: true`），`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
 
 ```bash
-moon test                    # 121 个测试
+moon test                    # 124 个测试
 node examples/node/main.mjs   # 同一个引擎在 Node 里跑（无 DOM）
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
@@ -243,8 +243,8 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **怎么验证 AI 写的代码**
 
-- 121 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、表格尺寸上限的边界，以及批量写入只扫一次、填充时公式的相对引用怎么平移、求值过程与引擎自己的答案一致、0.1.8 新增的 12 个函数各自的语义、依赖切片与它的 CSV 转义、传播报告的排序与转义、cutoff_reason 的停点与跳数、静态体检的两条规则（单格与全表两条路径给同样的答案）、trace 的上限（512 格截断时报告自己会标记）、`visited` 恰好等于闭包（随机编辑下与一个朴素闭包逐次比对，多算一格就红）、`error_source` 的三种溯源（自己算的 / 上游传来的 / 环上的，环要给出环路）；
-- 1500 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
+- 124 个 MoonBit 测试。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致（其中 100,000 轮是固定种子随机编辑）；另有 10,000 条随机编辑序列的**收敛性**测试（任意增量编辑序列之后 `recompute_all` 必须逐格等于增量状态）与每次编辑的**计数不变量**（`recomputed + skipped == visited`，`changed` 等于前后值真正变化的格数）；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、表格尺寸上限的边界，以及批量写入只扫一次、填充时公式的相对引用怎么平移、求值过程与引擎自己的答案一致、0.1.8 新增的 12 个函数各自的语义、依赖切片与它的 CSV 转义、传播报告的排序与转义、cutoff_reason 的停点与跳数、静态体检的两条规则（单格与全表两条路径给同样的答案）、trace 的上限（512 格截断时报告自己会标记）、`visited` 恰好等于闭包（随机编辑下与一个朴素闭包逐次比对，多算一格就红）、`error_source` 的三种溯源（自己算的 / 上游传来的 / 环上的，环要给出环路）；
+- 100,000 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 69 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete（含整块清空）、拖拽框选、Ctrl+C 复制、Ctrl+V 粘贴一块（制表符分隔）、拖右下角手柄填充（相对引用随位移平移）、依赖切片按钮真的下载一个 CSV 且内容是那一格的闭包、把切片载入成新表后地址不变而其余格子消失、传播报告按钮真的下载一次 sweep 的逐格 CSV、选中灰格时「为什么」面板点名停点、整表重算时它直说没有停点、回放按 trace 走完并停在计数器上、循环引用时环上的格子被虚线框出而下游不框、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔）；四条断言盯着页面上那几个数字，两条盯着页脚，三条盯着 430px 的窄窗口，九条盯着粘贴与填充（含「一次撤销改回一整块」），两条盯着「求值过程」，四条盯着传播报告与回放，三条盯着环与引擎自检，两条盯着 382 行分歧清单页，一条盯着 10 万格时报告自报 trace 上限，一条盯着环下游格子的错误溯源；另外 `node scripts/verify-live.mjs` 对**线上站点**直接打 6 条断言（版本、为什么、两条协议命令、两个报告页），`node scripts/bench.mjs --check` 把 5 组**计数**（40 / 12 / 6016 / 5000 / 5001）当门禁跑在 CI 里——这两条守的是「增量只碰该碰的」，不是速度；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
