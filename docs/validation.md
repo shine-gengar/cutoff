@@ -39,6 +39,7 @@
 | 31 | JS 协议层两个平方级循环：`report_json` 对每条边再扫一遍 512 格的 trace，`cutoff_reason` 每问一格就把整个 trace 建成停点表——`set` 一次 3.93 ms、`trace` 2.41 ms、`why` 0.77 ms | 给 0.3.13 的错误溯源找基线时写的计时脚本（`scripts/probe-json.mjs`，现在在仓库里） | `in_trace` 换成一次建好的 `Map`；`cutoff_reason` 改成从问的那一格往上走（只碰路径，不建全表），并列时仍取较小格号；`why` 0.77 → 0.06 ms（约 13×）、`set` 3.9 → 3.0 ms；`reason.mbt` 新增「两个停点同距取小」用例锁住语义，`closure_wbtest` 锁住「不多算」；随 0.3.13 发布。0.3.20 发现 `trace_edges` 自己还有同一个形状（每条前驱扫一遍 trace），且 `report_json` 把边算了两遍：边只算一次后 `set` 3.09 → 2.73 ms、`trace` 1.99 → 1.63 ms |
 
 | 32 | 外部性能分析：`any_precedent_changed` 判断「这一代有没有变化」时把整个矩形逐格走一遍（10.5 ns/格）——`SUM(A1:A1000)` 下的同值编辑每次按键都付；基准还把 `new_sheet` 包进粘贴计时，读起来像「粘贴 2000 格要 4–7 ms」 | 外部报告的白盒探针（按场景逐条实测） | 按列维护本代变化行水位（stamp/min/max），范围判断 O(宽)：`moon bench cutoff` 的 `same-value edit under SUM(A1:A1000)` 28.4 → 22.4 µs，100 格版 3.7 → 3.2 µs；两条新基准钉住它；`open a 400 x 250 sheet` 单列一条（3.2 ms），粘贴 1.96 ms；随 0.3.21 发布 |
+| 33 | 外部性能分析：`SUM(A1:A1000)` 的一次编辑把同一个矩形物化两次——`precedent_list` 展开 1000 元素 `Array[Int32]`、`collect_values` 再展开 1000 元素 `Array[Value]`；同值编辑 12.1 µs、真重算 22.2 µs | 外部报告的分段探针（按场景逐条实测） | `dfs_order` 每层改游标（不分配数组，矩形夹紧后按行主序直接算格号），`SUM`/`AVERAGE`/`AVG`/`MIN`/`MAX`/`COUNT`/`COUNTA` 直接读矩形；`moon bench cutoff` 同值编辑 12.1 → 5.5 µs、真重算 22.2 → 11.4 µs（新增 `change a literal cell under SUM(A1:A1000)`）；计数门禁 / 121 测试 / 69 冒烟不动；随 0.3.22 发布 |
 
 ## 从这张表里能看出的三件事
 

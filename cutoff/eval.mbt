@@ -281,20 +281,7 @@ fn is_agg_name(name : String) -> Bool {
 }
 
 ///|
-fn aggregate(name : String, picked : Array[Value]) -> Value {
-  let tolerant = name == "COUNT" || name == "COUNTA"
-  let acc = Acc::{
-    sum: 0.0,
-    count: 0,
-    nonblank: 0,
-    minv: 0.0,
-    maxv: 0.0,
-    has: false,
-    first_err: None,
-  }
-  for i in 0..<picked.length() {
-    acc_feed(acc, picked[i], tolerant)
-  }
+fn finish_aggregate(name : String, acc : Acc) -> Value {
   match acc.first_err {
     Some(e) => VErr(e)
     None =>
@@ -316,6 +303,70 @@ fn aggregate(name : String, picked : Array[Value]) -> Value {
         VNum(acc.nonblank.to_double())
       }
   }
+}
+
+///|
+/// Evaluates an aggregate's arguments straight from the sheet: a range is fed
+/// cell by cell through the rectangle (row base + column offset), never through
+/// an intermediate `Array[Value]`. A 1000-cell `SUM` used to allocate and fill
+/// a 1000-element array before the first addition; the feed order, the #REF!
+/// for out-of-sheet cells, and the text/blank/error rules are identical to
+/// what `collect_values` + `aggregate` did.
+fn aggregate_args(
+  name : String,
+  args : Array[Ast],
+  values : Array[Value],
+  cols : Int32,
+) -> Value {
+  let tolerant = name == "COUNT" || name == "COUNTA"
+  let acc = Acc::{
+    sum: 0.0,
+    count: 0,
+    nonblank: 0,
+    minv: 0.0,
+    maxv: 0.0,
+    has: false,
+    first_err: None,
+  }
+  let rows = rows_of(values, cols)
+  for k in 0..<args.length() {
+    match args[k] {
+      ARange(c1, r1, c2, r2) => {
+        let lo_c = if c1 < c2 { c1 } else { c2 }
+        let hi_c = if c1 < c2 { c2 } else { c1 }
+        let lo_r = if r1 < r2 { r1 } else { r2 }
+        let hi_r = if r1 < r2 { r2 } else { r1 }
+        let mut r = lo_r
+        while r <= hi_r {
+          if r >= 0 && r < rows {
+            let base = r * cols
+            let mut c = lo_c
+            while c <= hi_c && c < 0 {
+              acc_feed(acc, VErr(ERef), tolerant)
+              c = c + 1
+            }
+            while c <= hi_c && c < cols {
+              acc_feed(acc, values[base + c], tolerant)
+              c = c + 1
+            }
+            while c <= hi_c {
+              acc_feed(acc, VErr(ERef), tolerant)
+              c = c + 1
+            }
+          } else {
+            let mut c = lo_c
+            while c <= hi_c {
+              acc_feed(acc, VErr(ERef), tolerant)
+              c = c + 1
+            }
+          }
+          r = r + 1
+        }
+      }
+      other => acc_feed(acc, eval_ast(other, values, cols), tolerant)
+    }
+  }
+  finish_aggregate(name, acc)
 }
 
 ///|
@@ -440,7 +491,7 @@ fn eval_call(
         }
       }
     }
-    return aggregate(name, collect_values(args, values, cols))
+    return aggregate_args(name, args, values, cols)
   }
   if name == "AND" || name == "OR" {
     return bool_fold(name, args, values, cols)

@@ -717,49 +717,154 @@ fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
 fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   let order : Array[Int32] = []
   let stack : Array[Int32] = []
-  let cursor : Array[Int32] = []
-  let precs : Array[Array[Int32]] = []
+  // One cursor per stack level instead of a materialised `precedent_list`:
+  // `modes` 0 reads `bwd[node]`, 1 walks the rectangles of `ranges_of[node]`.
+  // In mode 1 `pos` is the rectangle index, `row`/`col` the next cell in
+  // row-major order (`row < 0` means "start of this rectangle"). Bounds are
+  // clamped once per rectangle and the index is `row * cols + col`, so the
+  // per-cell work is the same seen/state checks the old DFS loop did — with no
+  // Array[Int32] allocated or filled per visited node.
+  let modes : Array[Int32] = []
+  let poss : Array[Int32] = []
+  let rows_a : Array[Int32] = []
+  let cols_a : Array[Int32] = []
+  let cols_n = sheet.cols
+  let rows_n = sheet.rows
   for k in 0..<affected.length() {
     let start = affected[k]
     if state_of(sheet, start) != 0 {
       continue
     }
     stack.push(start)
-    cursor.push(0)
-    precs.push(precedent_list(sheet, start))
+    modes.push(0)
+    poss.push(0)
+    rows_a.push(0)
+    cols_a.push(0)
     set_state(sheet, start, 1)
     while stack.length() > 0 {
       let top = stack.length() - 1
       let node = stack[top]
-      let ci = cursor[top]
-      let list = precs[top]
-      if ci < list.length() {
-        cursor[top] = ci + 1
-        let p = list[ci]
-        if sheet.seen[p] != sheet.gen {
-          // Precedent outside the sweep keeps its previous cycle status; a
-          // still-cyclic precedent contaminates this node.
-          if sheet.in_cycle[p] {
-            sheet.in_cycle[node] = true
-          }
+      let mut mode = modes[top]
+      let mut pos = poss[top]
+      let mut row = rows_a[top]
+      let mut col = cols_a[top]
+      let mut suspended = false
+      if mode == 0 {
+        match sheet.bwd[node] {
+          Some(list) =>
+            while pos < list.length() {
+              let p = list[pos]
+              pos = pos + 1
+              if sheet.seen[p] != sheet.gen {
+                // Precedent outside the sweep keeps its previous cycle status;
+                // a still-cyclic precedent contaminates this node.
+                if sheet.in_cycle[p] {
+                  sheet.in_cycle[node] = true
+                }
+              } else {
+                let s = state_of(sheet, p)
+                if s == 0 {
+                  modes[top] = 0
+                  poss[top] = pos
+                  stack.push(p)
+                  modes.push(0)
+                  poss.push(0)
+                  rows_a.push(0)
+                  cols_a.push(0)
+                  set_state(sheet, p, 1)
+                  suspended = true
+                  break
+                } else if s == 1 {
+                  mark_cycle(sheet, stack, p)
+                }
+              }
+            }
+          None => ()
+        }
+        if suspended {
           continue
         }
-        let s = state_of(sheet, p)
-        if s == 0 {
-          stack.push(p)
-          cursor.push(0)
-          precs.push(precedent_list(sheet, p))
-          set_state(sheet, p, 1)
-        } else if s == 1 {
-          mark_cycle(sheet, stack, p)
-        }
-      } else {
-        set_state(sheet, node, 2)
-        order.push(node)
-        ignore(stack.pop())
-        ignore(cursor.pop())
-        ignore(precs.pop())
+        mode = 1
+        pos = 0
+        row = -1
       }
+      if mode == 1 {
+        match sheet.ranges_of[node] {
+          Some(rids) => {
+            let mut exhausted = false
+            while !exhausted && !suspended {
+              if pos >= rids.length() {
+                exhausted = true
+              } else {
+                let rd = sheet.ranges[rids[pos]]
+                let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
+                let cr2 = if rd.r2 >= rows_n { rows_n - 1 } else { rd.r2 }
+                let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
+                let cc2 = if rd.c2 >= cols_n { cols_n - 1 } else { rd.c2 }
+                if cr1 > cr2 || cc1 > cc2 {
+                  pos = pos + 1
+                  row = -1
+                } else {
+                  if row < 0 {
+                    row = cr1
+                    col = cc1
+                  }
+                  let mut base = row * cols_n
+                  while !suspended && row <= cr2 {
+                    while !suspended && col <= cc2 {
+                      let p = base + col
+                      col = col + 1
+                      if sheet.seen[p] != sheet.gen {
+                        if sheet.in_cycle[p] {
+                          sheet.in_cycle[node] = true
+                        }
+                      } else {
+                        let s = state_of(sheet, p)
+                        if s == 0 {
+                          modes[top] = 1
+                          poss[top] = pos
+                          rows_a[top] = row
+                          cols_a[top] = col
+                          stack.push(p)
+                          modes.push(0)
+                          poss.push(0)
+                          rows_a.push(0)
+                          cols_a.push(0)
+                          set_state(sheet, p, 1)
+                          suspended = true
+                        } else if s == 1 {
+                          mark_cycle(sheet, stack, p)
+                        }
+                      }
+                    }
+                    if !suspended {
+                      row = row + 1
+                      col = cc1
+                      base = row * cols_n
+                    }
+                  }
+                  if suspended {
+                    break
+                  }
+                  pos = pos + 1
+                  row = -1
+                }
+              }
+            }
+          }
+          None => ()
+        }
+        if suspended {
+          continue
+        }
+      }
+      set_state(sheet, node, 2)
+      order.push(node)
+      ignore(stack.pop())
+      ignore(modes.pop())
+      ignore(poss.pop())
+      ignore(rows_a.pop())
+      ignore(cols_a.pop())
     }
   }
   propagate_cycles(sheet, affected)
