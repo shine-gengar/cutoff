@@ -409,3 +409,18 @@ test "bench: install 2000 wide rectangle formulas (100 columns)" (b : @bench.T) 
     }
   })
 }
+
+///|
+test "bench: ranges overlapping A1:A10 with 10000 rectangles" (b : @bench.T) {
+  // 2D rectangle overlap query over a sheet where every row is read by ten
+  // formulas: the column tree has one span and the row tree 1000 intervals.
+  let sheet = new_sheet(11, 1000)
+  let cells : Array[(Int32, Int32, String)] = [(0, 0, "1")]
+  for i in 0..<10000 {
+    let r = i * 37 % 1000
+    cells.push((1 + i % 10, i / 10, "=SUM(A\{r + 1}:A\{r + 1})"))
+  }
+  ignore(load_cells(sheet, cells))
+  ignore(recompute_all(sheet))
+  b.bench(fn() { ignore(ranges_overlapping(sheet, 0, 0, 0, 9)) })
+}

@@ -80,9 +80,6 @@ pub struct RangeDep {
 pub struct SheetStats {
   // Live rectangles held by the indexes.
   ranges : Int32
-  // Always 0: removed rectangles are deleted in place and their slots reused.
-  // Kept as a field so existing readers keep compiling.
-  tombstones : Int32
   // Largest number of rectangles in one column bucket.
   max_bucket : Int32
   // Non-empty column buckets (nodes of the column interval tree).
@@ -1160,6 +1157,58 @@ pub fn direct_dependents(
 }
 
 ///|
+/// The cells whose dependency rectangle overlaps the given rectangle (normalised
+/// and clamped to the sheet), deduplicated in row-major order. This is the 2D
+/// counterpart of `direct_dependents`: the outer column interval tree prunes by
+/// `c1 <= qc2` and `max_c2 >= qc1`, the inner row tree by `r1 <= qr2` and
+/// `max_end >= qr1`.
+pub fn ranges_overlapping(
+  sheet : Sheet,
+  col1 : Int32,
+  row1 : Int32,
+  col2 : Int32,
+  row2 : Int32,
+) -> Array[(Int32, Int32)] {
+  let out : Array[(Int32, Int32)] = []
+  if sheet.col_tree.root < 0 {
+    return out
+  }
+  let qc1 = if col1 < col2 { col1 } else { col2 }
+  let qc2 = if col1 < col2 { col2 } else { col1 }
+  let qr1 = if row1 < row2 { row1 } else { row2 }
+  let qr2 = if row1 < row2 { row2 } else { row1 }
+  if qc2 < 0 || qc1 >= sheet.cols || qr2 < 0 || qr1 >= sheet.rows {
+    return out
+  }
+  let cl = if qc1 < 0 { 0 } else { qc1 }
+  let cr = if qc2 >= sheet.cols { sheet.cols - 1 } else { qc2 }
+  let rl = if qr1 < 0 { 0 } else { qr1 }
+  let rr = if qr2 >= sheet.rows { sheet.rows - 1 } else { qr2 }
+  let slots = sheet.query_slots
+  if slots.length() > 0 {
+    slots.clear()
+  }
+  col_tree_overlap_query(sheet, sheet.col_tree.root, cl, cr, rl, rr, slots)
+  if slots.length() == 0 {
+    return out
+  }
+  let cells : Array[Int32] = []
+  for k in 0..<slots.length() {
+    cells.push(sheet.ranges[slots[k]].target)
+  }
+  cells.sort()
+  let mut last = -1
+  for k in 0..<cells.length() {
+    let cell = cells[k]
+    if cell != last {
+      last = cell
+      out.push((cell % sheet.cols, cell / sheet.cols))
+    }
+  }
+  out
+}
+
+///|
 fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
   let out : Array[Int32] = []
   match sheet.fwd[node] {
@@ -1947,6 +1996,97 @@ fn range_node_query(
 }
 
 ///|
+/// Walks the outer column tree for spans overlapping `[qc1, qc2]` and runs the
+/// row-tree overlap query on each matching column node.
+fn col_tree_overlap_query(
+  sheet : Sheet,
+  idx : Int32,
+  qc1 : Int32,
+  qc2 : Int32,
+  qr1 : Int32,
+  qr2 : Int32,
+  slots : Array[Int32],
+) -> Unit {
+  if idx < 0 {
+    return
+  }
+  let nodes = sheet.col_tree.nodes
+  if nodes[idx].max_c2 < qc1 {
+    return
+  }
+  let l = nodes[idx].left
+  if nodes[idx].c1 > qc2 {
+    if l >= 0 {
+      col_tree_overlap_query(sheet, l, qc1, qc2, qr1, qr2, slots)
+    }
+    return
+  }
+  if l >= 0 {
+    col_tree_overlap_query(sheet, l, qc1, qc2, qr1, qr2, slots)
+  }
+  if nodes[idx].c2 >= qc1 {
+    range_tree_overlap_query(nodes[idx].tree, qr1, qr2, slots)
+  }
+  let r = nodes[idx].right
+  if r >= 0 {
+    col_tree_overlap_query(sheet, r, qc1, qc2, qr1, qr2, slots)
+  }
+}
+
+///|
+/// Appends the slots in `tree` whose row interval overlaps `[qr1, qr2]`.
+fn range_tree_overlap_query(
+  tree : RangeTree,
+  qr1 : Int32,
+  qr2 : Int32,
+  slots : Array[Int32],
+) -> Unit {
+  let root = tree.root
+  if root < 0 || tree.nodes[root].max_end < qr1 {
+    return
+  }
+  range_node_overlap_query(tree.nodes, root, qr1, qr2, slots)
+}
+
+///|
+fn range_node_overlap_query(
+  nodes : Array[RangeNode],
+  idx : Int32,
+  qr1 : Int32,
+  qr2 : Int32,
+  slots : Array[Int32],
+) -> Unit {
+  if idx < 0 {
+    return
+  }
+  let r1 = nodes[idx].r1
+  if r1 > qr2 {
+    let l = nodes[idx].left
+    if l >= 0 {
+      range_node_overlap_query(nodes, l, qr1, qr2, slots)
+    }
+    return
+  }
+  if nodes[idx].max_end < qr1 {
+    return
+  }
+  let l = nodes[idx].left
+  if l >= 0 {
+    range_node_overlap_query(nodes, l, qr1, qr2, slots)
+  }
+  if nodes[idx].r2 >= qr1 {
+    let list = nodes[idx].slots
+    for k in 0..<list.length() {
+      slots.push(list[k])
+    }
+  }
+  let r = nodes[idx].right
+  if r >= 0 {
+    range_node_overlap_query(nodes, r, qr1, qr2, slots)
+  }
+}
+
+///|
 /// What the console's self-check panel shows. O(column buckets), so a render
 /// can read it without measuring something it disturbs.
 pub fn sheet_stats(sheet : Sheet) -> SheetStats {
@@ -1964,7 +2104,6 @@ pub fn sheet_stats(sheet : Sheet) -> SheetStats {
   }
   SheetStats::{
     ranges: sheet.live_ranges,
-    tombstones: 0,
     max_bucket,
     buckets,
     gen: sheet.gen.to_int(),
@@ -2010,14 +2149,12 @@ test "stats count live rectangles and the busiest bucket" {
   ignore(set_cell(sheet, 4, 1, "=AVERAGE(A1:A4)"))
   let s = sheet_stats(sheet)
   assert_eq(s.ranges, 2)
-  assert_eq(s.tombstones, 0)
   assert_eq(s.buckets, 1)
   assert_eq(s.max_bucket, 2)
   // Rewriting a formula deletes the old rectangle in place and reuses its slot.
   ignore(set_cell(sheet, 4, 1, "=SUM(A1:A4)"))
   let after = sheet_stats(sheet)
   assert_eq(after.ranges, 2)
-  assert_eq(after.tombstones, 0)
   assert_true(after.recomputes > 0)
 }
 

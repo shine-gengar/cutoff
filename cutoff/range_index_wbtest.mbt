@@ -56,7 +56,6 @@ test "deleted slots are reused, not accumulated" {
   // high-water mark are both still what the sheet uses.
   let after = sheet_stats(sheet)
   assert_eq(after.ranges, 50)
-  assert_eq(after.tombstones, 0)
   assert_true(sheet.ranges.length() <= 50)
   // And the index still routes an edit to every consumer.
   let report = set_cell(sheet, 0, 1, "9")
@@ -133,8 +132,17 @@ test "a multi-column rectangle is stored once and routed by column" {
   // A disjoint column span adds a second outer column-tree node; a gap column
   // between the two spans is pruned by `max_c2`, and the new span still routes.
   ignore(install_cell(sheet, 9, 0, "=SUM(K1:L5)"))
-  let gap = set_cell(sheet, 5, 2, "5")
+  let gap = set_cell(sheet, 4, 2, "5")
   assert_eq(gap.visited, 1)
   let second = set_cell(sheet, 10, 2, "5")
   assert_eq(second.visited, 2)
+  // Rectangle overlap query: B18:C19 intersects both A1:C20 and A17:C20, but
+  // not K1:L5; F3 intersects nothing; A1 only intersects A1:C20.
+  let both = ranges_overlapping(sheet, 1, 17, 2, 18)
+  assert_eq(both.length(), 6)
+  assert_eq(both[0], (5, 0))
+  assert_eq(ranges_overlapping(sheet, 5, 2, 5, 2).length(), 0)
+  let left_edge = ranges_overlapping(sheet, 0, 0, 0, 0)
+  assert_eq(left_edge.length(), 5)
+  assert_eq(ranges_overlapping(sheet, -5, -5, -1, -1).length(), 0)
 }
