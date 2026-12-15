@@ -1,6 +1,6 @@
 # 0009 · 摘掉的矩形留墓碑，而不是立刻压缩
 
-- 状态：已采纳
+- 状态：已被 [0012](0012-2d-interval-tree-and-direct-deletion.md) 取代（0.3.32 改为直接删除 + 槽位复用；下文保留当时的取舍与数字）
 - 影响：`cutoff/engine.mbt`（`clear_deps` / `compact_ranges` / `dead_ranges` / `dependents_of`）
 
 ## 背景

@@ -31,7 +31,7 @@
 | 操作 | 复杂度 |
 | --- | --- |
 | `set_cell` 摘边/装边 | O(该格引用的区间数 + 覆盖该格的区间数) |
-| 摘掉一条矩形 | 摊 O(1)：先留墓碑，墓碑多于活矩形时整体压缩一次（[ADR-0009](adr/0009-tombstoned-rectangles.md)） |
+| 摘掉一条矩形 | 期望 O(log 跨度) 直接删除，槽位进 free list 复用；无墓碑、无压缩（[ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md)） |
 | 收集受影响集合 | O(V + E)，BFS |
 | 排序 | O(V + E)，迭代 DFS，无递归深度限制 |
 | 重算 | O(V · 单格求值) |

@@ -4,6 +4,26 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.32] - 2026-12
+
+**改了什么**
+
+- 区间索引改为**列/行两级区间树**：外层 `col_tree`（treap，节点按 `(c1,c2)` 分组列跨度，`max_c2` 剪枝）每个列节点挂一棵内层行区间树（按 `(r1,r2)` 分组，`max_end` 剪枝）；矩形只登记一次，与宽高无关。点查询走外层列树并在覆盖列跨度的节点查行树；单列单区间有快速路径。
+- **直接删除 + 槽位复用**：槽位记录 `slot_col_node`/`slot_node`/`slot_pos`；节点 `slots` swap-remove、空行/空列节点从 treap 旋转删除并回收节点索引、槽位回 `free_slots` 复用。删除 `dead_ranges` / `compact_ranges` / `RANGE_RECLAIM_FLOOR` / `dead_range`；`sheet_stats` 的 `ranges` 是活矩形数，`tombstones` 保留字段恒 0，`buckets`/`max_bucket` 改为活跃列桶统计。
+- **`ranges_of` 侵入式链表**：`ranges_head`/`ranges_tail : Paged[Int32]` + `slot_next_owned`；`precedent_list`、`dfs_order` 游标、`any_precedent_changed`、`trace_edges` 沿链表遍历；不再为每个公式格分配 `Array[Int32]`。
+- 新基准 `install 2000 wide rectangle formulas (100 columns)`：**6.11–6.60 ms → 3.64 ms**（0.3.31 逐列登记 100 列）。
+- 文档：新增 [ADR-0012](docs/adr/0012-2d-interval-tree-and-direct-deletion.md)，0009 标为被取代；`docs/performance.md` 0.3.32 节、`docs/scope.md`、`docs/design.md`、`docs/comparison.md`、`docs/adr/0001/0008`、`README.md`、`cutoff/README.mbt.md`、`docs/onepager.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.31 的三条边界：单轴每列行树让宽区间登记随列数线性增长；`ranges_of` 每公式格一个小数组；墓碑 + 压缩让槽位膨胀且需要重建。2D 区间树直接覆盖列跨度与行跨度；直接删除让槽位稳定复用；侵入式链表去掉每格分配。
+
+**代价 / 边界**
+
+- 不同列跨度/行区间的插入/删除是 treap 的期望 O(log)；相同跨度/相同区间仍 O(1) 追加（粘贴/填充快路径）。
+- `SheetStats.tombstones` 保留但恒 0；`ranges` 数组长度是槽位高水位（由 `free_slots` 复用控制）；不做任意矩形交叠范围查询（只做编辑传播的点查询）。
+- `scripts/bench-gate.mjs`（base 0.3.31 `e5030b3`）`GATE: ok`，最大 109%；125 测试（wasm-gc + js）、70 项冒烟、计数门禁不变。
+
 ## [0.3.31] - 2026-12
 
 **改了什么**

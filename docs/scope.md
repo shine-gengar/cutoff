@@ -11,7 +11,7 @@
 | 项 | 证据 | 一句话 |
 | --- | --- | --- |
 | 区间依赖作为一等节点 | `cutoff/engine.mbt`、[ADR-0001](adr/0001-range-dependencies-as-rectangles.md) | `SUM(A1:A1000)` 是一条矩形 + 两个方向的反向索引 |
-| 摘除矩形按格子计费 | [ADR-0009](adr/0009-tombstoned-rectangles.md) | 墓碑 + 批量压缩，一次按键 287 µs → 8.3 µs |
+| 摘除矩形按格子计费 | [ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) | 0.3.2 墓碑 + 压缩把 287 µs 降到 8.3 µs；0.3.32 改为直接删除 + 槽位复用，去掉墓碑/压缩 |
 | early cutoff + 逐格 reason | `engine.mbt` 的 `TraceWhy`、页面传播子图 | 报告 `visited / recomputed / skipped / changed`，每格带 why |
 | 公式语言 42 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 本期从 26 个加到 42 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER、CHOOSE/FIND/SUBSTITUTE/SQRT，每一个都进对拍语料 |
 | CSV 的 BOM 与裸 CR | `cutoff/csv.mbt`、`csv_wbtest.mbt` | Excel 导出的文件与老 Mac 换行不再被静默吃掉 |
@@ -27,12 +27,12 @@
 | 发布到 mooncakes | `docs/publishing.md` | `moon add shine-gengar/cutoff`，发布后用全新目录验证过 |
 | 相邻工作地图 | [comparison.md](comparison.md) | 12 个项目，重叠与差距写在最前面 |
 | 跨引擎对拍的独立页面 | `web/interop.html`，线上 <https://shine-gengar.github.io/cutoff/interop.html> | 评审不必读 Markdown：同一份报告、同一套配色，点开就是 |
-| 9 条决策记录 | `docs/adr/` | 每条都写了代价与验证方式 |
+| 12 条决策记录 | `docs/adr/` | 每条都写了代价与验证方式 |
 
 ## 二、范围怎么变的（三次改主意，都是被数据推着改的）
 
 1. **原计划只做引擎 + 一个静态页面。** 量了一次编辑的渲染成本才发现，10 万格场景每次按键要重建 3000 个 `<td>`——比引擎本身重两个数量级。于是做了增量 patch，并把「渲染写入 N 格」变成页面上的一个可核对数字。
-2. **原计划把区间索引当成「建好就不再动」。** 写「摘掉一条矩形」的测试时才发现成本是 O(整张表)：改一个 `=SUM(...)` 的格子要 287 µs，而改一个普通格子只要 0.7 µs。于是有了墓碑方案、ADR-0009，以及 `moon bench` 里那两个场景。
+2. **原计划把区间索引当成「建好就不再动」。** 写「摘掉一条矩形」的测试时才发现成本是 O(整张表)：改一个 `=SUM(...)` 的格子要 287 µs，而改一个普通格子只要 0.7 µs。于是有了墓碑方案、ADR-0009，以及 `moon bench` 里那两个场景（0.3.32 进一步改为直接删除 + 槽位复用，ADR-0012）。
 3. **原计划测试只覆盖引擎。** 浏览器冒烟两次挡住的是渲染层的回归（一次是把「3000 格」写死，一次是首次编辑仍然整表重建）。所以「渲染写入」现在是冒烟测试的一条断言，不是一句说明。
 
 这三次都不是「加功能」，是**测量推翻了假设**。
@@ -52,7 +52,7 @@
 ## 四、仍然薄弱的地方
 
 - **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人用过它；
-- **区间索引是每列一棵区间树（单轴行索引）**：点查询 O(log n + k)、相同区间共享节点已落地；跨列二维区间查询仍要另建索引（[ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
+- **区间索引是列/行两级区间树**：矩形只存一次、点查询 O(log 列 × log 行 + k)、删除直接释放槽位；只覆盖编辑传播需要的点查询，任意矩形交叠范围查询不在公开 API 里（[ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) / [ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
 - **42 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 / 0.2.0 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
 - **首屏字节数没有优化**：`ui.mjs` 582 KB（gzip 后 71 KB），没有 minify，理由见上表。
 
@@ -84,6 +84,7 @@
 - **trace 上限不再沉默（0.3.12）**：trace 有 512 格上限，之前超过就静默截断——`report_json` 会说 `visited=6016` 而 `nodes` 只有 512，读的人无从知道手里是整次扫描还是它的前缀。现在 `trace_rows` / `trace_truncated` 把这件事变成可读的字段（`why` 与 `trace` 也各带这两列），CLI 在 CSV 后补一句「trace kept 512 of 6016 visited cells」，页面的日志与 toast 写「6016 格（trace 留前 512 格）」，「为什么」面板对不在前缀里的格子直说「这一格不在其中」而不猜；引擎用例、`api roundtrip` 与浏览器断言各一条守着。
 - **错误的另一半因果（0.3.13）**：`cutoff_reason` 只解释「被跳过」，不解释「这个值为什么是错的」。`error_source(sheet, col, row)` 沿前驱边往上走，回答三件事：这个错误是这一格自己算出来的、还是从上游哪一格传来的（隔几跳）、那个源头是不是在环上（在的话连环一起给出，`B2 → C2 → B2`）。不依赖 trace——它读的是图，所以刚编辑完、上游根本不在本次扫描里也能回答；`cutoff_api` 里是 `cause` 命令，面板在「为什么」里直接写成一句话。同一版把 JS 协议层的两处平方级循环改掉（`report_json` 的边过滤、`cutoff_reason` 的停点表），单格查询 0.77 → 0.06 ms（[`docs/validation.md`](validation.md) 第 32 条）；新增 `visited` 等于闭包的随机断言（116 个测试）。
 - **列水位早停（0.3.21）**：外部性能分析量出 `any_precedent_changed` 对一个 1000 格的范围每次按键扫 10.5 ns/格（`SUM(A1:A1000)` 的早停检查 11.7 µs）。按列维护本代变化行水位后，范围判断是 O(宽)：`moon bench cutoff` 的同值编辑 28.4 → 22.4 µs（100 格版 3.7 → 3.2 µs）。顺带把 `paste 2000` / `install 2000` 两条基准里的 `new_sheet` 拆出去单独计（建表 3.2 ms、粘贴 1.96 ms），不再把分配算进编辑。
+- **列/行两级区间树 + 直接删除 + 侵入式 ranges_of（0.3.32）**：外层列区间树按 `(c1,c2)` 分组列跨度（treap + `max_c2`），每个列节点挂行区间树（按 `(r1,r2)` 分组，`max_end`），矩形只存一次；删除就地 swap-remove 并回收空节点/槽位（无墓碑、无压缩）；`ranges_of` 改为 `ranges_head/tail` + `slot_next_owned` 侵入式链表，不再为公式格分配小数组。新基准 `install 2000 wide rectangle formulas (100 columns)` **6.1–6.6 ms → 3.64 ms**；bench-gate（base 0.3.31）`GATE: ok` 最大 109%；125 测试与计数门禁、70 项冒烟不变。
 - **区间树替换点结案（0.3.31）**：`range_by_col` 从「列 × 16 行桶」换成每列一棵区间树（treap，节点按 `(r1, r2)` 分组相同区间，`slots` 存槽号；子树 `max_end` 剪枝）。插入迭代化、相同区间 O(1) 追加；`compact_ranges` 按槽号映射原地重写树。新基准 `dependents of A16 with 10000 rectangles over A1` **39.59 µs → 15.6 ns**、`dependents of A1 with 10000 rectangles over A2` **35.46 µs → 17.1 ns**；既有 `dependents of A1 with 10000 rectangles in column A` **0.72 → 0.21 µs**；bench-gate（base 0.3.30）`GATE: ok` 最大 108%。
 - **行桶第二级（0.3.30）**：`range_by_col` 每列下面按 16 行再分桶（列级 `None` 惰性分配；矩形登记到覆盖的每个列 × 行桶，`compact_ranges` 整桶重建）。`dependents_of` 只扫 `range_by_col[col][row / 16]`，命中行区间与墓碑过滤不变；`sheet_stats.max_bucket` 改按「列 × 行桶」统计。`moon bench cutoff` 新增基准：列桶 1 万条时 `direct_dependents(A1)` **37.10 µs → 0.71 µs**（约 52×），达成评审表 ≤2 µs；完整区间树替换点仍在 ADR-0008。顺带修掉 `bench-gate` 的冷启动偏差（计轮前丢弃一次预热运行；之前本机会出现 6 项假退化）。
 - **计时门禁（0.3.29）**：`scripts/bench-gate.mjs` 以 pull request base commit 为基线，在临时 worktree 同机交替跑 `moon bench cutoff`（best-of-2 mean），任一既有基准变慢 >15% 即红；纯文档/脚本/版本号 PR 无引擎源文件改动时跳过。CI 新增 `bench-gate` job（仅 pull_request，fetch-depth 0）。

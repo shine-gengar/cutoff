@@ -79,14 +79,14 @@ fn ring_note_html(a : App) -> String {
 }
 
 ///|
-/// The engine's own bookkeeping, read straight from the sheet: how many
-/// rectangles the two indexes hold, how many slots are tombstones waiting for
-/// compaction, how lumpy the column buckets are. Nothing here is estimated —
-/// that is the point of the panel.
+/// The engine's own bookkeeping, read straight from the sheet: how many live
+/// rectangles the indexes hold, how lumpy the column buckets are and how many
+/// column buckets are active. Nothing here is estimated — that is the point of
+/// the panel.
 fn stats_html(a : App) -> String {
   let s = @engine.sheet_stats(a.sheet)
   let dead = if s.tombstones > 0 { "（墓碑 \{s.tombstones}）" } else { "" }
-  "\{s.ranges} 条矩形\{dead} · 最大桶 \{s.max_bucket} · 有矩形的列 \{s.buckets}<br>generation \{s.gen} · 累计重算 \{s.recomputes} 格"
+  "\{s.ranges} 条矩形\{dead} · 最大桶 \{s.max_bucket} · 活跃列桶 \{s.buckets}<br>generation \{s.gen} · 累计重算 \{s.recomputes} 格"
 }
 
 ///|
