@@ -8,7 +8,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 > 上面这段是脚本生成的：`node scripts/make-demo-gif.mjs` 用无头浏览器驱动真实页面截帧，再用 Pillow 合成 GIF（每帧带一行字幕）。改了界面就重跑，不会出现截图与代码对不上的情况。
 
-**[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；同一批 6000 次求值我们跑 11.9–12.6 ms、他们 30.2–37.0 ms（快 2.4–3.1 倍，批次吞吐，非门禁）；剩下 382 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面；每一格都在 [`disagreements.html`](https://shine-gengar.github.io/cutoff/disagreements.html) 里可筛：382 行，按类别 / 函数 / 格查。
+**[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；同一批 6000 次求值我们跑 12.5–15.0 ms、他们 33.9–46.6 ms（快 2.3–3.7 倍，批次吞吐，非门禁）；剩下 382 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面；每一格都在 [`disagreements.html`](https://shine-gengar.github.io/cutoff/disagreements.html) 里可筛：382 行，按类别 / 函数 / 格查。
 
 ## 验收对照（给评审的一条捷径）
 
@@ -18,8 +18,8 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 | --- | --- |
 | **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行、示例与脚本都是 MoonBit；`moon test --target wasm-gc cutoff` 125 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
 | **仓库公开** | 本仓库（Apache-2.0），提交自 2026-11-28 连续；每个改动走 Issue → 分支 → PR → 自审合并（如 Issue #15 / PR #16），CI 记录在 Actions。 |
-| **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.29，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
-| **工作有效（本期实质新增）** | 0.1.0 → 0.3.29 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 36 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
+| **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.30，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
+| **工作有效（本期实质新增）** | 0.1.0 → 0.3.30 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 36 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
 | **开源合规** | Apache-2.0（[`LICENSE`](LICENSE)）；打包产物内含 MoonBit core，随附 [`NOTICE`](NOTICE) 与 `web/NOTICE.txt`、`web/LICENSE.txt`；未移植第三方代码，early cutoff / DFS 染色的参考思想注明在源文件与 [`docs/adr/`](docs/adr/)。 |
 | **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
 
