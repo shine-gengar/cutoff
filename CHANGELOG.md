@@ -4,6 +4,23 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.29] - 2026-12
+
+**改了什么**
+
+- 新增 `scripts/bench-gate.mjs`：`--base <ref>` 用临时 git worktree 检出 base，在 base 与 HEAD 交替跑 `moon bench cutoff`（`--rounds` 默认 2，取 best mean），HEAD 超过 base 的 `1 + tolerance`（默认 0.15）即失败；两边都有的基准才比较；`cutoff/*.mbt`（忽略 `api.mbt` 与 `*_test.mbt`）无改动时跳过。
+- CI 新增 `bench-gate` job（仅 `pull_request`，`fetch-depth: 0`，base 取 `github.event.pull_request.base.sha`）。
+- 文档：`docs/performance.md` 0.3.29 节、`docs/scope.md` 条目、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 评审红线「计时门禁（>15% 退化即红，基线入库）」。绝对基线跨机器不可比、同机也漂 50%；同机同轮对比 base commit 把机器速度约掉，门限就是 15%。
+
+**代价 / 边界**
+
+- 只在 pull_request 跑（push main 不跑）；本地验证以 0.3.26 为 base：所有既有基准 ≤108%，`GATE: ok`。
+- 不替代 `bench.mjs --check` 的计数门禁；bench-gate job 每次 PR 多跑两轮基准（约 1–2 分钟）。
+
 ## [0.3.28] - 2026-12
 
 **改了什么**

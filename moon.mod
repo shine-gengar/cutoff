@@ -1,6 +1,6 @@
 name = "shine-gengar/cutoff"
 
-version = "0.3.28"
+version = "0.3.29"
 
 license = "Apache-2.0"
 
