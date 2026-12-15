@@ -150,3 +150,20 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 - `eval_criteria_fn` 对 `ARange` 走夹紧后的矩形（越界格本来就是 `#REF!`，`crit_match` 对错误永远 false，跳过它们不改变命中与求和顺序）；带第三参数且两个矩形形状相同时同步遍历两个矩形，形状不同仍回退到原来的 `collect_values`（按位置配对、长度检查）。
 - 新基准（`moon bench cutoff`，wasm-gc，本机同一轮）：`change a literal cell under SUMIF over A1:A1000` **20.04 → 11.28 µs**；`change a literal cell under COUNTIF over A1:A1000` **17.98 → 11.83 µs**。
 - 边界：`SUMIFS`/`COUNTIFS`、`PRODUCT`、`MEDIAN`、`CONCAT` 仍走 `collect_values`，未改。
+
+## 0.3.27：剩余 collect_values 收尾、want_trace、new_sheet 惰性分页
+
+- **`SUMIFS`/`COUNTIFS`**：所有范围参数都是同形状 `ARange` 时同步遍历各矩形（不同形状仍回退旧的位置配对路径）；`SUMIFS` 的 `sum_range` 越界且命中时返回 `#REF!`。
+- **`PRODUCT`/`MEDIAN`/`CONCAT`**：`ARange` 直接遍历矩形，越界返回 `#REF!`，其余参数逐个 `eval_ast`；不再先展成 `Array[Value]`。
+- 数字（`moon bench cutoff`，wasm-gc，本机同一轮）：
+
+| 基准 | 0.3.26 | 0.3.27 |
+|---|---|---|
+| change a literal cell under SUMIFS over A1:B1000 | 34.84 µs | **24.59 µs** |
+| change a literal cell under COUNTIFS over A1:A1000 | 20.39 µs | **18.63 µs** |
+| change a literal cell under PRODUCT over A1:A1000 | 14.67 µs | **7.77 µs** |
+| change a literal cell under MEDIAN over A1:A1000 | 21.57 µs | **15.63 µs** |
+| change a literal cell under CONCAT over A1:A1000 | 17.70 µs | **12.29 µs** |
+
+- **`want_trace` 开关**：`RecalcReport` 加 `trace_on`；`set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced` 不记录逐格 trace（`trace_rows == 0`、`trace_truncated == false`，计数与 changed 集合相同）。5000 消费者宽表上 trace 只占约 1%（`1.05 ms` vs `1.04 ms`，在噪声内），这个开关主要给只读计数器的批处理/后台路径用。
+- **`new_sheet` 惰性分页**：新增 `Paged[T]`（256 格/页；读缺失页返回默认值，首次写入才分配页）；`formulas`、`texts`、`fwd`、`bwd`、`ranges_of` 改为分页列（10 万格省去约 4 MB 零初始化），`values` 仍是密集 `Array[Value]`（`eval_ast` 的签名要求）。`open a 400 x 250 sheet`：**2.35 → 1.04 ms**（约 2.3×）。

@@ -33,7 +33,7 @@ pub fn trace_rows(report : RecalcReport) -> Int32 {
 /// than `visited` can only mean the cap was reached. The exports say so instead of
 /// letting a 512-row file pass for a 2040-cell sweep.
 pub fn trace_truncated(report : RecalcReport) -> Bool {
-  report.visited > report.trace.length()
+  report.trace_on && report.visited > report.trace.length()
 }
 
 ///|
@@ -124,6 +124,16 @@ test "a trace names the cell where the wave stopped" {
   // Three cells is well under the cap, and the report says so.
   assert_true(!trace_truncated(report))
   assert_eq(trace_rows(report), 3)
+  // The untraced entry points keep the same counters and changed cells but
+  // keep no rows; an intentionally empty trace is not a truncated one.
+  let quiet = set_cell_untraced(sheet, 0, 0, "6")
+  assert_eq(trace_rows(quiet), 0)
+  assert_true(!trace_truncated(quiet))
+  assert_eq(quiet.changed, 1)
+  let quiet_full = recompute_all_untraced(sheet)
+  assert_eq(trace_rows(quiet_full), 0)
+  assert_true(!trace_truncated(quiet_full))
+  assert_eq(quiet_full.visited, quiet_full.recomputed)
 }
 
 ///|

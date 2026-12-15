@@ -543,18 +543,40 @@ fn eval_call(
     }
   } else if name == "CONCAT" {
     // An omitted slot is the empty string here, not the number zero: `=CONCAT(,"a")`
-    // is "a" in Excel. Ranges still contribute every cell.
+    // is "a" in Excel. Ranges still contribute every cell; a rectangle is
+    // walked directly (out-of-sheet cells are #REF!, which propagates).
     let sb = StringBuilder()
+    let rows = rows_of(values, cols)
     for k in 0..<args.length() {
-      if args[k] is AOmitted {
-        ()
-      } else {
-        for v in collect_values([args[k]], values, cols) {
-          match v {
-            VErr(e) => return VErr(e)
-            other => sb.write_string(to_text(other))
+      match args[k] {
+        AOmitted => ()
+        ARange(c1, r1, c2, r2) => {
+          let lo_c = if c1 < c2 { c1 } else { c2 }
+          let hi_c = if c1 < c2 { c2 } else { c1 }
+          let lo_r = if r1 < r2 { r1 } else { r2 }
+          let hi_r = if r1 < r2 { r2 } else { r1 }
+          if lo_c < 0 || lo_r < 0 || hi_c >= cols || hi_r >= rows {
+            return VErr(ERef)
+          }
+          let mut r = lo_r
+          while r <= hi_r {
+            let base = r * cols
+            let mut c = lo_c
+            while c <= hi_c {
+              match values[base + c] {
+                VErr(e) => return VErr(e)
+                other => sb.write_string(to_text(other))
+              }
+              c = c + 1
+            }
+            r = r + 1
           }
         }
+        other =>
+          match eval_ast(other, values, cols) {
+            VErr(e) => return VErr(e)
+            v => sb.write_string(to_text(v))
+          }
       }
     }
     VStr(sb.to_string())

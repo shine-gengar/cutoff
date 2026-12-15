@@ -80,11 +80,17 @@ pub fn provenance(Sheet, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 
 pub fn recompute_all(Sheet) -> RecalcReport
 
+pub fn recompute_all_untraced(Sheet) -> RecalcReport
+
 pub fn remove_name(Sheet, String) -> Bool
 
 pub fn set_cell(Sheet, Int32, Int32, String) -> RecalcReport
 
+pub fn set_cell_untraced(Sheet, Int32, Int32, String) -> RecalcReport
+
 pub fn set_cells(Sheet, Array[(Int32, Int32, String)]) -> RecalcReport
+
+pub fn set_cells_untraced(Sheet, Array[(Int32, Int32, String)]) -> RecalcReport
 
 pub fn set_name(Sheet, String, Int32, Int32, Int32, Int32) -> RecalcReport raise NameError
 
@@ -207,6 +213,15 @@ pub struct NamedRange {
 }
 pub fn NamedRange::label(Self) -> String
 
+pub struct Paged[T] {
+  pages : Array[Array[T]?]
+  default : T
+}
+#alias("_[_]")
+pub fn[T] Paged::at(Self[T], Int32) -> T
+#alias("_[_]=_")
+pub fn[T] Paged::set(Self[T], Int32, T) -> Unit
+
 pub struct ParseError {
   pos : Int32
   msg : String
@@ -232,6 +247,7 @@ pub struct RecalcReport {
   parse_pos : Int32
   gen : Int32
   full : Bool
+  trace_on : Bool
 }
 
 pub struct Sheet {
@@ -239,14 +255,14 @@ pub struct Sheet {
   rows : Int32
   n : Int32
   values : Array[Value]
-  formulas : Array[Ast?]
-  texts : Array[String]
+  formulas : Paged[Ast?]
+  texts : Paged[String]
   names : Map[String, (Int32, Int32, Int32, Int32)]
-  fwd : Array[Array[Int32]?]
-  bwd : Array[Array[Int32]?]
+  fwd : Paged[Array[Int32]?]
+  bwd : Paged[Array[Int32]?]
   mut ranges : Array[RangeDep]
   range_by_col : Array[Array[Int32]]
-  ranges_of : Array[Array[Int32]?]
+  ranges_of : Paged[Array[Int32]?]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
