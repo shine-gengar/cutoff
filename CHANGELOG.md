@@ -4,6 +4,22 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.28] - 2026-12
+
+**改了什么**
+
+- 把 `formulas`、`texts` 从 `Paged[T]` 改回密集 `Array`；`fwd`、`bwd`、`ranges_of` 继续用 256 格/页的 `Paged[T]`。
+- 文档：`docs/performance.md` 0.3.28 节、`docs/scope.md`、`docs/validation.md` 第 36 条、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.27 分页范围过大：对比脚本量出 `full recalculation of 2000 formulas` 384.7 → 675.0 µs（175%）、`edit a literal cell` 402.3 → 473.1 ns（118%）。全量重算扫 `0..<n` 的 `formulas` 和每次安装写 `texts`/`formulas` 都被分页查表拖慢。
+
+**代价 / 边界**
+
+- open 400×250 表 2.41 → 1.65 ms（比 0.3.27 的 1.04 ms 慢，但仍比 0.3.26 快 32%）；full recalc 369 µs、edit literal 477.7 ns、所有既有基准在 15% 内。
+- `values` 仍密集（`eval_ast` 签名要求）；分页只覆盖三个依赖索引。
+
 ## [0.3.27] - 2026-12
 
 **改了什么**

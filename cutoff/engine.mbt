@@ -100,8 +100,8 @@ pub struct Sheet {
   rows : Int32
   n : Int32
   values : Array[Value]
-  formulas : Paged[Ast?]
-  texts : Paged[String]
+  formulas : Array[Ast?]
+  texts : Array[String]
   // Names over rectangles, keyed upper-case. Substituted into a cell's text
   // before the parser runs, so nothing downstream of the parser knows about
   // them; see `names.mbt`.
@@ -188,8 +188,8 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     rows: r,
     n,
     values: Array::make(n, VBlank),
-    formulas: new_paged(n, None),
-    texts: new_paged(n, ""),
+    formulas: Array::make(n, None),
+    texts: Array::make(n, ""),
     names: Map([]),
     fwd,
     bwd,
