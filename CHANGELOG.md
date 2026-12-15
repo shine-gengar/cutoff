@@ -4,6 +4,25 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.31] - 2026-12
+
+**改了什么**
+
+- `range_by_col` 从「列 × 16 行桶」换为每列一棵**区间树**：treap 节点按 `(r1, r2)` 分组相同区间，`slots` 按登记顺序保存槽号；子树 `max_end` 剪枝，`r1 > row` 时只走左子树。插入迭代化（父指针 + 旋转），相同区间 O(1) 追加；`compact_ranges` 按旧→新槽号映射原地重写各节点 `slots`，只有出现空节点时才重建树。
+- `sheet_stats.max_bucket` 仍是单列矩形条目数（由 `RangeTree.count` 维护）；`range_by_col` 改为私有字段，`RangeNode`/`RangeTree` 为包内类型。
+- 新基准两条：`dependents of A16 with 10000 rectangles over A1` **39.59 µs → 15.6 ns**，`dependents of A1 with 10000 rectangles over A2` **35.46 µs → 17.1 ns**；既有 `dependents of A1 with 10000 rectangles in column A` **0.72 µs → 0.21 µs**（29%）。
+- 文档：`docs/performance.md` 0.3.31 节（「何时换树」结案）、`docs/scope.md`、`docs/adr/0008`、`docs/adr/0001`、`README.md`、`cutoff/README.mbt.md`、`docs/onepager.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- ADR-0008 的替换点：行桶仍有「同一行桶 1 万条不覆盖查询行也要全扫」与「长矩形按行桶重复登记」两类结构性成本；区间树把点查询变成 O(log n + k)、登记变成每列 1 个条目（相同区间共享节点）。
+
+**代价 / 边界**
+
+- 每个不同区间一个树节点（含 left/right/parent/max_end/prio/slots），大量不同区间时插入 O(log n)；相同区间（粘贴/填充常见）只追加槽号。
+- 点查询只按行索引（每列一棵树），不做二维区间查询；删除仍是墓碑 + 压缩（ADR-0009）。
+- `scripts/bench-gate.mjs`（base 0.3.30 `8a15eb9`）`GATE: ok`，最大 108%；125 测试、70 项冒烟、计数门禁不变。
+
 ## [0.3.30] - 2026-12
 
 **改了什么**
