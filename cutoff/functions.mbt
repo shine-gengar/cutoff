@@ -256,6 +256,26 @@ fn crit_is_ne(op : CritOp) -> Bool {
 }
 
 ///|
+fn finish_criteria(
+  name : String,
+  hits : Int32,
+  numeric : Int32,
+  sum : Double,
+) -> Value {
+  if name == "COUNTIF" {
+    VNum(hits.to_double())
+  } else if name == "AVERAGEIF" {
+    if numeric == 0 {
+      VErr(EDiv0)
+    } else {
+      VNum(sum / numeric.to_double())
+    }
+  } else {
+    VNum(sum)
+  }
+}
+
+///|
 /// `SUMIF(range, criteria)` and `SUMIF(range, criteria, sum_range)`, plus
 /// `COUNTIF(range, criteria)`.
 ///
@@ -281,6 +301,96 @@ fn eval_criteria_fn(
   let crit = match crit_parse(eval_ast(args[1], values, cols)) {
     Err(e) => return VErr(e)
     Ok(c) => c
+  }
+  // A single rectangle is walked directly for the common shape: no flat
+  // Array[Value] is built for the criterion range (or for the sum range when
+  // both rectangles have the same shape). Out-of-sheet cells are #REF!, which
+  // never match; when the shapes differ the collect_values fallback below
+  // keeps the exact old positional pairing.
+  match args[0] {
+    ARange(c1, r1, c2, r2) => {
+      let lo_c = if c1 < c2 { c1 } else { c2 }
+      let hi_c = if c1 < c2 { c2 } else { c1 }
+      let lo_r = if r1 < r2 { r1 } else { r2 }
+      let hi_r = if r1 < r2 { r2 } else { r1 }
+      let rows = rows_of(values, cols)
+      let r_lo = if lo_r < 0 { 0 } else { lo_r }
+      let r_hi = if hi_r >= rows { rows - 1 } else { hi_r }
+      let c_lo = if lo_c < 0 { 0 } else { lo_c }
+      let c_hi = if hi_c >= cols { cols - 1 } else { hi_c }
+      if args.length() == 2 {
+        let mut hits = 0
+        let mut numeric = 0
+        let mut sum = 0.0
+        let mut r = r_lo
+        while r <= r_hi {
+          let base = r * cols
+          let mut c = c_lo
+          while c <= c_hi {
+            let v = values[base + c]
+            if crit_match(crit, v) {
+              hits = hits + 1
+              match v {
+                VNum(x) => {
+                  sum = sum + x
+                  numeric = numeric + 1
+                }
+                _ => ()
+              }
+            }
+            c = c + 1
+          }
+          r = r + 1
+        }
+        return finish_criteria(name, hits, numeric, sum)
+      }
+      if args.length() == 3 {
+        match args[2] {
+          ARange(d1, s1, d2, s2) => {
+            let tlo_c = if d1 < d2 { d1 } else { d2 }
+            let thi_c = if d1 < d2 { d2 } else { d1 }
+            let tlo_r = if s1 < s2 { s1 } else { s2 }
+            let thi_r = if s1 < s2 { s2 } else { s1 }
+            if thi_c - tlo_c == hi_c - lo_c && thi_r - tlo_r == hi_r - lo_r {
+              let mut hits = 0
+              let mut numeric = 0
+              let mut sum = 0.0
+              let mut r = r_lo
+              while r <= r_hi {
+                let base = r * cols
+                let tr = tlo_r + (r - lo_r)
+                let mut c = c_lo
+                while c <= c_hi {
+                  let v = values[base + c]
+                  if crit_match(crit, v) {
+                    hits = hits + 1
+                    let tc = tlo_c + (c - lo_c)
+                    let tv = if tr >= 0 && tr < rows && tc >= 0 && tc < cols {
+                      values[tr * cols + tc]
+                    } else {
+                      VErr(ERef)
+                    }
+                    match tv {
+                      VNum(x) => {
+                        sum = sum + x
+                        numeric = numeric + 1
+                      }
+                      VErr(e) => return VErr(e)
+                      _ => ()
+                    }
+                  }
+                  c = c + 1
+                }
+                r = r + 1
+              }
+              return finish_criteria(name, hits, numeric, sum)
+            }
+          }
+          _ => ()
+        }
+      }
+    }
+    _ => ()
   }
   let picked = collect_values([args[0]], values, cols)
   let targets = if args.length() == 3 {
@@ -328,19 +438,7 @@ fn eval_criteria_fn(
       }
     }
   }
-  if name == "COUNTIF" {
-    VNum(hits.to_double())
-  } else if name == "AVERAGEIF" {
-    // No numeric match is #DIV/0! in Excel and here: an average of nothing is
-    // the same complaint AVERAGE makes.
-    if numeric == 0 {
-      VErr(EDiv0)
-    } else {
-      VNum(sum / numeric.to_double())
-    }
-  } else {
-    VNum(sum)
-  }
+  finish_criteria(name, hits, numeric, sum)
 }
 
 ///|

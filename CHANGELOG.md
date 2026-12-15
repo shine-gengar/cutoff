@@ -4,6 +4,23 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.26] - 2026-12
+
+**改了什么**
+
+- `eval_criteria_fn` 对单矩形参数改为直读：`SUMIF`/`AVERAGEIF`/`COUNTIF` 不再经 `collect_values` 生成 `Array[Value]`；带 `sum_range` 且两矩形同形状时同步遍历，形状不同回退旧路径。抽出 `finish_criteria` 保持两条路径输出一致。
+- 新增两条基准：`change a literal cell under SUMIF over A1:A1000`、`change a literal cell under COUNTIF over A1:A1000`。
+- 文档：`docs/performance.md` 0.3.26 节、`docs/scope.md` 0.3.26 条目、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.22 只覆盖了 `SUM`/`AVERAGE`/`MIN`/`MAX`/`COUNT`/`COUNTA`；`SUMIF`/`COUNTIF` 仍按面积展开数组，1000 格条件下每次编辑多分配并填充 1000 个 `Value`。
+
+**代价 / 边界**
+
+- SUMIF 20.04 → 11.28 µs、COUNTIF 17.98 → 11.83 µs；`SUMIFS`/`COUNTIFS`、`PRODUCT`、`MEDIAN`、`CONCAT` 仍走 `collect_values`。
+- 同形状条件是刻意保守的：形状不同的矩形仍走旧的按位置配对 + 长度检查路径，语义不变。
+
 ## [0.3.25] - 2026-12
 
 **改了什么**
