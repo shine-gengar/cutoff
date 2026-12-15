@@ -219,3 +219,31 @@ test "bench: export a 512-row trace_csv" (b : @bench.T) {
   let report = set_cell(sheet, 0, 0, "5")
   b.bench(fn() { ignore(trace_csv(sheet, report)) })
 }
+
+///|
+test "bench: change a literal cell under SUMIF over A1:A1000" (b : @bench.T) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=SUMIF(A1:A1000,\">0\")"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}
+
+///|
+test "bench: change a literal cell under COUNTIF over A1:A1000" (b : @bench.T) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=COUNTIF(A1:A1000,\">0\")"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}

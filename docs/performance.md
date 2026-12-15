@@ -142,3 +142,11 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 
 - **解析缓存**：`parse_for_install` 原来只有 `last_text/last_ast` 一格；粘贴一块交替出现的公式（例如复制下来的 8 种 SUM 循环）每一格都会重新解析。现在按 `String::hash` 直接映射到 64 个槽（冲突覆盖；解析错误不缓存），AST 仍然不可变、可共享。`moon bench cutoff` 新增 `paste 2000 cells carrying eight different formulas`：**3.14 → 0.84 ms**（与同式粘贴的 0.89 ms 基本持平）；同式基准 0.89 → 0.88 ms 不变。
 - **`trace_csv`**：复用 changed 集合（`stoppers_with` 不再自建一份）、`StringBuilder(capacity=…)` 预分配、`write_cell_name` 直写地址（不再每行建 `letters` 与数字字符串）、`get_or_default` 去掉每行 `Map.get` 的 Option 分配、`trace_edges` 直接走 `bwd`/矩形不再为每个 trace 格分配 `precedent_list`。新增 `export a 512-row trace_csv` 基准：**421.8 → 241.8 µs**（其中 `trace_edges` 41.8 → 23.2 µs、导出循环 154 → 104 µs）；输出逐字节不变（两条精确字符串测试 + 69 项冒烟）。
+
+## 0.3.26：SUMIF / AVERAGEIF / COUNTIF 直读矩形
+
+0.3.22 已经让 `SUM`/`AVERAGE`/`MIN`/`MAX`/`COUNT`/`COUNTA` 直接遍历矩形；`SUMIF`/`AVERAGEIF`/`COUNTIF` 仍走 `collect_values`，每次编辑都把 1000 格范围展开成 `Array[Value]`。
+
+- `eval_criteria_fn` 对 `ARange` 走夹紧后的矩形（越界格本来就是 `#REF!`，`crit_match` 对错误永远 false，跳过它们不改变命中与求和顺序）；带第三参数且两个矩形形状相同时同步遍历两个矩形，形状不同仍回退到原来的 `collect_values`（按位置配对、长度检查）。
+- 新基准（`moon bench cutoff`，wasm-gc，本机同一轮）：`change a literal cell under SUMIF over A1:A1000` **20.04 → 11.28 µs**；`change a literal cell under COUNTIF over A1:A1000` **17.98 → 11.83 µs**。
+- 边界：`SUMIFS`/`COUNTIFS`、`PRODUCT`、`MEDIAN`、`CONCAT` 仍走 `collect_values`，未改。
