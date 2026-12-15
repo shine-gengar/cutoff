@@ -185,3 +185,11 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 | same-value edit under SUM(A1:A1000) | 5.40 µs | 5.84 µs | 108% |
 
 所有既有基准都在 15% 门限内；回归本身记入 `docs/validation.md` 第 36 条。
+
+## 0.3.29：计时门禁（同机同轮对比 base commit）
+
+`scripts/bench-gate.mjs`：把 `--base <git-ref>` 检出到临时 git worktree，在 base 与 HEAD 上**交替**跑 `moon bench cutoff --target wasm-gc`（`--rounds` 默认 2，每个基准取两次中最好的一次 mean），逐项比较。HEAD 的 mean 超过 base 的 `1 + tolerance`（默认 **15%**）就失败；只比较两边都有的基准。若 base..HEAD 之间引擎源文件（`cutoff/*.mbt`，忽略 `api.mbt` 的版本串与 `*_test.mbt`）没有改动（纯文档/脚本/版本号 PR），直接跳过并 exit 0。
+
+- `.github/workflows/ci.yml` 新增 `bench-gate` job：只在 `pull_request` 事件跑，`fetch-depth: 0`，`--base "${{ github.event.pull_request.base.sha }}" --tolerance 0.15 --rounds 2`；push 到 main 不跑（同代码两次也会抖动）。
+- 本地验证（base=`aa6c047` 0.3.26，对 0.3.28）：`GATE: ok`，最大既有基准比 108%（`edit a literal cell` 与 `same-value edit under SUM(A1:A1000)`），`open a 400 x 250 sheet` 68%，`full recalculation of 2000 formulas` 103%，`propagate along a 200-cell chain` 107%，`export a 512-row trace_csv` 94%。
+- 为什么不用「入库绝对基线」：同一台机器同一代码两轮可漂 50%（见上面 0.3.20 的说明）；同机同轮的相对比较把机器速度约掉，且门限就是评审要的 15%。计数门禁（`bench.mjs --check`）保持不变。

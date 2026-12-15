@@ -218,7 +218,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 ├── web/                 页面产物：index.html、interop.html、disagreements.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）与 Node 消费者（node）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
-├── scripts/             build-web / serve / bench
+├── scripts/             build-web / serve / bench / bench-gate
 ├── interop/             跟 mooncalc 对拍的模板（不进发布包，见 docs/interop.md）
 └── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围、对拍结果、检查记录
 ```
