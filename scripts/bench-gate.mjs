@@ -110,6 +110,12 @@ if (changed && changed.length === 0) {
 try {
   console.log(`bench-gate: base=${base} tolerance=${(tolerance * 100).toFixed(0)}% rounds=${rounds}`);
   git(["worktree", "add", "--detach", baseDir, base]);
+  // One unmeasured run first. The first full suite after an idle spell runs the
+  // opening benchmarks ~1.5x faster than the run right after it on this class
+  // of machine (warm-up / background scan), and with alternating rounds that
+  // single cold run always belonged to whichever tree went first (base). Warm
+  // the machine up first so every measured run starts from the same state.
+  runBench(repo);
   const bestBase = new Map();
   const bestHead = new Map();
   const merge = (target, measure) => {

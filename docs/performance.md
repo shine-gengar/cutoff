@@ -193,3 +193,12 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 - `.github/workflows/ci.yml` 新增 `bench-gate` job：只在 `pull_request` 事件跑，`fetch-depth: 0`，`--base "${{ github.event.pull_request.base.sha }}" --tolerance 0.15 --rounds 2`；push 到 main 不跑（同代码两次也会抖动）。
 - 本地验证（base=`aa6c047` 0.3.26，对 0.3.28）：`GATE: ok`，最大既有基准比 108%（`edit a literal cell` 与 `same-value edit under SUM(A1:A1000)`），`open a 400 x 250 sheet` 68%，`full recalculation of 2000 formulas` 103%，`propagate along a 200-cell chain` 107%，`export a 512-row trace_csv` 94%。
 - 为什么不用「入库绝对基线」：同一台机器同一代码两轮可漂 50%（见上面 0.3.20 的说明）；同机同轮的相对比较把机器速度约掉，且门限就是评审要的 15%。计数门禁（`bench.mjs --check`）保持不变。
+
+## 0.3.30：列桶加第二级行桶
+
+评审性能表最后一项：列桶 1 万条时 `dependents_of` ≤ 2 µs。`range_by_col` 每列只有一个桶，`dependents_of` 要扫完这一列的全部矩形再比行区间（原报告 27.8 µs；0.3.29 上的新增基准 37.10 µs）。
+
+- **行桶第二级**：`range_by_col[c]` 变成按 `RANGE_ROW_BUCKET = 16` 行切分的行桶（列级 `None` 惰性分配，没有矩形的列不分配行桶数组）；插入 / 压缩时矩形登记到覆盖的每个列 × 行桶，`dependents_of` 只扫 `range_by_col[col][row / 16]`，仍过滤墓碑（`target >= 0`）并检查行区间，结果顺序与语义不变。
+- **`sheet_stats`**：`buckets` 仍是有矩形的列数；`max_bucket` 现在是一个列 × 行桶里的最大矩形数（文档同步）。
+- 数字（`moon bench cutoff`，wasm-gc，本机同一轮）：新增基准 `dependents of A1 with 10000 rectangles in column A`（11×1000 表，1 万条矩形只有约 10 条覆盖 A1）：**37.10 µs → 0.71 µs**（约 52×；bench-gate 热态 1.16 µs）。现有基准无退化：以 0.3.29（`e1e455d`）为 base 的 `scripts/bench-gate.mjs` 得 `GATE: ok`，最大比值 109%（`export a 512-row trace_csv`），其余 ≤106%。
+- **顺带修掉 bench-gate 的冷启动偏差**：同一台机器上，空闲后的第一次整套 `moon bench` 会把前六条基准跑快约 1.5×，紧接着的第二次慢回来；交替轮次 + best-of-2 会把唯一一次「冷」运行永远留给先跑的 base，本机实测因此出现 6 项假退化（`edit a literal cell` 456 ns → 766 ns，与单跑 443 ns 矛盾）。现在在计轮之前先丢弃一次预热运行（`runBench(repo)`），之后 base / head 都从热态开始；CI 时间多一轮整套基准（约 20–30 s）。

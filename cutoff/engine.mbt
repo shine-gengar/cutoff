@@ -75,15 +75,15 @@ pub struct RangeDep {
 ///|
 /// Numbers about the engine's own bookkeeping, for the console's self-check
 /// panel: how many rectangles the indexes hold, how many slots are tombstones,
-/// how lumpy the per-column buckets are. Every field is a value the engine can
-/// report in O(columns) or better, so reading them does not disturb what it is
-/// measuring.
+/// how lumpy the per-column row buckets are. Every field is a value the engine
+/// can report in O(columns + row buckets), so reading them does not disturb
+/// what it is measuring.
 pub struct SheetStats {
   // Slots in the rectangle array: live rectangles plus tombstones.
   ranges : Int32
   // Slots whose target is negative — removed but not yet compacted away.
   tombstones : Int32
-  // Largest number of rectangles sharing one column bucket.
+  // Largest number of rectangles sharing one column × row bucket.
   max_bucket : Int32
   // Columns that have at least one rectangle.
   buckets : Int32
@@ -109,7 +109,11 @@ pub struct Sheet {
   fwd : Paged[Array[Int32]?]
   bwd : Paged[Array[Int32]?]
   mut ranges : Array[RangeDep]
-  range_by_col : Array[Array[Int32]]
+  // Per column, lazily allocated row buckets (`RANGE_ROW_BUCKET` rows each)
+  // holding the slot ids of rectangles that cover the bucket. `None` means the
+  // column has no rectangles. The second level lets `dependents_of` scan only
+  // the rows around the looked-up cell instead of every rectangle in the column.
+  range_by_col : Array[Array[Array[Int32]]?]
   // Slots in `ranges` whose target is negative: a rectangle that was removed
   // but not yet swept out of the array. See `clear_deps`.
   priv mut dead_ranges : Int32
@@ -178,10 +182,9 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
   let n = c * r
   let fwd : Paged[Array[Int32]?] = new_paged(n, None)
   let bwd : Paged[Array[Int32]?] = new_paged(n, None)
-  let range_by_col : Array[Array[Int32]] = []
+  let range_by_col : Array[Array[Array[Int32]]?] = []
   for _ in 0..<c {
-    let bucket : Array[Int32] = []
-    range_by_col.push(bucket)
+    range_by_col.push(None)
   }
   Sheet::{
     cols: c,
@@ -353,6 +356,50 @@ fn dead_range() -> RangeDep {
 }
 
 ///|
+/// Rows per bucket in the second level of the column range index. Small enough
+/// that a column with 10000 rectangles still only leaves ~1/16 of them in the
+/// bucket a given cell touches, large enough that the per-column row buckets
+/// stay a short array.
+const RANGE_ROW_BUCKET : Int32 = 16
+
+///|
+/// Registers rectangle `rd` (slot `ri`) in every column × row bucket it covers,
+/// clamping to the sheet's columns and row-bucket range. A rectangle that misses
+/// the sheet entirely registers nothing, which is safe: no valid cell row can
+/// satisfy its row test in `dependents_of` either.
+fn range_index_add(sheet : Sheet, rd : RangeDep, ri : Int32) -> Unit {
+  let nb = (sheet.rows + RANGE_ROW_BUCKET - 1) / RANGE_ROW_BUCKET
+  let b0 = if rd.r1 <= 0 { 0 } else { rd.r1 / RANGE_ROW_BUCKET }
+  let q = rd.r2 / RANGE_ROW_BUCKET
+  let b1 = if rd.r2 < 0 { -1 } else if q >= nb { nb - 1 } else { q }
+  if b0 > b1 {
+    return
+  }
+  let mut c = rd.c1
+  while c <= rd.c2 {
+    if c >= 0 && c < sheet.cols {
+      let buckets : Array[Array[Int32]] = match sheet.range_by_col[c] {
+        Some(existing) => existing
+        None => {
+          let fresh : Array[Array[Int32]] = []
+          for _ in 0..<nb {
+            fresh.push([])
+          }
+          sheet.range_by_col[c] = Some(fresh)
+          fresh
+        }
+      }
+      let mut b = b0
+      while b <= b1 {
+        buckets[b].push(ri)
+        b = b + 1
+      }
+    }
+    c = c + 1
+  }
+}
+
+///|
 /// Drops the tombstones and rebuilds both indexes. Anything holding a slot id
 /// has to be rewritten, which is why this is a whole-table operation and why
 /// `clear_deps` only asks for it once the dead slots have earned it.
@@ -378,19 +425,14 @@ fn compact_ranges(sheet : Sheet) -> Unit {
   }
   sheet.ranges = live
   sheet.dead_ranges = 0
-  // The bucket index is per column, not per cell, so rebuilding it costs `cols`.
+  // The bucket index is per column and row bucket, not per cell, so resetting
+  // costs `cols`; inner row buckets are allocated lazily as they are filled.
   for c in 0..<sheet.cols {
-    sheet.range_by_col[c] = []
+    sheet.range_by_col[c] = None
   }
   for i in 0..<live.length() {
     let rd = live[i]
-    let mut c = rd.c1
-    while c <= rd.c2 {
-      if c >= 0 && c < sheet.cols {
-        sheet.range_by_col[c].push(i)
-      }
-      c = c + 1
-    }
+    range_index_add(sheet, rd, i)
     match sheet.ranges_of[rd.target] {
       Some(list) => list.push(i)
       None => {
@@ -532,13 +574,7 @@ fn install_cell_with(
         let rd = RangeDep::{ target: idx, c1, r1, c2, r2, }
         let ri = sheet.ranges.length()
         sheet.ranges.push(rd)
-        let mut c = rd.c1
-        while c <= rd.c2 {
-          if c >= 0 && c < sheet.cols {
-            sheet.range_by_col[c].push(ri)
-          }
-          c = c + 1
-        }
+        range_index_add(sheet, rd, ri)
         match sheet.ranges_of[idx] {
           Some(list) => list.push(ri)
           None => {
@@ -646,14 +682,18 @@ fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
   }
   let col = node % sheet.cols
   let row = node / sheet.cols
-  for k in 0..<sheet.range_by_col[col].length() {
-    let rd = sheet.ranges[sheet.range_by_col[col][k]]
-    // A bucket can still name a tombstoned slot; only a live rectangle feeds
-    // its target. The target test comes first because a tombstone covers
-    // row 0 as well as every other row.
-    if rd.target >= 0 && row >= rd.r1 && row <= rd.r2 {
-      out.push(rd.target)
-    }
+  match sheet.range_by_col[col] {
+    Some(buckets) =>
+      for k in 0..<buckets[row / RANGE_ROW_BUCKET].length() {
+        let rd = sheet.ranges[buckets[row / RANGE_ROW_BUCKET][k]]
+        // A bucket can still name a tombstoned slot; only a live rectangle feeds
+        // its target. The target test comes first because a tombstone covers
+        // row 0 as well as every other row.
+        if rd.target >= 0 && row >= rd.r1 && row <= rd.r2 {
+          out.push(rd.target)
+        }
+      }
+    None => ()
   }
   out
 }
@@ -1311,13 +1351,22 @@ pub fn cycle_path(
 pub fn sheet_stats(sheet : Sheet) -> SheetStats {
   let mut max_bucket = 0
   let mut buckets = 0
-  for bucket in sheet.range_by_col {
-    let size = bucket.length()
-    if size > 0 {
-      buckets = buckets + 1
-    }
-    if size > max_bucket {
-      max_bucket = size
+  for col_buckets in sheet.range_by_col {
+    match col_buckets {
+      Some(row_buckets) => {
+        let mut col_total = 0
+        for bucket in row_buckets {
+          let size = bucket.length()
+          col_total = col_total + size
+          if size > max_bucket {
+            max_bucket = size
+          }
+        }
+        if col_total > 0 {
+          buckets = buckets + 1
+        }
+      }
+      None => ()
     }
   }
   SheetStats::{

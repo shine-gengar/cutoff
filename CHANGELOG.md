@@ -4,6 +4,26 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.30] - 2026-12
+
+**改了什么**
+
+- `range_by_col` 在列桶下面加第二级行桶（`RANGE_ROW_BUCKET = 16` 行，按列惰性分配）：矩形登记到覆盖的每个列 × 行桶，`dependents_of` 只扫 `range_by_col[col][row / 16]`，命中行区间检查与墓碑过滤不变；`compact_ranges` 整桶重建。
+- `sheet_stats` 的 `max_bucket` 改为一个「列 × 行桶」里的最大矩形数（`buckets` 仍是有矩形的列数）；文档措辞同步。
+- 新增基准 `dependents of A1 with 10000 rectangles in column A`：**37.10 µs → 0.71 µs**（约 52×），达成评审表「列桶 1 万条时 `dependents_of` ≤ 2 µs」。
+- `scripts/bench-gate.mjs` 在计轮之前先丢弃一次预热运行：同一台机器上第一次整套基准会把前六条跑快约 1.5×，交替轮次 + best-of-2 会把唯一一次冷运行永远留给先跑的 base，导致 6 项假退化。
+- 文档：`docs/performance.md` 0.3.30 节、`docs/scope.md` 条目、`docs/adr/0008` 说明、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 评审功能/性能表最后一项未达标：列桶 1 万条时列里所有矩形都要扫一遍；按行分桶后单格查询只看覆盖它所在行桶的矩形。
+- bench-gate 的冷启动偏差是本轮本地验证抓到的：已把预热运行计入校验流程，且本地验证以 0.3.29 为 base 得 `GATE: ok`（最大 109%）。
+
+**代价 / 边界**
+
+- `open a 400 x 250 sheet` 不为行桶分配数组（列级 `None` 惰性分配）；`sheet_stats` 多扫一层行桶（O(列 × 行桶)）。
+- 矩形登记成本随覆盖行桶数增长（宽 × 行桶跨度），整表跨度的极端矩形登记条目更多；完整区间树仍留在 ADR-0008 的替换点。
+
 ## [0.3.29] - 2026-12
 
 **改了什么**
