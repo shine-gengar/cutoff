@@ -6,7 +6,7 @@
     <title>Cutoff · 跨引擎对拍：cutoff 与 mooncalc</title>
     <meta
       name="description"
-      content="同一批 6000 次求值同时交给 cutoff@0.3.32 与 buguoshixc/mooncalc@0.5.0：一致 5618 格（93.6%），382 格分歧按四类登记，每类给一个最小复现。"
+      content="同一批 6000 次求值同时交给 cutoff@0.3.33 与 buguoshixc/mooncalc@0.5.0：一致 5618 格（93.6%），382 格分歧按四类登记，每类给一个最小复现。"
     />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
@@ -261,7 +261,7 @@
       <p class="lead">
         同一批输入喂给两个独立实现，然后<strong>把分歧分类</strong>，而不是把它们藏起来。
         这份页面是 <code>docs/interop.md</code> 的可读版：数字、分类与最小复现与那份报告一一对应，
-        每一格都是在本机用 <code>cutoff@0.3.32</code> 与 <code>buguoshixc/mooncalc@0.5.0</code> 现跑出来的。
+        每一格都是在本机用 <code>cutoff@0.3.33</code> 与 <code>buguoshixc/mooncalc@0.5.0</code> 现跑出来的。
       </p>
 
       <h2>先说结论：有对错的只有五处，两处站我们这边</h2>
@@ -393,8 +393,8 @@
       </table>
       <p><strong>一致率 93.6%（6000 格中 5618 格一致，382 格有分歧）。</strong></p>
      <p>
-       <strong>速度：</strong>同一批 6000 次求值，两边各一次批量装入 + 一次整表求值：<code>cutoff</code> <strong>13.1–15.0 ms</strong>，
-       <code>mooncalc</code> 31.6–33.6 ms，快 <strong>2.1–2.6 倍</strong>（同一台机器三次；批次吞吐，不是交互延迟；不进 CI 门禁）。
+       <strong>速度：</strong>同一批 6000 次求值，两边各一次批量装入 + 一次整表求值：<code>cutoff</code> <strong>13.1–16.3 ms</strong>，
+       <code>mooncalc</code> 29.9–32.4 ms，快 <strong>1.8–2.5 倍</strong>（同一台机器三次；批次吞吐，不是交互延迟；不进 CI 门禁）。
      </p>
       <p>
         <a href="./disagreements.html">382 格逐行清单：每一格都可以按类别 / 函数 / 格筛选 →</a>
@@ -631,7 +631,7 @@
         </li>
         <li><strong>不覆盖 42 个函数以外的语义</strong>：mooncalc 有 498 个函数，这里只用了能在两边都写出来的那 42 个（第一语料 18 + 第二语料 16 + 第三语料 8）。</li>
         <li>
-          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.32</code>，不是工作树——一个目录里带
+          <strong>测的是发布版</strong>。harness 从注册表取 <code>cutoff@0.3.33</code>，不是工作树——一个目录里带
           <code>moon.pkg</code> 就会被上层模块当成自己的包编译，把 mooncalc 拖进发布依赖图。所以它验证的是
           「别人 <code>moon add</code> 拿到的那份」，这也正是「独立验证」应有的口径。
         </li>
