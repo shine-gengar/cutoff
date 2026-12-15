@@ -31,6 +31,8 @@ node scripts/bench.mjs  # 引擎 + 页面产物，需要 Node 和无头浏览器
 
 ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」。2026-12 加了两张表来量这件事：
 
+> 2026-12（0.3.31）更新：评审表最后一项达标后，列桶已换成每列区间树；下面的「现在不换」保留当时的量法与结论，新数字见文末「0.3.31：列桶换成区间树」。
+
 | 场景（`moon bench`） | 单次 |
 | --- | --- |
 | 一张 25×25 = 10000 条矩形的表上，改写其中一条（旧矩形墓碑 + 装新矩形 + 一次扫描） | **1.71 µs**（0.3.2 前 2.66） |
@@ -202,3 +204,21 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 - **`sheet_stats`**：`buckets` 仍是有矩形的列数；`max_bucket` 现在是一个列 × 行桶里的最大矩形数（文档同步）。
 - 数字（`moon bench cutoff`，wasm-gc，本机同一轮）：新增基准 `dependents of A1 with 10000 rectangles in column A`（11×1000 表，1 万条矩形只有约 10 条覆盖 A1）：**37.10 µs → 0.71 µs**（约 52×；bench-gate 热态 1.16 µs）。现有基准无退化：以 0.3.29（`e1e455d`）为 base 的 `scripts/bench-gate.mjs` 得 `GATE: ok`，最大比值 109%（`export a 512-row trace_csv`），其余 ≤106%。
 - **顺带修掉 bench-gate 的冷启动偏差**：同一台机器上，空闲后的第一次整套 `moon bench` 会把前六条基准跑快约 1.5×，紧接着的第二次慢回来；交替轮次 + best-of-2 会把唯一一次「冷」运行永远留给先跑的 base，本机实测因此出现 6 项假退化（`edit a literal cell` 456 ns → 766 ns，与单跑 443 ns 矛盾）。现在在计轮之前先丢弃一次预热运行（`runBench(repo)`），之后 base / head 都从热态开始；CI 时间多一轮整套基准（约 20–30 s）。
+
+## 0.3.31：列桶换成区间树
+
+ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构性成本：同一行桶里 1 万条不覆盖查询行的矩形要全扫（如 1 万条 `=SUM(A1:A1)` 查 A16、1 万条 `=SUM(A2:A2)` 查 A1），且矩形按覆盖行桶数重复登记（宽度 × 行桶跨度）。
+
+- **每列一棵区间树**（`range_by_col : Array[RangeTree?]`，没有矩形的列 `None`）：节点按 `(r1, r2)` 装一个**不同的区间**，相同区间的矩形共用节点，槽号按登记顺序放在节点的 `slots` 里（粘贴/填充一列相同公式只往列表追加，O(1)）。节点是 treap（按槽号哈希的确定性优先级），带子树 `max_end`；查询点在 `max_end < row` 时整棵剪枝，`r1 > row` 时只往左走，命中节点再过滤墓碑（`target >= 0`）。单节点 `slots` 已按槽号有序，多个节点命中时排序，输出顺序与旧桶一致。
+- **插入迭代化**：父指针 + 旋转，`max_end` 只在祖先尚未覆盖 `r2` 时向上传播。第一版递归 + 每个祖先都刷新 `max_end`，且优先级用了对顺序槽号单调的 xorshift，`install 2000` 一度退化 10 倍、相同区间粘贴也退化；bench-gate 把它们挡住后，改成「按优先级哈希的 treap + 相同区间合并节点 + 就地压缩改号」才回到门限内。
+- **压缩就地改号**：`compact_ranges` 不再清空所有树后重插活矩形，而是按旧→新槽号映射原地重写各节点 `slots`；只有出现空节点时才用存活节点重建树。
+- 数字（`moon bench cutoff`，wasm-gc，同机同轮）：
+
+| 基准 | 0.3.30 | 0.3.31 |
+|---|---|---|
+| dependents of A1 with 10000 rectangles in column A | 0.72 µs | **0.21 µs** |
+| dependents of A16 with 10000 rectangles over A1 | 39.59 µs | **15.6 ns** |
+| dependents of A1 with 10000 rectangles over A2 | 35.46 µs | **17.1 ns** |
+
+- `scripts/bench-gate.mjs --base 8a15eb9 --rounds 2`：`GATE: ok`，最大 108%（`edit a cell on a sheet holding 2000 rectangles`），其余 ≤106%；`install 2000` 98%、`a sheet holding 10000 rectangles` 98%、`rewrite one` 101%、`paste 2000` 同式 102% / 8 种 103%。
+- `sheet_stats`：`buckets` 仍是有矩形的列数；`max_bucket` 仍是单列里的矩形条目数（树节点按 `slots` 累计，`RangeTree.count` 维护，不按不同区间节点数）。

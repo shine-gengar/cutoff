@@ -367,3 +367,32 @@ test "bench: dependents of A1 with 10000 rectangles in column A" (b : @bench.T) 
   ignore(recompute_all(sheet))
   b.bench(fn() { ignore(direct_dependents(sheet, 0, 0)) })
 }
+
+///|
+test "bench: dependents of A16 with 10000 rectangles over A1" (b : @bench.T) {
+  // All 10000 rectangles read A1, so they share A1's 16-row bucket but none
+  // covers row 15. With the row-bucket index every one of them is inspected;
+  // an interval tree prunes the whole column on `max_end < row`.
+  let sheet = new_sheet(11, 1000)
+  let cells : Array[(Int32, Int32, String)] = [(0, 0, "1")]
+  for i in 0..<10000 {
+    cells.push((1 + i % 10, i / 10, "=SUM(A1:A1)"))
+  }
+  ignore(load_cells(sheet, cells))
+  ignore(recompute_all(sheet))
+  b.bench(fn() { ignore(direct_dependents(sheet, 0, 15)) })
+}
+
+///|
+test "bench: dependents of A1 with 10000 rectangles over A2" (b : @bench.T) {
+  // Mirror of the one above: all rectangles start at row 1, so a query on row 0
+  // has to be pruned by the subtree's `min_start`.
+  let sheet = new_sheet(11, 1000)
+  let cells : Array[(Int32, Int32, String)] = [(0, 0, "1")]
+  for i in 0..<10000 {
+    cells.push((1 + i % 10, i / 10, "=SUM(A2:A2)"))
+  }
+  ignore(load_cells(sheet, cells))
+  ignore(recompute_all(sheet))
+  b.bench(fn() { ignore(direct_dependents(sheet, 0, 0)) })
+}

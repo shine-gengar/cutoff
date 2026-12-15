@@ -92,9 +92,9 @@ test "rectangle churn still matches the oracle" {
 ///|
 test "compaction keeps a multi-column rectangle routed" {
   // Every other index test above uses a one-column rectangle. A rectangle
-  // spanning three columns is the case where rebuilding the per-column buckets
-  // has to put a single slot into three of them. Its rows also cross the
-  // 16-row bucket boundary (row 19 is in the second row bucket).
+  // spanning three columns is the case where one interval node has to be
+  // registered in three column trees, and every identical rectangle shares that
+  // node's slot list.
   let sheet = new_sheet(12, 40)
   for r in 0..<4 {
     ignore(install_cell(sheet, 5, r, "=SUM(A1:C20)"))
@@ -104,16 +104,29 @@ test "compaction keeps a multi-column rectangle routed" {
   for _ in 0..<80 {
     ignore(install_cell(sheet, 6, 0, "=SUM(A1:C20)"))
   }
-  // B2 (first row bucket) and B18 (second row bucket) both sit inside the
-  // rectangle: all five consumers plus the edited cell itself.
+  // B2 (early row) and B18 (late row) both sit inside the rectangle: all five
+  // consumers plus the edited cell itself.
   let inside_low = set_cell(sheet, 1, 1, "5")
   assert_eq(inside_low.visited, 6)
   let inside_high = set_cell(sheet, 1, 17, "5")
   assert_eq(inside_high.visited, 6)
-  // B21 is one row below the rectangle, in the second row bucket.
+  // B21 is one row below the rectangle.
   let below = set_cell(sheet, 1, 20, "5")
   assert_eq(below.visited, 1)
   // D18 sits outside its columns: nothing else may be dragged in.
   let outside = set_cell(sheet, 3, 17, "5")
   assert_eq(outside.visited, 1)
+  // A second, distinct interval in the same column tree: B2 is outside it, B18
+  // is inside both, and the direct dependents keep registration order even when
+  // several interval nodes contribute.
+  ignore(install_cell(sheet, 7, 0, "=SUM(A17:C20)"))
+  let low2 = set_cell(sheet, 1, 1, "6")
+  assert_eq(low2.visited, 6)
+  let high2 = set_cell(sheet, 1, 17, "6")
+  assert_eq(high2.visited, 7)
+  let deps = direct_dependents(sheet, 0, 17)
+  assert_eq(deps.length(), 6)
+  assert_eq(deps[0], 5)
+  assert_eq(deps[4], 6)
+  assert_eq(deps[5], 7)
 }
