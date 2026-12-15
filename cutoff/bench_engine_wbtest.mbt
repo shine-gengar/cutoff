@@ -247,3 +247,108 @@ test "bench: change a literal cell under COUNTIF over A1:A1000" (b : @bench.T) {
     ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
   })
 }
+
+///|
+test "bench: change a literal cell under SUMIFS over A1:B1000" (b : @bench.T) {
+  let sheet = new_sheet(3, 1001)
+  ignore(set_cell(sheet, 2, 0, "=SUMIFS(B1:B1000,A1:A1000,\">0\")"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+    ignore(set_cell(sheet, 1, r, "2"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}
+
+///|
+test "bench: change a literal cell under COUNTIFS over A1:A1000" (b : @bench.T) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=COUNTIFS(A1:A1000,\">0\")"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}
+
+///|
+test "bench: change a literal cell under PRODUCT over A1:A1000" (b : @bench.T) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=PRODUCT(A1:A1000)"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}
+
+///|
+test "bench: change a literal cell under MEDIAN over A1:A1000" (b : @bench.T) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=MEDIAN(A1:A1000)"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "1"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}
+
+///|
+test "bench: change a literal cell under CONCAT over A1:A1000" (b : @bench.T) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=CONCAT(A1:A1000)"))
+  for r in 0..<1000 {
+    ignore(set_cell(sheet, 0, r, "a"))
+  }
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "a" } else { "b" }))
+  })
+}
+
+///|
+test "bench: edit one input with 5000 consumers" (b : @bench.T) {
+  let sheet = new_sheet(2, 5000)
+  let cells : Array[(Int32, Int32, String)] = [(0, 0, "1")]
+  for r in 0..<5000 {
+    cells.push((1, r, "=A1+1"))
+  }
+  ignore(load_cells(sheet, cells))
+  ignore(recompute_all(sheet))
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }))
+  })
+}
+
+///|
+test "bench: edit one input with 5000 consumers, untraced" (b : @bench.T) {
+  let sheet = new_sheet(2, 5000)
+  let cells : Array[(Int32, Int32, String)] = [(0, 0, "1")]
+  for r in 0..<5000 {
+    cells.push((1, r, "=A1+1"))
+  }
+  ignore(load_cells(sheet, cells))
+  ignore(recompute_all(sheet))
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(
+      set_cell_untraced(sheet, 0, 0, if writes % 2 == 0 { "1" } else { "2" }),
+    )
+  })
+}

@@ -4,6 +4,26 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.27] - 2026-12
+
+**改了什么**
+
+- `eval_criteria_multi` 支持所有范围参数同形状时直读矩形（SUMIFS/COUNTIFS）；`PRODUCT`/`MEDIAN`/`CONCAT` 的 `ARange` 直接遍历，不再经 `collect_values`。越界仍按 `#REF!`，形状不同仍回退旧路径。
+- 新增 `trace_on` 与 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`：不记录逐格 trace，计数与 changed 集合一致，`trace_truncated == false`。
+- 新增 `cutoff/paged.mbt`：`Paged[T]` 256 格/页惰性分配；`formulas`、`texts`、`fwd`、`bwd`、`ranges_of` 改为分页列，`values` 保持密集。
+- 新增 7 条引擎基准（SUMIFS/COUNTIFS/PRODUCT/MEDIAN/CONCAT 各一条、5000 消费者有/无 trace 各一条）。
+
+**为什么**
+
+- 上一版只把 `SUMIF`/`AVERAGEIF`/`COUNTIF` 接上直读，剩下五个 `collect_values` 调用方还是每次分配展开数组。
+- 评审要求 `want_trace` 开关与 `new_sheet` 惰性分页；打开 10 万格新表不应先零初始化 11 个数组。
+
+**代价 / 边界**
+
+- SUMIFS 34.84 → 24.59、COUNTIFS 20.39 → 18.63、PRODUCT 14.67 → 7.77、MEDIAN 21.57 → 15.63、CONCAT 17.70 → 12.29 µs；`open a 400 x 250 sheet` 2.35 → 1.04 ms。
+- `values` 仍是密集数组（`eval_ast` 取 `Array[Value]`）；宽表上 trace 开销本来就在 ~1% 内。
+- 形状不同的 SUMIFS/COUNTIFS 与标量范围参数仍走旧路径。
+
 ## [0.3.26] - 2026-12
 
 **改了什么**

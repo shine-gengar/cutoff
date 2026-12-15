@@ -525,17 +525,46 @@ fn eval_product(
       return VErr(EType)
     }
   }
-  let picked = collect_values(args, values, cols)
   let mut acc = 1.0
   let mut numeric = 0
-  for i in 0..<picked.length() {
-    match picked[i] {
-      VErr(e) => return VErr(e)
-      VNum(x) => {
-        acc = acc * x
-        numeric = numeric + 1
+  let rows = rows_of(values, cols)
+  for i in 0..<args.length() {
+    match args[i] {
+      ARange(c1, r1, c2, r2) => {
+        let lo_c = if c1 < c2 { c1 } else { c2 }
+        let hi_c = if c1 < c2 { c2 } else { c1 }
+        let lo_r = if r1 < r2 { r1 } else { r2 }
+        let hi_r = if r1 < r2 { r2 } else { r1 }
+        if lo_c < 0 || lo_r < 0 || hi_c >= cols || hi_r >= rows {
+          return VErr(ERef)
+        }
+        let mut r = lo_r
+        while r <= hi_r {
+          let base = r * cols
+          let mut c = lo_c
+          while c <= hi_c {
+            match values[base + c] {
+              VErr(e) => return VErr(e)
+              VNum(x) => {
+                acc = acc * x
+                numeric = numeric + 1
+              }
+              _ => ()
+            }
+            c = c + 1
+          }
+          r = r + 1
+        }
       }
-      _ => ()
+      other =>
+        match eval_ast(other, values, cols) {
+          VErr(e) => return VErr(e)
+          VNum(x) => {
+            acc = acc * x
+            numeric = numeric + 1
+          }
+          _ => ()
+        }
     }
   }
   if numeric == 0 {
@@ -655,13 +684,39 @@ fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value 
       return VErr(EType)
     }
   }
-  let picked = collect_values(args, values, cols)
   let nums : Array[Double] = []
-  for i in 0..<picked.length() {
-    match picked[i] {
-      VErr(e) => return VErr(e)
-      VNum(x) => nums.push(x)
-      _ => ()
+  let rows = rows_of(values, cols)
+  for i in 0..<args.length() {
+    match args[i] {
+      ARange(c1, r1, c2, r2) => {
+        let lo_c = if c1 < c2 { c1 } else { c2 }
+        let hi_c = if c1 < c2 { c2 } else { c1 }
+        let lo_r = if r1 < r2 { r1 } else { r2 }
+        let hi_r = if r1 < r2 { r2 } else { r1 }
+        if lo_c < 0 || lo_r < 0 || hi_c >= cols || hi_r >= rows {
+          return VErr(ERef)
+        }
+        let mut r = lo_r
+        while r <= hi_r {
+          let base = r * cols
+          let mut c = lo_c
+          while c <= hi_c {
+            match values[base + c] {
+              VErr(e) => return VErr(e)
+              VNum(x) => nums.push(x)
+              _ => ()
+            }
+            c = c + 1
+          }
+          r = r + 1
+        }
+      }
+      other =>
+        match eval_ast(other, values, cols) {
+          VErr(e) => return VErr(e)
+          VNum(x) => nums.push(x)
+          _ => ()
+        }
     }
   }
   let n = nums.length()
@@ -695,19 +750,111 @@ fn eval_criteria_multi(
   if args.length() < start + 2 || (args.length() - start) % 2 != 0 {
     return VErr(EValue)
   }
-  let sums = if is_sum { collect_values([args[0]], values, cols) } else { [] }
   let crits : Array[Crit] = []
-  let sets : Array[Array[Value]] = []
   let mut k = start
   while k + 1 < args.length() {
     let c = match crit_parse(eval_ast(args[k + 1], values, cols)) {
       Err(e) => return VErr(e)
       Ok(c) => c
     }
-    let picked = collect_values([args[k]], values, cols)
     crits.push(c)
-    sets.push(picked)
     k = k + 2
+  }
+  // Direct path: when every range argument is an ARange of the same shape,
+  // walk the rectangles together without flattening any of them. A range with
+  // a different shape falls back to the positional collect_values path below.
+  let mut direct = true
+  let ranges : Array[(Int32, Int32, Int32, Int32)] = []
+  let arg_indices : Array[Int32] = []
+  if is_sum {
+    arg_indices.push(0)
+  }
+  let mut ai = start
+  while ai + 1 < args.length() {
+    arg_indices.push(ai)
+    ai = ai + 2
+  }
+  let mut w0 = 0
+  let mut h0 = 0
+  for idx_i in 0..<arg_indices.length() {
+    match args[arg_indices[idx_i]] {
+      ARange(c1, r1, c2, r2) => {
+        let lo_c = if c1 < c2 { c1 } else { c2 }
+        let hi_c = if c1 < c2 { c2 } else { c1 }
+        let lo_r = if r1 < r2 { r1 } else { r2 }
+        let hi_r = if r1 < r2 { r2 } else { r1 }
+        let w = hi_c - lo_c + 1
+        let h = hi_r - lo_r + 1
+        if idx_i == 0 {
+          w0 = w
+          h0 = h
+        } else if w != w0 || h != h0 {
+          direct = false
+        }
+        ranges.push((lo_c, lo_r, hi_c, hi_r))
+      }
+      _ => direct = false
+    }
+  }
+  if direct {
+    let off = if is_sum { 1 } else { 0 }
+    let rows = rows_of(values, cols)
+    let mut hits = 0
+    let mut sum = 0.0
+    let mut dr = 0
+    while dr < h0 {
+      let mut dc = 0
+      while dc < w0 {
+        let mut ok = true
+        let mut jj = 0
+        while jj < crits.length() {
+          let rg = ranges[off + jj]
+          let rr = rg.1 + dr
+          let cc = rg.0 + dc
+          let v = if rr >= 0 && rr < rows && cc >= 0 && cc < cols {
+            values[rr * cols + cc]
+          } else {
+            VErr(ERef)
+          }
+          if !crit_match(crits[jj], v) {
+            ok = false
+          }
+          jj = jj + 1
+        }
+        if ok {
+          hits = hits + 1
+          if is_sum {
+            let sg = ranges[0]
+            let rr = sg.1 + dr
+            let cc = sg.0 + dc
+            let tv = if rr >= 0 && rr < rows && cc >= 0 && cc < cols {
+              values[rr * cols + cc]
+            } else {
+              VErr(ERef)
+            }
+            match tv {
+              VNum(x) => sum = sum + x
+              VErr(e) => return VErr(e)
+              _ => ()
+            }
+          }
+        }
+        dc = dc + 1
+      }
+      dr = dr + 1
+    }
+    if is_sum {
+      return VNum(sum)
+    } else {
+      return VNum(hits.to_double())
+    }
+  }
+  let sums = if is_sum { collect_values([args[0]], values, cols) } else { [] }
+  let sets : Array[Array[Value]] = []
+  let mut k2 = start
+  while k2 + 1 < args.length() {
+    sets.push(collect_values([args[k2]], values, cols))
+    k2 = k2 + 2
   }
   let n = sets[0].length()
   for i in 0..<sets.length() {

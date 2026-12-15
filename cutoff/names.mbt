@@ -238,7 +238,7 @@ fn reinstall_name_users(sheet : Sheet, key : String) -> RecalcReport {
     }
   }
   if roots.length() > 0 {
-    sweep(sheet, roots, false, "", 0)
+    sweep(sheet, roots, false, "", 0, true)
   } else {
     empty_report()
   }

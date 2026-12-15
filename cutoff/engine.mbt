@@ -56,6 +56,9 @@ pub struct RecalcReport {
   parse_pos : Int32
   gen : Int32
   full : Bool
+  // False when the caller asked for no per-cell trace (`set_cell_untraced`):
+  // `trace_truncated` is then false instead of calling the empty trace a prefix.
+  trace_on : Bool
 }
 
 ///|
@@ -97,14 +100,14 @@ pub struct Sheet {
   rows : Int32
   n : Int32
   values : Array[Value]
-  formulas : Array[Ast?]
-  texts : Array[String]
+  formulas : Paged[Ast?]
+  texts : Paged[String]
   // Names over rectangles, keyed upper-case. Substituted into a cell's text
   // before the parser runs, so nothing downstream of the parser knows about
   // them; see `names.mbt`.
   names : Map[String, (Int32, Int32, Int32, Int32)]
-  fwd : Array[Array[Int32]?]
-  bwd : Array[Array[Int32]?]
+  fwd : Paged[Array[Int32]?]
+  bwd : Paged[Array[Int32]?]
   mut ranges : Array[RangeDep]
   range_by_col : Array[Array[Int32]]
   // Slots in `ranges` whose target is negative: a rectangle that was removed
@@ -112,7 +115,7 @@ pub struct Sheet {
   priv mut dead_ranges : Int32
   // Reverse index: cell -> indices into `ranges`. Without it, every precedent
   // walk scans every rectangle, which is O(#ranges) per touched cell.
-  ranges_of : Array[Array[Int32]?]
+  ranges_of : Paged[Array[Int32]?]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -173,8 +176,8 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
   let c = shape.0
   let r = shape.1
   let n = c * r
-  let fwd : Array[Array[Int32]?] = Array::make(n, None)
-  let bwd : Array[Array[Int32]?] = Array::make(n, None)
+  let fwd : Paged[Array[Int32]?] = new_paged(n, None)
+  let bwd : Paged[Array[Int32]?] = new_paged(n, None)
   let range_by_col : Array[Array[Int32]] = []
   for _ in 0..<c {
     let bucket : Array[Int32] = []
@@ -185,15 +188,15 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     rows: r,
     n,
     values: Array::make(n, VBlank),
-    formulas: Array::make(n, None),
-    texts: Array::make(n, ""),
+    formulas: new_paged(n, None),
+    texts: new_paged(n, ""),
     names: Map([]),
     fwd,
     bwd,
     ranges: [],
     range_by_col,
     dead_ranges: 0,
-    ranges_of: Array::make(n, None),
+    ranges_of: new_paged(n, None),
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
@@ -246,6 +249,7 @@ fn empty_report() -> RecalcReport {
     parse_pos: 0,
     gen: 0,
     full: false,
+    trace_on: true,
   }
 }
 
@@ -920,7 +924,7 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
 
 ///|
 fn push_trace(report : RecalcReport, cell : Int32, why : TraceWhy) -> Unit {
-  if report.trace.length() < TRACE_CAP {
+  if report.trace_on && report.trace.length() < TRACE_CAP {
     report.trace.push(TraceEntry::{ cell, why, })
   }
 }
@@ -933,6 +937,7 @@ fn sweep(
   full : Bool,
   parse_msg : String,
   parse_pos : Int32,
+  want_trace : Bool,
 ) -> RecalcReport {
   sheet.gen = sheet.gen + 1
   let gen = sheet.gen
@@ -948,6 +953,7 @@ fn sweep(
     parse_pos,
     gen,
     full,
+    trace_on: want_trace,
   }
   for i in 0..<roots.length() {
     sheet.root_gen[roots[i]] = gen
@@ -1037,12 +1043,37 @@ pub fn set_cell(
   row : Int32,
   text : String,
 ) -> RecalcReport {
+  set_cell_with(sheet, col, row, text, true)
+}
+
+///|
+/// `set_cell` without keeping the per-cell trace. The counters and changed cells
+/// are identical; `trace_rows` is 0 and `trace_truncated` is false. For callers
+/// that only read the four counters (batch jobs, benchmarks, background
+/// recalculation) this skips up to 512 `TraceEntry` pushes per sweep.
+pub fn set_cell_untraced(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  text : String,
+) -> RecalcReport {
+  set_cell_with(sheet, col, row, text, false)
+}
+
+///|
+fn set_cell_with(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  text : String,
+  want_trace : Bool,
+) -> RecalcReport {
   match idx_of(sheet, col, row) {
     None => empty_report()
     Some(i) => {
       let msg = install_cell(sheet, col, row, text)
       let pos = 0
-      sweep(sheet, [i], false, msg, pos)
+      sweep(sheet, [i], false, msg, pos, want_trace)
     }
   }
 }
@@ -1062,6 +1093,24 @@ pub fn set_cells(
   sheet : Sheet,
   edits : Array[(Int32, Int32, String)],
 ) -> RecalcReport {
+  set_cells_with(sheet, edits, true)
+}
+
+///|
+/// `set_cells` without keeping the per-cell trace (see `set_cell_untraced`).
+pub fn set_cells_untraced(
+  sheet : Sheet,
+  edits : Array[(Int32, Int32, String)],
+) -> RecalcReport {
+  set_cells_with(sheet, edits, false)
+}
+
+///|
+fn set_cells_with(
+  sheet : Sheet,
+  edits : Array[(Int32, Int32, String)],
+  want_trace : Bool,
+) -> RecalcReport {
   let roots : Array[Int32] = []
   let mut msg = ""
   for k in 0..<edits.length() {
@@ -1078,7 +1127,7 @@ pub fn set_cells(
   if roots.length() == 0 {
     return empty_report()
   }
-  sweep(sheet, roots, false, msg, 0)
+  sweep(sheet, roots, false, msg, 0, want_trace)
 }
 
 ///|
@@ -1087,7 +1136,14 @@ pub fn set_cells(
 /// engine, never from an estimate.
 pub fn recompute_all(sheet : Sheet) -> RecalcReport {
   let roots : Array[Int32] = []
-  sweep(sheet, roots, true, "", 0)
+  sweep(sheet, roots, true, "", 0, true)
+}
+
+///|
+/// `recompute_all` without keeping the per-cell trace.
+pub fn recompute_all_untraced(sheet : Sheet) -> RecalcReport {
+  let roots : Array[Int32] = []
+  sweep(sheet, roots, true, "", 0, false)
 }
 
 ///|
