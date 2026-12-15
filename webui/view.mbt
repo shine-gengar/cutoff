@@ -85,8 +85,7 @@ fn ring_note_html(a : App) -> String {
 /// the panel.
 fn stats_html(a : App) -> String {
   let s = @engine.sheet_stats(a.sheet)
-  let dead = if s.tombstones > 0 { "（墓碑 \{s.tombstones}）" } else { "" }
-  "\{s.ranges} 条矩形\{dead} · 最大桶 \{s.max_bucket} · 活跃列桶 \{s.buckets}<br>generation \{s.gen} · 累计重算 \{s.recomputes} 格"
+  "\{s.ranges} 条矩形 · 最大桶 \{s.max_bucket} · 活跃列桶 \{s.buckets}<br>generation \{s.gen} · 累计重算 \{s.recomputes} 格"
 }
 
 ///|

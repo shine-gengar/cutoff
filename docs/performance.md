@@ -233,3 +233,9 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 - 数字（`moon bench` + bench-gate，base 0.3.31 `e5030b3`，同机同轮）：`GATE: ok`，最大 109%（`edit a cell that owns a rectangle`），其余 ≤105%；`dependents of A1 with 10000 rectangles in column A` 330→308 ns（93%），`over A2` 29.0→24.0 ns（83%），`A16 over A1` 25.9→20.4 ns（79%）；`a sheet holding 10000 rectangles` 98%、`install 2000` 100%、`paste 2000` 94%–99%、`full recalculation of 2000 formulas` 97%。
 - `sheet_stats` 的 `buckets` / `max_bucket` 改为按活跃列节点（列跨度桶）统计；宽矩形不再按列重复计数。
 - 文档：新增 [ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md)，[ADR-0009](adr/0009-tombstoned-rectangles.md) 标为被取代。
+
+## 0.3.33：矩形交叠查询与去掉墓碑字段
+
+- **`ranges_overlapping(sheet, col1, row1, col2, row2)`**：0.3.32 的列/行两级区间树补上公开的矩形交叠查询。查询矩形归一化并夹到表内；外层列树用 `c1 <= qc2 && max_c2 >= qc1` 剪枝，内层行树用 `r1 <= qr2 && max_end >= qr1` 剪枝；槽位来自活矩形，目标格按行主序排序去重。新基准 `ranges overlapping A1:A10 with 10000 rectangles`（11×1000 表、10000 条单行矩形）：**5.33 µs**，返回 100 个目标格；`range_index_wbtest.mbt` 覆盖跨列、多区间、空交与越界。
+- **删除 `SheetStats.tombstones`**：直接删除后该字段恒 0，0.3.33 从公开结构移除；`webui/view.mbt` 去掉墓碑显示分支，`sheet_stats` 只报告活矩形数、活跃列桶、最大桶、generation、累计重算。
+- 验证：125 测试（wasm-gc + js）、`bench.mjs --check` 五组计数、70 项冒烟全绿；`scripts/bench-gate.mjs --base a8fde2b --rounds 2` `GATE: ok`，最大 106%（`paste 2000 cells carrying the same formula`），其余 ≤105%，`dependents` 三基准 98%/96%/83%。

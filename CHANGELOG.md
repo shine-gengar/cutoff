@@ -4,6 +4,25 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.33] - 2026-12
+
+**改了什么**
+
+- 新增公开 API `ranges_overlapping(sheet, col1, row1, col2, row2) -> Array[(Int32, Int32)]`：返回依赖矩形与查询矩形相交的目标格（查询矩形归一化并夹到表内，按行主序去重）。外层列树按 `c1 <= qc2 && max_c2 >= qc1` 剪枝，内层行树按 `r1 <= qr2 && max_end >= qr1` 剪枝，复用 `query_slots` 暂存；只返回矩形依赖（直接引用仍用 `direct_dependents` 点查询）。
+- 删除恒 0 的 `SheetStats.tombstones` 字段；`webui/view.mbt` 去掉墓碑显示分支；`sheet_stats` 只报告活矩形、活跃列桶、最大桶、generation、累计重算。
+- 新基准 `ranges overlapping A1:A10 with 10000 rectangles`：**5.33 µs**（100 个目标格，去重排序）；`range_index_wbtest.mbt` 在既有测试里补跨列、多区间、空交、越界断言（测试数保持 125）。
+- 文档：`docs/performance.md` 0.3.33 节、`docs/scope.md`、`docs/adr/0008`、`docs/adr/0012`、`README.md`、`docs/onepager.md`、`cutoff/README.mbt.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.32 收尾的两条边界：矩形交叠查询不在公开 API，以及恒为 0 的墓碑字段仍会误导读者。
+
+**代价 / 边界**
+
+- `ranges_overlapping` 按轴对齐矩形查询并把目标格去重排序；直接单格引用不在其中；任意非轴对齐/几何查询仍要另建结构。
+- 移除 `SheetStats.tombstones` 是公开结构字段变更（0.3.x）。
+- `scripts/bench-gate.mjs`（base 0.3.32 `a8fde2b`）`GATE: ok`，最大 106%；125 测试（wasm-gc + js）、70 项冒烟、计数门禁不变。
+
 ## [0.3.32] - 2026-12
 
 **改了什么**

@@ -78,6 +78,8 @@ pub fn parse_num(String) -> Double?
 
 pub fn provenance(Sheet, Int32, Int32, Int32) -> Array[(Int32, Int32, Int32)]
 
+pub fn ranges_overlapping(Sheet, Int32, Int32, Int32, Int32) -> Array[(Int32, Int32)]
+
 pub fn recompute_all(Sheet) -> RecalcReport
 
 pub fn recompute_all_untraced(Sheet) -> RecalcReport
@@ -278,7 +280,6 @@ pub struct Sheet {
 
 pub struct SheetStats {
   ranges : Int32
-  tombstones : Int32
   max_bucket : Int32
   buckets : Int32
   gen : Int32
