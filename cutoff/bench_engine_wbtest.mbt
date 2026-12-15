@@ -352,3 +352,18 @@ test "bench: edit one input with 5000 consumers, untraced" (b : @bench.T) {
     )
   })
 }
+
+///|
+test "bench: dependents of A1 with 10000 rectangles in column A" (b : @bench.T) {
+  // 10000 formulas spread over 1000 rows, all summing one cell in column A:
+  // the column bucket holds every rectangle while only ~10 cover row 0.
+  let sheet = new_sheet(11, 1000)
+  let cells : Array[(Int32, Int32, String)] = [(0, 0, "1")]
+  for i in 0..<10000 {
+    let r = i * 37 % 1000
+    cells.push((1 + i % 10, i / 10, "=SUM(A\{r + 1}:A\{r + 1})"))
+  }
+  ignore(load_cells(sheet, cells))
+  ignore(recompute_all(sheet))
+  b.bench(fn() { ignore(direct_dependents(sheet, 0, 0)) })
+}

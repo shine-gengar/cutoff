@@ -261,7 +261,7 @@ pub struct Sheet {
   fwd : Paged[Array[Int32]?]
   bwd : Paged[Array[Int32]?]
   mut ranges : Array[RangeDep]
-  range_by_col : Array[Array[Int32]]
+  range_by_col : Array[Array[Array[Int32]]?]
   ranges_of : Paged[Array[Int32]?]
   seen : Array[Int32]
   state : Array[Int32]

@@ -52,7 +52,7 @@
 ## 四、仍然薄弱的地方
 
 - **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人用过它；
-- **区间索引是两级桶**，上万条矩形要换数据结构，`engine.mbt` 里注了替换点（[ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
+- **区间索引是分桶（列 → 16 行行桶）而不是区间树**，更极端的跨行大量矩形要换数据结构，`engine.mbt` 里注了替换点（[ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
 - **42 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 / 0.2.0 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
 - **首屏字节数没有优化**：`ui.mjs` 582 KB（gzip 后 71 KB），没有 minify，理由见上表。
 
@@ -84,6 +84,7 @@
 - **trace 上限不再沉默（0.3.12）**：trace 有 512 格上限，之前超过就静默截断——`report_json` 会说 `visited=6016` 而 `nodes` 只有 512，读的人无从知道手里是整次扫描还是它的前缀。现在 `trace_rows` / `trace_truncated` 把这件事变成可读的字段（`why` 与 `trace` 也各带这两列），CLI 在 CSV 后补一句「trace kept 512 of 6016 visited cells」，页面的日志与 toast 写「6016 格（trace 留前 512 格）」，「为什么」面板对不在前缀里的格子直说「这一格不在其中」而不猜；引擎用例、`api roundtrip` 与浏览器断言各一条守着。
 - **错误的另一半因果（0.3.13）**：`cutoff_reason` 只解释「被跳过」，不解释「这个值为什么是错的」。`error_source(sheet, col, row)` 沿前驱边往上走，回答三件事：这个错误是这一格自己算出来的、还是从上游哪一格传来的（隔几跳）、那个源头是不是在环上（在的话连环一起给出，`B2 → C2 → B2`）。不依赖 trace——它读的是图，所以刚编辑完、上游根本不在本次扫描里也能回答；`cutoff_api` 里是 `cause` 命令，面板在「为什么」里直接写成一句话。同一版把 JS 协议层的两处平方级循环改掉（`report_json` 的边过滤、`cutoff_reason` 的停点表），单格查询 0.77 → 0.06 ms（[`docs/validation.md`](validation.md) 第 32 条）；新增 `visited` 等于闭包的随机断言（116 个测试）。
 - **列水位早停（0.3.21）**：外部性能分析量出 `any_precedent_changed` 对一个 1000 格的范围每次按键扫 10.5 ns/格（`SUM(A1:A1000)` 的早停检查 11.7 µs）。按列维护本代变化行水位后，范围判断是 O(宽)：`moon bench cutoff` 的同值编辑 28.4 → 22.4 µs（100 格版 3.7 → 3.2 µs）。顺带把 `paste 2000` / `install 2000` 两条基准里的 `new_sheet` 拆出去单独计（建表 3.2 ms、粘贴 1.96 ms），不再把分配算进编辑。
+- **行桶第二级（0.3.30）**：`range_by_col` 每列下面按 16 行再分桶（列级 `None` 惰性分配；矩形登记到覆盖的每个列 × 行桶，`compact_ranges` 整桶重建）。`dependents_of` 只扫 `range_by_col[col][row / 16]`，命中行区间与墓碑过滤不变；`sheet_stats.max_bucket` 改按「列 × 行桶」统计。`moon bench cutoff` 新增基准：列桶 1 万条时 `direct_dependents(A1)` **37.10 µs → 0.71 µs**（约 52×），达成评审表 ≤2 µs；完整区间树替换点仍在 ADR-0008。顺带修掉 `bench-gate` 的冷启动偏差（计轮前丢弃一次预热运行；之前本机会出现 6 项假退化）。
 - **计时门禁（0.3.29）**：`scripts/bench-gate.mjs` 以 pull request base commit 为基线，在临时 worktree 同机交替跑 `moon bench cutoff`（best-of-2 mean），任一既有基准变慢 >15% 即红；纯文档/脚本/版本号 PR 无引擎源文件改动时跳过。CI 新增 `bench-gate` job（仅 pull_request，fetch-depth 0）。
 - **收紧分页范围（0.3.28）**：0.3.27 把 `formulas`/`texts` 也分页，闸门原型量出全量重算 384.7 → 675.0 µs（175%）、单格编辑 402.3 → 473.1 ns（118%）。现在分页只保留 `fwd`/`bwd`/`ranges_of`（`formulas`/`texts` 回密集数组）：open 400×250 表 2.41 → 1.65 ms，full recalc 369 µs（103%），edit literal 477.7 ns（108%，15% 门限内）。
 - **剩余性能项（0.3.27）**：`SUMIFS`/`COUNTIFS`、`PRODUCT`、`MEDIAN`、`CONCAT` 的范围参数改为直读矩形（SUMIFS 34.84 → 24.59、COUNTIFS 20.39 → 18.63、PRODUCT 14.67 → 7.77、MEDIAN 21.57 → 15.63、CONCAT 17.70 → 12.29 µs）；新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`（`trace_on` 开关，不记录逐格 trace）；`formulas`/`texts`/`fwd`/`bwd`/`ranges_of` 改为 256 格/页的 `Paged[T]` 惰性分页列，`open a 400 x 250 sheet` 2.35 → 1.04 ms。`values` 仍密集（`eval_ast` 取 `Array[Value]`）。
