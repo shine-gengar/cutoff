@@ -396,3 +396,16 @@ test "bench: dependents of A1 with 10000 rectangles over A2" (b : @bench.T) {
   ignore(recompute_all(sheet))
   b.bench(fn() { ignore(direct_dependents(sheet, 0, 0)) })
 }
+
+///|
+test "bench: install 2000 wide rectangle formulas (100 columns)" (b : @bench.T) {
+  // The rectangle spans A:CV (100 columns). The per-column index registered it
+  // in 100 columns; the 2D index stores it once in the outer column-span node
+  // and its row tree.
+  let sheet = new_sheet(120, 250)
+  b.bench(fn() {
+    for i in 0..<2000 {
+      ignore(install_cell(sheet, 5 + i % 10, 10 + i / 10, "=SUM(A1:CV2)"))
+    }
+  })
+}

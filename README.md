@@ -74,7 +74,7 @@ let names = @cutoff.names_of(sheet)                   // 已定义的名字，�
 let ver = @cutoff.version()                           // "0.3.23"
 ```
 
-另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（矩形数、墓碑数、最忙的列桶、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值（96 步上限；超了带 `truncated: true`），`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
+另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（活矩形数、最忙的列桶、活跃列桶数、累计重算）。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值（96 步上限；超了带 `truncated: true`），`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
 
 ```bash
 moon test                    # 125 个测试
@@ -142,7 +142,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 三个地方花了时间。
 
-**区间依赖不展开成边。** `=SUM(A1:A1000)` 如果按"每个被引用的格子一条边"来存，就是一千条；几百个汇总公式就是几十万条，改一格时光找依赖就要扫全表。这里存的是矩形 `{目标格, c1, r1, c2, r2}`，再建两个方向的索引：`range_by_col[c]` 回答"改了这一列，哪些矩形覆盖到我"，`ranges_of[cell]` 回答"重算这个格子，我要读哪些矩形"。少任何一个，另一头就退化成扫全部矩形。第一版只做了前者，是写测试的时候补上后者的。
+**区间依赖不展开成边。** `=SUM(A1:A1000)` 如果按"每个被引用的格子一条边"来存，就是一千条；几百个汇总公式就是几十万条，改一格时光找依赖就要扫全表。这里存的是矩形 `{目标格, c1, r1, c2, r2}`，再建两个方向的索引：`col_tree`（外层列跨度 treap + 每个列节点的行区间树，矩形只存一次）回答"改了这个格子，哪些矩形覆盖到我"，`ranges_of[cell]`（侵入式槽位链表）回答"重算这个格子，我要读哪些矩形"。少任何一个，另一头就退化成扫全部矩形。第一版只做了前者，是写测试的时候补上后者的。
 
 代价是前驱方向仍然要展开：`SUM` 终归得把那一千个格子读一遍。省掉的是依赖边的数量，不是读取的数据量。
 
@@ -180,7 +180,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 最后两行是最坏情况：改动的影响面就是整张表，增量除了重算还要记账（受影响集合、拓扑序、trace），所以比全量还慢。这说明增量计算的收益来自**局部性**——改一个格子只影响几十个格子时才划算；影响面等于全表时，直接全量重算更省。把这条写出来比藏起来有用，scripts/bench.mjs 里可以直接复现。
 
-还有一笔账不在上面那张表里：改一个格子，引擎要先把上一条公式留下的依赖摘干净。区间依赖存成矩形，两个索引存的都是矩形的槽位号，所以「摘掉一条矩形」曾经要扫全表再重建两个索引——一次按键的成本是 O(整张表)，和这次编辑本身无关。现在摘除只按这个格子自己拥有的矩形计费：400 × 250 的表上，改一个 `=SUM(...)` 的格子从 287 µs 降到 8.3 µs，从空表装 2000 条矩形从 840 ms 降到 5.4 ms。改前/改后各是怎么量的、哪一列可以用 `moon bench` 复现，见 [`docs/performance.md`](docs/performance.md)；决策本身见 [`docs/adr/0009`](docs/adr/0009-tombstoned-rectangles.md)。
+还有一笔账不在上面那张表里：改一个格子，引擎要先把上一条公式留下的依赖摘干净。区间依赖存成矩形，两个索引存的都是矩形的槽位号，所以「摘掉一条矩形」曾经要扫全表再重建两个索引——一次按键的成本是 O(整张表)，和这次编辑本身无关。现在摘除只按这个格子自己拥有的矩形计费，并在 0.3.32 改成直接删除 + 槽位复用（没有墓碑与压缩）：从 287 µs 降到 8.3 µs，从空表装 2000 条矩形从 840 ms 降到 5.4 ms；宽 100 列的矩形装入 6.1–6.6 ms → 3.6 ms。改前/改后各是怎么量的、哪一列可以用 `moon bench` 复现，见 [`docs/performance.md`](docs/performance.md) 与 [ADR-0012](docs/adr/0012-2d-interval-tree-and-direct-deletion.md)；决策本身见 [`docs/adr/0009`](docs/adr/0009-tombstoned-rectangles.md)。
 
 两个关于口径的说明，免得数字看起来太漂亮：全量重算会连字面量一起重算，这是"完全不跟踪依赖"的实际成本；页面上的耗时只计引擎那一段（`apply_cell` 在 `refresh_all` 之前就停表），不含 DOM——这一项是偏乐观的。DOM 那侧也不必猜：工作簿标题里写着「渲染写入 N 格」，就是上一次渲染真正写过的格子数。表格不再每次重建：结构不变时只写文本或样式变了的格子，10 万格场景改一格写 1 格，之前是 3000 格。
 
@@ -192,7 +192,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，42 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、PRODUCT、MEDIAN、IF、IFERROR、AND、OR、NOT、ISERROR、ISBLANK、ISNUMBER、ISTEXT、ABS、ROUND、ROUNDUP、ROUNDDOWN、TRUNC、INT、MOD、POWER、SQRT、CHOOSE、FIND、SUBSTITUTE、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64（`POWER` 走同一条路径，限制一样）；`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
-区间索引是每列一棵区间树（treap，节点按 `(r1, r2)` 分组相同区间、子树带 `max_end` 剪枝），再加目标格反向索引；点查询 O(log n + k)，设计写在 ADR-0008。
+区间索引是列/行两级区间树（外层按 `(c1, c2)` 分组列跨度、`max_c2` 剪枝，内层按 `(r1, r2)` 分组行区间、`max_end` 剪枝；矩形只存一次），再加目标格侵入式链表；点查询 O(log 列 × log 行 + k)，删除直接回收空节点与槽位，设计写在 ADR-0012 / ADR-0008。
 
 页面一次只渲染最多 12 列（窄屏按宽度递减，最少 4 列，横向滚动条负责移动窗口），所以单元格宽度是按面板宽度算的，不是每列固定像素。列数超过 12 时表格不会横向溢出，滚动条在表格下方单独一条。
 
@@ -237,7 +237,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **作者负责什么**
 
-- 设计决策：为什么把区间存成矩形而不是逐格边、为什么用代际号标记、摘掉的矩形为什么留墓碑，见 [`docs/adr/`](docs/adr/)（9 条决策记录，每条都写了代价）与 [`docs/design.md`](docs/design.md)；
+- 设计决策：为什么把区间存成矩形而不是逐格边、为什么用代际号标记、摘掉的矩形怎么直接删除并复用槽位，见 [`docs/adr/`](docs/adr/)（12 条决策记录，每条都写了代价）与 [`docs/design.md`](docs/design.md)；
 - 验证：每次改动都跑 `moon test`、差分对拍和浏览器冒烟；README 顶部的 GIF 是脚本驱动真实页面录的，不是画的（`scripts/make-demo-gif.mjs` 用 Node，`scripts/make-demo-gif.py` 用 Playwright——两个都真的双击、敲键盘；`scripts/shots.py` 不需要 Node，只能落在 URL 状态上，用来重截 `og.png` 与静态截图）；
 - 取舍：哪些不做、哪些场景会变慢，写在 [`docs/adr/0008`](docs/adr/0008-known-limits-and-where-to-change.md)。
 

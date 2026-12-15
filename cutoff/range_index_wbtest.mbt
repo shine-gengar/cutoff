@@ -3,13 +3,13 @@
 // Removing a rectangle used to cost a scan of every rectangle plus a rebuild of
 // both indexes, because both indexes store slot ids and splicing a slot out
 // renumbers everything after it. It now costs only the rectangles the edited
-// cell owns, and the freed slot is tombstoned. Three things have to hold for that
-// trade to be safe, and each one gets a test:
+// cell owns, deletes them in place and recycles the slot ids. Three things have
+// to hold for that to be safe, and each one gets a test:
 //
 //   1. a removed rectangle stops feeding its target immediately,
-//   2. a rectangle that comes back is indexed again rather than shadowed by its
-//      own tombstone, and
-//   3. tombstones are reclaimed instead of accumulating for the life of the sheet.
+//   2. a rectangle that comes back is indexed again rather than shadowed by a
+//      stale node or slot, and
+//   3. deleted slots are reused instead of accumulating for the life of the sheet.
 
 ///|
 test "a shrunk rectangle stops feeding its target" {
@@ -29,7 +29,7 @@ test "a shrunk rectangle stops feeding its target" {
 test "a rectangle that comes back is indexed again" {
   let sheet = new_sheet(6, 6)
   ignore(set_cell(sheet, 0, 0, "1"))
-  // Forty add/remove pairs: the same cell's rectangle is tombstoned and
+  // Forty add/remove pairs: the same cell's rectangle is deleted and
   // reinstalled over and over, which is what typing in a SUM cell does.
   for _ in 0..<40 {
     ignore(set_cell(sheet, 2, 0, "=A1"))
@@ -43,20 +43,21 @@ test "a rectangle that comes back is indexed again" {
 }
 
 ///|
-test "tombstones are reclaimed, not accumulated" {
+test "deleted slots are reused, not accumulated" {
   let sheet = new_sheet(20, 40)
   for i in 0..<50 {
     ignore(install_cell(sheet, i % 20, 5 + i / 20, "=SUM(A1:A3)"))
   }
-  let live = sheet.ranges.length() - sheet.dead_ranges.to_int()
-  assert_eq(live, 50)
+  assert_eq(sheet_stats(sheet).ranges, 50)
   for _ in 0..<500 {
     ignore(install_cell(sheet, 0, 5, "=SUM(A1:A3)"))
   }
-  // Four hundred and ninety-nine removals later the table is still proportional
-  // to what the sheet uses, not to how long it has been edited.
-  assert_eq(sheet.ranges.length() - sheet.dead_ranges.to_int(), live)
-  assert_true(sheet.dead_ranges.to_int() < live + 64)
+  // Four hundred and ninety-nine deletions later the live count and the slot
+  // high-water mark are both still what the sheet uses.
+  let after = sheet_stats(sheet)
+  assert_eq(after.ranges, 50)
+  assert_eq(after.tombstones, 0)
+  assert_true(sheet.ranges.length() <= 50)
   // And the index still routes an edit to every consumer.
   let report = set_cell(sheet, 0, 1, "9")
   assert_eq(report.visited, 51)
@@ -90,17 +91,17 @@ test "rectangle churn still matches the oracle" {
 }
 
 ///|
-test "compaction keeps a multi-column rectangle routed" {
+test "a multi-column rectangle is stored once and routed by column" {
   // Every other index test above uses a one-column rectangle. A rectangle
-  // spanning three columns is the case where one interval node has to be
-  // registered in three column trees, and every identical rectangle shares that
-  // node's slot list.
+  // spanning three columns lives at one column interval-tree bucket and is
+  // found by walking the column path for A, B and C alike; identical rectangles
+  // share the row interval node's slot list.
   let sheet = new_sheet(12, 40)
   for r in 0..<4 {
     ignore(install_cell(sheet, 5, r, "=SUM(A1:C20)"))
   }
-  // Eighty reinstalls of a fifth rectangle leave more tombstones than live
-  // rectangles, so at least one compaction runs before the assertions below.
+  // Eighty reinstalls of a fifth rectangle exercise delete + slot reuse while
+  // the other four stay in the same node.
   for _ in 0..<80 {
     ignore(install_cell(sheet, 6, 0, "=SUM(A1:C20)"))
   }
@@ -129,4 +130,11 @@ test "compaction keeps a multi-column rectangle routed" {
   assert_eq(deps[0], 5)
   assert_eq(deps[4], 6)
   assert_eq(deps[5], 7)
+  // A disjoint column span adds a second outer column-tree node; a gap column
+  // between the two spans is pruned by `max_c2`, and the new span still routes.
+  ignore(install_cell(sheet, 9, 0, "=SUM(K1:L5)"))
+  let gap = set_cell(sheet, 5, 2, "5")
+  assert_eq(gap.visited, 1)
+  let second = set_cell(sheet, 10, 2, "5")
+  assert_eq(second.visited, 2)
 }

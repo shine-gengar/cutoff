@@ -15,6 +15,7 @@
 | [0009](0009-tombstoned-rectangles.md) | 摘掉的矩形留墓碑，批量压缩 | 一次按键应该是 O(这条公式)，不是 O(整张表) |
 | [0010](0010-named-ranges-by-substitution.md) | 命名区间在解析前替换成 A1 文本 | 求值器一行改，依赖、环、增量全自动跟上 |
 | [0011](0011-trace-report-is-the-trace.md) | 传播报告直接导出 sweep 的 trace | 报告与子图、计数不可能互相矛盾 |
+| [0012](0012-2d-interval-tree-and-direct-deletion.md) | 列/行两级区间树、直接删除、侵入式 ranges_of | 矩形只存一次；摘掉就删并复用槽位，没有墓碑与压缩 |
 
 ## 格式
 

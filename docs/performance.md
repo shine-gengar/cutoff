@@ -222,3 +222,14 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 
 - `scripts/bench-gate.mjs --base 8a15eb9 --rounds 2`：`GATE: ok`，最大 108%（`edit a cell on a sheet holding 2000 rectangles`），其余 ≤106%；`install 2000` 98%、`a sheet holding 10000 rectangles` 98%、`rewrite one` 101%、`paste 2000` 同式 102% / 8 种 103%。
 - `sheet_stats`：`buckets` 仍是有矩形的列数；`max_bucket` 仍是单列里的矩形条目数（树节点按 `slots` 累计，`RangeTree.count` 维护，不按不同区间节点数）。
+
+## 0.3.32：列/行两级区间树、直接删除、侵入式 ranges_of
+
+0.3.31 留下的三条边界一次收掉：
+
+- **2D 索引**：外层列区间树（`ColTree`，treap，节点按 `(c1,c2)` 分组相同列跨度，子树带 `max_c2`）每个列节点挂一棵内层行区间树（按 `(r1,r2)` 分组，`max_end`）。矩形只登记 **1 次**，与列宽、行高无关；点查询沿列树剪枝，在每个覆盖 `col` 的列节点查行树。单列单区间有快速路径跳过递归。新基准 `install 2000 wide rectangle formulas (100 columns)`（120×250 表，2000 条 `=SUM(A1:CV2)`）：**6.11–6.60 ms → 3.64 ms**（约 1.7–1.8×；0.3.31 按覆盖的 100 列各登记一次）。
+- **直接删除 + 槽位复用**：槽位记录 `slot_col_node`/`slot_node`/`slot_pos`；节点 `slots` swap-remove 并同步 `slot_pos`；空行节点从 treap 旋转删除、空列节点从列 treap 删除，数组索引进 `free_nodes` 复用；槽位进 `free_slots` 复用。`clear_deps` 不再写墓碑，`dead_ranges`/`compact_ranges`/`RANGE_RECLAIM_FLOOR`/`dead_range` 全部消失；`SheetStats.ranges` 是活矩形数，`tombstones` 字段保留但恒 0。
+- **`ranges_of` 侵入式链表**：`ranges_head`/`ranges_tail : Paged[Int32]`（默认 -1）+ `slot_next_owned`；同格多个矩形按解析顺序 append O(1)，`clear_deps` 沿链表直接删除，`precedent_list` / `dfs_order` 游标 / `any_precedent_changed` / `trace_edges` 改走链表；不再为每个公式格分配小数组。
+- 数字（`moon bench` + bench-gate，base 0.3.31 `e5030b3`，同机同轮）：`GATE: ok`，最大 109%（`edit a cell that owns a rectangle`），其余 ≤105%；`dependents of A1 with 10000 rectangles in column A` 330→308 ns（93%），`over A2` 29.0→24.0 ns（83%），`A16 over A1` 25.9→20.4 ns（79%）；`a sheet holding 10000 rectangles` 98%、`install 2000` 100%、`paste 2000` 94%–99%、`full recalculation of 2000 formulas` 97%。
+- `sheet_stats` 的 `buckets` / `max_bucket` 改为按活跃列节点（列跨度桶）统计；宽矩形不再按列重复计数。
+- 文档：新增 [ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md)，[ADR-0009](adr/0009-tombstoned-rectangles.md) 标为被取代。

@@ -74,18 +74,18 @@ pub struct RangeDep {
 
 ///|
 /// Numbers about the engine's own bookkeeping, for the console's self-check
-/// panel: how many rectangles the indexes hold, how many slots are tombstones,
-/// how lumpy the per-column row buckets are. Every field is a value the engine
-/// can report in O(columns + row buckets), so reading them does not disturb
-/// what it is measuring.
+/// panel: how many rectangles the indexes hold and how lumpy the column buckets
+/// are. Every field is a value the engine can report in O(active buckets), so
+/// reading them does not disturb what it is measuring.
 pub struct SheetStats {
-  // Slots in the rectangle array: live rectangles plus tombstones.
+  // Live rectangles held by the indexes.
   ranges : Int32
-  // Slots whose target is negative — removed but not yet compacted away.
+  // Always 0: removed rectangles are deleted in place and their slots reused.
+  // Kept as a field so existing readers keep compiling.
   tombstones : Int32
-  // Largest number of rectangles in one column bucket (its interval tree).
+  // Largest number of rectangles in one column bucket.
   max_bucket : Int32
-  // Columns that have at least one rectangle.
+  // Non-empty column buckets (nodes of the column interval tree).
   buckets : Int32
   gen : Int32
   // Recomputed cells since this sheet was built.
@@ -93,11 +93,11 @@ pub struct SheetStats {
 }
 
 ///|
-/// One distinct interval in a column's interval tree. Nodes are keyed by
-/// `(r1, r2)`; every rectangle with that same range in the column shares the
-/// node, with its slot ids in `slots` in registration order. `max_end` bounds
-/// the subtree's right end so a point query prunes whole subtrees. Nodes
-/// outlive tombstones and are dropped when `compact_ranges` rebuilds.
+/// One distinct row interval at a column bucket. Nodes are keyed by `(r1, r2)`;
+/// every rectangle with that same row range in the bucket shares the node, with
+/// its slot ids in `slots`. `max_end` bounds the subtree's right end so a point
+/// query prunes whole subtrees. An empty node is removed and its array index is
+/// reused through `free_nodes`.
 priv struct RangeNode {
   r1 : Int32
   r2 : Int32
@@ -106,16 +106,41 @@ priv struct RangeNode {
   mut right : Int32
   mut parent : Int32
   prio : Int32
-  mut slots : Array[Int32]
+  slots : Array[Int32]
 }
 
 ///|
-/// One column's interval tree over the slots in `Sheet.ranges`. `root == -1`
-/// means empty; nodes are only appended until compaction replaces the tree.
+/// One column bucket's row interval tree over slots in `Sheet.ranges`.
+/// `root == -1` means empty; `range_nodes` drops the tree once `count` hits 0.
 priv struct RangeTree {
   mut root : Int32
   mut count : Int32
   nodes : Array[RangeNode]
+  free_nodes : Array[Int32]
+}
+
+///|
+/// One distinct column span in the outer interval tree. Nodes are keyed by
+/// `(c1, c2)`; every rectangle with that same column span shares the node and
+/// lives in its row interval tree `tree`. Keyed by `c1`, augmented with
+/// `max_c2`, so a point query prunes subtrees whose column spans end early.
+priv struct ColNode {
+  c1 : Int32
+  c2 : Int32
+  mut max_c2 : Int32
+  mut left : Int32
+  mut right : Int32
+  mut parent : Int32
+  prio : Int32
+  tree : RangeTree
+}
+
+///|
+/// The outer (column-axis) interval tree over `ColNode`s.
+priv struct ColTree {
+  mut root : Int32
+  nodes : Array[ColNode]
+  free_nodes : Array[Int32]
 }
 
 ///|
@@ -134,18 +159,26 @@ pub struct Sheet {
   names : Map[String, (Int32, Int32, Int32, Int32)]
   fwd : Paged[Array[Int32]?]
   bwd : Paged[Array[Int32]?]
-  mut ranges : Array[RangeDep]
-  // Per column, a lazily allocated interval tree over the rectangles that
-  // cover the column. `None` means the column has no rectangles. Nodes are keyed
-  // by start row and carry subtree `min_start`/`max_end`, so `dependents_of` is
-  // a point query in O(log n + rectangles that actually cover the row).
-  priv range_by_col : Array[RangeTree?]
-  // Slots in `ranges` whose target is negative: a rectangle that was removed
-  // but not yet swept out of the array. See `clear_deps`.
-  priv mut dead_ranges : Int32
-  // Reverse index: cell -> indices into `ranges`. Without it, every precedent
-  // walk scans every rectangle, which is O(#ranges) per touched cell.
-  ranges_of : Paged[Array[Int32]?]
+  ranges : Array[RangeDep]
+  // 2D rectangle index: a column interval tree whose nodes group identical
+  // column spans and each hold a row interval tree. A rectangle is stored once
+  // regardless of its width; a point lookup walks the outer tree and queries the
+  // row tree of every column node covering the queried column.
+  priv col_tree : ColTree
+  // Per-slot bookkeeping for direct removal: the column bucket, the interval
+  // node inside its row tree, and the position in that node's `slots`.
+  priv slot_col_node : Array[Int32]
+  priv slot_node : Array[Int32]
+  priv slot_pos : Array[Int32]
+  priv free_slots : Array[Int32]
+  priv mut live_ranges : Int32
+  // Reverse index: cell -> intrusive linked list of the slot ids it owns.
+  // `ranges_head`/`ranges_tail` hold the ends, links live in `slot_next_owned`.
+  priv ranges_head : Paged[Int32]
+  priv ranges_tail : Paged[Int32]
+  priv slot_next_owned : Array[Int32]
+  // Scratch list for `dependents_of` queries (not reentrant; cleared per call).
+  priv query_slots : Array[Int32]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -208,10 +241,7 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
   let n = c * r
   let fwd : Paged[Array[Int32]?] = new_paged(n, None)
   let bwd : Paged[Array[Int32]?] = new_paged(n, None)
-  let range_by_col : Array[RangeTree?] = []
-  for _ in 0..<c {
-    range_by_col.push(None)
-  }
+
   Sheet::{
     cols: c,
     rows: r,
@@ -223,9 +253,16 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     fwd,
     bwd,
     ranges: [],
-    range_by_col,
-    dead_ranges: 0,
-    ranges_of: new_paged(n, None),
+    col_tree: { root: -1, nodes: [], free_nodes: [], },
+    slot_col_node: [],
+    slot_node: [],
+    slot_pos: [],
+    free_slots: [],
+    live_ranges: 0,
+    ranges_head: new_paged(n, -1),
+    ranges_tail: new_paged(n, -1),
+    slot_next_owned: [],
+    query_slots: [],
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
@@ -319,18 +356,12 @@ fn add_bwd(sheet : Sheet, target : Int32, src : Int32) -> Unit {
 /// Drops every outgoing dependency previously contributed by `cell`. Both halves
 /// are proportional to *this cell's own* dependency count, never to the size of
 /// the sheet or of the rectangle table: direct edges are removed through
-/// `bwd[cell]`, rectangles through `ranges_of[cell]`.
+/// `bwd[cell]`, rectangles through the intrusive list at `ranges_head[cell]`.
 ///
-/// The rectangle half used to scan every rectangle and then rebuild both
-/// indexes, because splicing a rectangle out shifts every later slot id and both
-/// indexes store slot ids. One keystroke therefore cost O(cols + n + #ranges):
-/// editing a `=SUM(...)` cell on a 400 x 250 sheet measured 287 us against 0.7 us
-/// for the same edit on a cell with no rectangle, 413 us once the sheet also held
-/// 2000 unrelated rectangles, and installing 2000 rectangles from scratch took
-/// 840 ms. A removed rectangle is now tombstoned instead, and slots are never
-/// reused, so a stale slot in a bucket can never be mistaken for a live rectangle
-/// belonging to another cell. The same three cases now measure 8.3 us, 25 us and
-/// 5.4 ms.
+/// Rectangles are deleted in place: the slot leaves its interval node (a
+/// swap-remove keeps `slot_pos` valid), an emptied interval node is rotated out
+/// of its treap, and the slot id returns to `free_slots` for reuse. There are no
+/// tombstones and no compaction pass.
 fn clear_deps(sheet : Sheet, cell : Int32) -> Unit {
   match sheet.bwd[cell] {
     None => ()
@@ -345,39 +376,82 @@ fn clear_deps(sheet : Sheet, cell : Int32) -> Unit {
       sheet.bwd[cell] = None
     }
   }
-  match sheet.ranges_of[cell] {
-    None => ()
-    Some(rids) => {
-      for k in 0..<rids.length() {
-        let ri = rids[k]
-        if ri >= 0 && ri < sheet.ranges.length() {
-          sheet.ranges[ri] = dead_range()
-        }
-      }
-      sheet.dead_ranges = sheet.dead_ranges + rids.length()
-      sheet.ranges_of[cell] = None
+  let mut ri = sheet.ranges_head[cell]
+  if ri >= 0 {
+    sheet.ranges_head[cell] = -1
+    sheet.ranges_tail[cell] = -1
+    while ri >= 0 {
+      let next = sheet.slot_next_owned[ri]
+      remove_range_slot(sheet, ri)
+      ri = next
     }
-  }
-  if sheet.dead_ranges >= RANGE_RECLAIM_FLOOR &&
-    sheet.dead_ranges > sheet.ranges.length() - sheet.dead_ranges {
-    compact_ranges(sheet)
   }
 }
 
 ///|
-/// Tombstones are only reclaimed once they outnumber the live rectangles, and
-/// not before this many have piled up — otherwise a sheet with a single `SUM`
-/// would pay for a full rebuild on every keystroke. At worst this is one rebuild
-/// per `RANGE_RECLAIM_FLOOR` removals, so the cost per removal stays O(1)
-/// amortised.
-const RANGE_RECLAIM_FLOOR : Int32 = 64
+/// Deletes live rectangle slot `ri` from the 2D index and returns its id to the
+/// free list.
+fn remove_range_slot(sheet : Sheet, ri : Int32) -> Unit {
+  let cnode = sheet.slot_col_node[ri]
+  if cnode >= 0 {
+    let tree = sheet.col_tree.nodes[cnode].tree
+    let rnodes = tree.nodes
+    let tni = sheet.slot_node[ri]
+    let pos = sheet.slot_pos[ri]
+    if tni >= 0 && tni < rnodes.length() {
+      let slots = rnodes[tni].slots
+      if pos >= 0 && pos < slots.length() {
+        let last_idx = slots.length() - 1
+        if pos != last_idx {
+          let moved = slots[last_idx]
+          slots[pos] = moved
+          sheet.slot_pos[moved] = pos
+        }
+        ignore(slots.pop())
+        if slots.length() == 0 {
+          range_tree_delete(tree, tni)
+        }
+        tree.count = tree.count - 1
+        if tree.count == 0 {
+          col_tree_delete(sheet, cnode)
+        }
+      }
+    }
+  }
+  sheet.ranges[ri] = blank_range()
+  sheet.slot_col_node[ri] = -1
+  sheet.slot_node[ri] = -1
+  sheet.slot_pos[ri] = -1
+  sheet.slot_next_owned[ri] = -1
+  sheet.free_slots.push(ri)
+  sheet.live_ranges = sheet.live_ranges - 1
+}
 
 ///|
-/// A slot that used to hold a rectangle. A negative target is the tombstone
-/// marker: `cell_index` never yields a negative index, so no live rectangle can
-/// be mistaken for one. The coordinates are zeroed so a tombstone that leaks
-/// into a row comparison cannot cover a live row either.
-fn dead_range() -> RangeDep {
+/// Takes a slot id from `free_slots` or appends a fresh slot to the parallel
+/// arrays. The caller fills `ranges[ri]` and increments `live_ranges`.
+fn alloc_range_slot(sheet : Sheet) -> Int32 {
+  if sheet.free_slots.length() > 0 {
+    let ri = sheet.free_slots.pop().unwrap_or(-1)
+    sheet.slot_col_node[ri] = -1
+    sheet.slot_node[ri] = -1
+    sheet.slot_pos[ri] = -1
+    sheet.slot_next_owned[ri] = -1
+    ri
+  } else {
+    let ri = sheet.ranges.length()
+    sheet.ranges.push(blank_range())
+    sheet.slot_col_node.push(-1)
+    sheet.slot_node.push(-1)
+    sheet.slot_pos.push(-1)
+    sheet.slot_next_owned.push(-1)
+    ri
+  }
+}
+
+///|
+/// A free slot's placeholder. `target` is negative; no index holds it.
+fn blank_range() -> RangeDep {
   RangeDep::{ target: -1, c1: 0, r1: 0, c2: 0, r2: 0, }
 }
 
@@ -469,17 +543,17 @@ fn range_tree_finish_insert(
 }
 
 ///|
-/// Adds slot `ri` for interval `(r1, r2)` to `tree`. A rectangle with the same
-/// interval as an existing node only appends its slot to that node (the common
-/// case when a formula is pasted or filled); a new interval gets a treap node
-/// inserted iteratively.
+/// Adds slot `ri` for interval `(r1, r2)` to `tree`, returning the interval
+/// node index and the slot's position inside its `slots`. A rectangle with the
+/// same interval as an existing node only appends its slot (the common case
+/// when a formula is pasted or filled); a new interval gets a treap node.
 fn range_tree_add(
   tree : RangeTree,
   r1 : Int32,
   r2 : Int32,
   ri : Int32,
   prio : Int32,
-) -> Unit {
+) -> (Int32, Int32) {
   let nodes = tree.nodes
   tree.count = tree.count + 1
   let mut cur = tree.root
@@ -489,8 +563,9 @@ fn range_tree_add(
     let cr1 = nodes[cur].r1
     let cr2 = nodes[cur].r2
     if r1 == cr1 && r2 == cr2 {
+      let pos = nodes[cur].slots.length()
       nodes[cur].slots.push(ri)
-      return
+      return (cur, pos)
     }
     parent = cur
     if r1 < cr1 || (r1 == cr1 && r2 < cr2) {
@@ -501,36 +576,211 @@ fn range_tree_add(
       cur = nodes[cur].right
     }
   }
-  let idx = nodes.length()
-  nodes.push(RangeNode::{
-    r1,
-    r2,
-    max_end: r2,
-    left: -1,
-    right: -1,
-    parent,
-    prio,
-    slots: [ri],
-  })
+  let idx = if tree.free_nodes.length() > 0 {
+    let reused = tree.free_nodes.pop().unwrap_or(-1)
+    nodes[reused] = RangeNode::{
+      r1,
+      r2,
+      max_end: r2,
+      left: -1,
+      right: -1,
+      parent,
+      prio,
+      slots: [ri],
+    }
+    reused
+  } else {
+    let fresh = nodes.length()
+    nodes.push(RangeNode::{
+      r1,
+      r2,
+      max_end: r2,
+      left: -1,
+      right: -1,
+      parent,
+      prio,
+      slots: [ri],
+    })
+    fresh
+  }
   range_tree_finish_insert(tree, idx, parent, attach_left)
+  (idx, 0)
 }
 
 ///|
-/// Inserts an already-built node (used when compaction drops empty interval
-/// nodes and relinks the survivors). The node's links are fresh and its
-/// interval is unique in the tree.
-fn range_tree_insert_existing(tree : RangeTree, node : RangeNode) -> Unit {
+/// Rotates interval node `idx` down until it is a leaf, unlinks it, refreshes
+/// the `max_end` path upward (deletion can lower it), and recycles the index.
+fn range_tree_delete(tree : RangeTree, idx : Int32) -> Unit {
   let nodes = tree.nodes
-  let r1 = node.r1
-  let r2 = node.r2
-  let mut cur = tree.root
+  let cur = idx
+  while nodes[cur].left >= 0 || nodes[cur].right >= 0 {
+    let l = nodes[cur].left
+    let r = nodes[cur].right
+    let rotate_right = if r < 0 {
+      true
+    } else if l < 0 {
+      false
+    } else {
+      nodes[l].prio < nodes[r].prio
+    }
+    let gp = nodes[cur].parent
+    if rotate_right {
+      let child = l
+      let a = nodes[child].right
+      nodes[cur].left = a
+      if a >= 0 {
+        nodes[a].parent = cur
+      }
+      nodes[child].right = cur
+      nodes[cur].parent = child
+      nodes[child].parent = gp
+      if gp < 0 {
+        tree.root = child
+      } else if nodes[gp].left == cur {
+        nodes[gp].left = child
+      } else {
+        nodes[gp].right = child
+      }
+      range_node_refresh(nodes, cur)
+      range_node_refresh(nodes, child)
+    } else {
+      let child = r
+      let a = nodes[child].left
+      nodes[cur].right = a
+      if a >= 0 {
+        nodes[a].parent = cur
+      }
+      nodes[child].left = cur
+      nodes[cur].parent = child
+      nodes[child].parent = gp
+      if gp < 0 {
+        tree.root = child
+      } else if nodes[gp].left == cur {
+        nodes[gp].left = child
+      } else {
+        nodes[gp].right = child
+      }
+      range_node_refresh(nodes, cur)
+      range_node_refresh(nodes, child)
+    }
+  }
+  let p = nodes[cur].parent
+  if p < 0 {
+    tree.root = -1
+  } else if nodes[p].left == cur {
+    nodes[p].left = -1
+  } else {
+    nodes[p].right = -1
+  }
+  let mut up = p
+  while up >= 0 {
+    range_node_refresh(nodes, up)
+    up = nodes[up].parent
+  }
+  nodes[cur] = RangeNode::{
+    r1: 0,
+    r2: 0,
+    max_end: 0,
+    left: -1,
+    right: -1,
+    parent: -1,
+    prio: 0,
+    slots: [],
+  }
+  tree.free_nodes.push(cur)
+}
+
+///|
+
+///|
+/// Recomputes the subtree's right column bound from the node and its children.
+fn col_node_refresh(nodes : Array[ColNode], idx : Int32) -> Unit {
+  let mut mx = nodes[idx].c2
+  let l = nodes[idx].left
+  if l >= 0 && nodes[l].max_c2 > mx {
+    mx = nodes[l].max_c2
+  }
+  let r = nodes[idx].right
+  if r >= 0 && nodes[r].max_c2 > mx {
+    mx = nodes[r].max_c2
+  }
+  nodes[idx].max_c2 = mx
+}
+
+///|
+/// Links freshly appended column node `idx` under `parent` and restores heap
+/// order and `max_c2` bounds with iterative rotations.
+fn col_tree_finish_insert(
+  tree : ColTree,
+  idx : Int32,
+  parent : Int32,
+  attach_left : Bool,
+) -> Unit {
+  let nodes = tree.nodes
+  if parent < 0 {
+    tree.root = idx
+  } else if attach_left {
+    nodes[parent].left = idx
+  } else {
+    nodes[parent].right = idx
+  }
+  let child = idx
+  let mut p = parent
+  while p >= 0 && nodes[child].prio < nodes[p].prio {
+    let gp = nodes[p].parent
+    if nodes[p].left == child {
+      let a = nodes[child].right
+      nodes[p].left = a
+      if a >= 0 {
+        nodes[a].parent = p
+      }
+      nodes[child].right = p
+    } else {
+      let a = nodes[child].left
+      nodes[p].right = a
+      if a >= 0 {
+        nodes[a].parent = p
+      }
+      nodes[child].left = p
+    }
+    nodes[p].parent = child
+    nodes[child].parent = gp
+    if gp < 0 {
+      tree.root = child
+    } else if nodes[gp].left == p {
+      nodes[gp].left = child
+    } else {
+      nodes[gp].right = child
+    }
+    col_node_refresh(nodes, p)
+    col_node_refresh(nodes, child)
+    p = gp
+  }
+  let c2 = nodes[idx].c2
+  let mut up = nodes[idx].parent
+  while up >= 0 && nodes[up].max_c2 < c2 {
+    nodes[up].max_c2 = c2
+    up = nodes[up].parent
+  }
+}
+
+///|
+/// Returns the outer node for column span `(c1, c2)`, creating it in the column
+/// interval treap if absent.
+fn col_tree_add(sheet : Sheet, c1 : Int32, c2 : Int32, prio : Int32) -> Int32 {
+  let ct = sheet.col_tree
+  let nodes = ct.nodes
+  let mut cur = ct.root
   let mut parent = -1
   let mut attach_left = false
   while cur >= 0 {
-    let cr1 = nodes[cur].r1
-    let cr2 = nodes[cur].r2
+    let n1 = nodes[cur].c1
+    let n2 = nodes[cur].c2
+    if c1 == n1 && c2 == n2 {
+      return cur
+    }
     parent = cur
-    if r1 < cr1 || (r1 == cr1 && r2 < cr2) {
+    if c1 < n1 || (c1 == n1 && c2 < n2) {
       attach_left = true
       cur = nodes[cur].left
     } else {
@@ -538,137 +788,147 @@ fn range_tree_insert_existing(tree : RangeTree, node : RangeNode) -> Unit {
       cur = nodes[cur].right
     }
   }
-  let idx = nodes.length()
-  nodes.push(node)
-  nodes[idx].parent = parent
-  range_tree_finish_insert(tree, idx, parent, attach_left)
+  let empty_tree : RangeTree = {
+    root: -1,
+    count: 0,
+    nodes: [],
+    free_nodes: [],
+  }
+  let idx = if ct.free_nodes.length() > 0 {
+    let reused = ct.free_nodes.pop().unwrap_or(-1)
+    nodes[reused] = ColNode::{
+      c1,
+      c2,
+      max_c2: c2,
+      left: -1,
+      right: -1,
+      parent,
+      prio,
+      tree: empty_tree,
+    }
+    reused
+  } else {
+    let fresh = nodes.length()
+    nodes.push(ColNode::{
+      c1,
+      c2,
+      max_c2: c2,
+      left: -1,
+      right: -1,
+      parent,
+      prio,
+      tree: empty_tree,
+    })
+    fresh
+  }
+  col_tree_finish_insert(ct, idx, parent, attach_left)
+  idx
 }
 
 ///|
-/// Appends one node for rectangle `rd` (slot `ri`) to every column tree it
-/// covers. A rectangle that misses the sheet entirely registers nothing, which
-/// is safe: no valid cell row can satisfy its row test in `dependents_of`
-/// either. Unlike the old bucketed index this is one node per column regardless
-/// of how many rows the rectangle spans.
+/// Rotates column node `idx` down to a leaf, unlinks it, refreshes `max_c2`
+/// upward, and recycles its array index.
+fn col_tree_delete(sheet : Sheet, idx : Int32) -> Unit {
+  let ct = sheet.col_tree
+  let nodes = ct.nodes
+  let cur = idx
+  while nodes[cur].left >= 0 || nodes[cur].right >= 0 {
+    let l = nodes[cur].left
+    let r = nodes[cur].right
+    let rotate_right = if r < 0 {
+      true
+    } else if l < 0 {
+      false
+    } else {
+      nodes[l].prio < nodes[r].prio
+    }
+    let gp = nodes[cur].parent
+    if rotate_right {
+      let child = l
+      let a = nodes[child].right
+      nodes[cur].left = a
+      if a >= 0 {
+        nodes[a].parent = cur
+      }
+      nodes[child].right = cur
+      nodes[cur].parent = child
+      nodes[child].parent = gp
+      if gp < 0 {
+        ct.root = child
+      } else if nodes[gp].left == cur {
+        nodes[gp].left = child
+      } else {
+        nodes[gp].right = child
+      }
+      col_node_refresh(nodes, cur)
+      col_node_refresh(nodes, child)
+    } else {
+      let child = r
+      let a = nodes[child].left
+      nodes[cur].right = a
+      if a >= 0 {
+        nodes[a].parent = cur
+      }
+      nodes[child].left = cur
+      nodes[cur].parent = child
+      nodes[child].parent = gp
+      if gp < 0 {
+        ct.root = child
+      } else if nodes[gp].left == cur {
+        nodes[gp].left = child
+      } else {
+        nodes[gp].right = child
+      }
+      col_node_refresh(nodes, cur)
+      col_node_refresh(nodes, child)
+    }
+  }
+  let p = nodes[cur].parent
+  if p < 0 {
+    ct.root = -1
+  } else if nodes[p].left == cur {
+    nodes[p].left = -1
+  } else {
+    nodes[p].right = -1
+  }
+  let mut up = p
+  while up >= 0 {
+    col_node_refresh(nodes, up)
+    up = nodes[up].parent
+  }
+  nodes[cur] = ColNode::{
+    c1: 0,
+    c2: 0,
+    max_c2: 0,
+    left: -1,
+    right: -1,
+    parent: -1,
+    prio: 0,
+    tree: { root: -1, count: 0, nodes: [], free_nodes: [], },
+  }
+  ct.free_nodes.push(cur)
+}
+
+///|
+/// Registers rectangle `rd` (slot `ri`) in the 2D index once, independent of
+/// how many columns or rows it spans. Out-of-sheet rectangles register nothing;
+/// `slot_col_node[ri]` stays -1 and removal skips the tree.
 fn range_index_add(sheet : Sheet, rd : RangeDep, ri : Int32) -> Unit {
   if rd.r2 < 0 || rd.r1 >= sheet.rows {
     return
   }
+  let cl = if rd.c1 < 0 { 0 } else { rd.c1 }
+  let cr = if rd.c2 >= sheet.cols { sheet.cols - 1 } else { rd.c2 }
+  if cl > cr {
+    return
+  }
   let prio = range_priority(ri)
-  let mut c = rd.c1
-  while c <= rd.c2 {
-    if c >= 0 && c < sheet.cols {
-      let tree : RangeTree = match sheet.range_by_col[c] {
-        Some(existing) => existing
-        None => {
-          let fresh : RangeTree = { root: -1, count: 0, nodes: [], }
-          sheet.range_by_col[c] = Some(fresh)
-          fresh
-        }
-      }
-      range_tree_add(tree, rd.r1, rd.r2, ri, prio)
-    }
-    c = c + 1
-  }
-}
-
-///|
-/// Drops the tombstones and rebuilds both indexes. Anything holding a slot id
-/// has to be rewritten, which is why this is a whole-table operation and why
-/// `clear_deps` only asks for it once the dead slots have earned it.
-fn compact_ranges(sheet : Sheet) -> Unit {
-  let old_len = sheet.ranges.length()
-  let remap : Array[Int32] = Array::make(old_len, -1)
-  let live : Array[RangeDep] = []
-  for i in 0..<old_len {
-    let rd = sheet.ranges[i]
-    if rd.target >= 0 {
-      remap[i] = live.length()
-      live.push(rd)
-    }
-  }
-  // Only the cells that owned a rectangle need their list reset. Every other slot
-  // of `ranges_of` is already empty — a tombstoned rectangle unregisters itself
-  // in `clear_deps` — and re-allocating the whole n-slot array here is what made
-  // a sheet with a single `SUM` pay for the entire grid on every 64th keystroke
-  // (5.9 µs against 1.8 µs on a sheet that holds 10000 rectangles and therefore
-  // never trips the threshold).
-  for i in 0..<live.length() {
-    let target = live[i].target
-    if target >= 0 && target < sheet.n {
-      sheet.ranges_of[target] = None
-    }
-  }
-  sheet.ranges = live
-  sheet.dead_ranges = 0
-  // Rewrite the interval trees in place through the old->new slot map. When no
-  // interval node lost all its slots the tree shape and bounds stay valid;
-  // otherwise the surviving nodes are relinked into a fresh tree. This avoids
-  // redoing the duplicate-interval lookup for every live rectangle on each
-  // compaction (the old code re-registered all of them from scratch).
-  for c in 0..<sheet.cols {
-    match sheet.range_by_col[c] {
-      Some(tree) => {
-        let nodes = tree.nodes
-        let fresh_lists : Array[Array[Int32]] = []
-        let mut any_empty = false
-        let mut live_count = 0
-        for n in 0..<nodes.length() {
-          let old_slots = nodes[n].slots
-          let fresh : Array[Int32] = []
-          for k in 0..<old_slots.length() {
-            let old = old_slots[k]
-            let mapped = if old >= 0 && old < old_len { remap[old] } else { -1 }
-            if mapped >= 0 {
-              fresh.push(mapped)
-              live_count = live_count + 1
-            }
-          }
-          if fresh.length() == 0 {
-            any_empty = true
-          }
-          fresh_lists.push(fresh)
-        }
-        if live_count == 0 {
-          sheet.range_by_col[c] = None
-        } else if !any_empty {
-          for n in 0..<nodes.length() {
-            nodes[n].slots = fresh_lists[n]
-          }
-          tree.count = live_count
-        } else {
-          let rebuilt : RangeTree = { root: -1, count: live_count, nodes: [], }
-          for n in 0..<nodes.length() {
-            if fresh_lists[n].length() > 0 {
-              let nd = nodes[n]
-              range_tree_insert_existing(rebuilt, RangeNode::{
-                r1: nd.r1,
-                r2: nd.r2,
-                max_end: nd.r2,
-                left: -1,
-                right: -1,
-                parent: -1,
-                prio: nd.prio,
-                slots: fresh_lists[n],
-              })
-            }
-          }
-          sheet.range_by_col[c] = Some(rebuilt)
-        }
-      }
-      None => ()
-    }
-  }
-  for i in 0..<live.length() {
-    let rd = live[i]
-    match sheet.ranges_of[rd.target] {
-      Some(list) => list.push(i)
-      None => {
-        let fresh : Array[Int32] = [i]
-        sheet.ranges_of[rd.target] = Some(fresh)
-      }
-    }
-  }
+  let cnode = col_tree_add(sheet, cl, cr, prio)
+  let tree = sheet.col_tree.nodes[cnode].tree
+  let (tni, pos) = range_tree_add(tree, rd.r1, rd.r2, ri, prio)
+  sheet.slot_col_node[ri] = cnode
+  sheet.slot_node[ri] = tni
+  sheet.slot_pos[ri] = pos
 }
 
 ///|
@@ -800,15 +1060,18 @@ fn install_cell_with(
         let r1 = if raw.1 < raw.3 { raw.1 } else { raw.3 }
         let r2 = if raw.1 < raw.3 { raw.3 } else { raw.1 }
         let rd = RangeDep::{ target: idx, c1, r1, c2, r2, }
-        let ri = sheet.ranges.length()
-        sheet.ranges.push(rd)
+        let ri = alloc_range_slot(sheet)
+        sheet.ranges[ri] = rd
+        sheet.live_ranges = sheet.live_ranges + 1
         range_index_add(sheet, rd, ri)
-        match sheet.ranges_of[idx] {
-          Some(list) => list.push(ri)
-          None => {
-            let fresh : Array[Int32] = [ri]
-            sheet.ranges_of[idx] = Some(fresh)
-          }
+        let head = sheet.ranges_head[idx]
+        if head < 0 {
+          sheet.ranges_head[idx] = ri
+          sheet.ranges_tail[idx] = ri
+        } else {
+          let tail = sheet.ranges_tail[idx]
+          sheet.slot_next_owned[tail] = ri
+          sheet.ranges_tail[idx] = ri
         }
       }
       sheet.formulas[idx] = Some(ast)
@@ -846,24 +1109,22 @@ fn precedent_list(sheet : Sheet, node : Int32) -> Array[Int32] {
       }
     None => ()
   }
-  match sheet.ranges_of[node] {
-    Some(rids) =>
-      for k in 0..<rids.length() {
-        let rd = sheet.ranges[rids[k]]
-        let mut r = rd.r1
-        while r <= rd.r2 {
-          let mut c = rd.c1
-          while c <= rd.c2 {
-            match cell_index(c, r, sheet.cols, sheet.rows) {
-              Some(p) => out.push(p)
-              None => ()
-            }
-            c = c + 1
-          }
-          r = r + 1
+  let mut rid = sheet.ranges_head[node]
+  while rid >= 0 {
+    let rd = sheet.ranges[rid]
+    let mut r = rd.r1
+    while r <= rd.r2 {
+      let mut c = rd.c1
+      while c <= rd.c2 {
+        match cell_index(c, r, sheet.cols, sheet.rows) {
+          Some(p) => out.push(p)
+          None => ()
         }
+        c = c + 1
       }
-    None => ()
+      r = r + 1
+    }
+    rid = sheet.slot_next_owned[rid]
   }
   out
 }
@@ -908,22 +1169,48 @@ fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
       }
     None => ()
   }
-  let col = node % sheet.cols
-  let row = node / sheet.cols
-  match sheet.range_by_col[col] {
-    Some(tree) => {
-      let slots : Array[Int32] = []
-      let hit_nodes = range_tree_query(tree, sheet.ranges, row, slots)
-      // A single node's slot list is already in registration order; matches from
-      // several nodes are sorted so the result keeps the bucket index's order.
-      if hit_nodes > 1 && slots.length() > 1 {
-        slots.sort()
-      }
-      for k in 0..<slots.length() {
-        out.push(sheet.ranges[slots[k]].target)
-      }
+  if sheet.col_tree.root >= 0 {
+    let col = node % sheet.cols
+    let row = node / sheet.cols
+    let slots = sheet.query_slots
+    if slots.length() > 0 {
+      slots.clear()
     }
-    None => ()
+    let root = sheet.col_tree.root
+    let cnodes = sheet.col_tree.nodes
+    let cnode = cnodes[root]
+    if cnode.left < 0 && cnode.right < 0 {
+      // Common case: one column span in the sheet. Skip the recursive walks;
+      // with one row interval in that span too this is the whole query.
+      if cnode.c1 <= col && col <= cnode.c2 {
+        let tree = cnode.tree
+        let r = tree.root
+        if r >= 0 && tree.nodes[r].max_end >= row {
+          let rnodes = tree.nodes
+          let rnode = rnodes[r]
+          if rnode.left < 0 && rnode.right < 0 {
+            if rnode.r1 <= row && row <= rnode.r2 {
+              let list = rnode.slots
+              for k in 0..<list.length() {
+                slots.push(list[k])
+              }
+            }
+          } else {
+            range_node_query(rnodes, r, row, slots)
+          }
+        }
+      }
+    } else {
+      col_tree_query(sheet, root, col, row, slots)
+    }
+    // Deletion swap-removes slots inside a node, so sort to keep the old
+    // registration-order output whenever more than one rectangle matches.
+    if slots.length() > 1 {
+      slots.sort()
+    }
+    for k in 0..<slots.length() {
+      out.push(sheet.ranges[slots[k]].target)
+    }
   }
   out
 }
@@ -1072,74 +1359,69 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
           continue
         }
         mode = 1
-        pos = 0
+        pos = sheet.ranges_head[node]
         row = -1
       }
       if mode == 1 {
-        match sheet.ranges_of[node] {
-          Some(rids) => {
-            let mut exhausted = false
-            while !exhausted && !suspended {
-              if pos >= rids.length() {
-                exhausted = true
-              } else {
-                let rd = sheet.ranges[rids[pos]]
-                let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
-                let cr2 = if rd.r2 >= rows_n { rows_n - 1 } else { rd.r2 }
-                let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
-                let cc2 = if rd.c2 >= cols_n { cols_n - 1 } else { rd.c2 }
-                if cr1 > cr2 || cc1 > cc2 {
-                  pos = pos + 1
-                  row = -1
-                } else {
-                  if row < 0 {
-                    row = cr1
-                    col = cc1
-                  }
-                  let mut base = row * cols_n
-                  while !suspended && row <= cr2 {
-                    while !suspended && col <= cc2 {
-                      let p = base + col
-                      col = col + 1
-                      if sheet.seen[p] != sheet.gen {
-                        if sheet.in_cycle[p] {
-                          sheet.in_cycle[node] = true
-                        }
-                      } else {
-                        let s = state_of(sheet, p)
-                        if s == 0 {
-                          modes[top] = 1
-                          poss[top] = pos
-                          rows_a[top] = row
-                          cols_a[top] = col
-                          stack.push(p)
-                          modes.push(0)
-                          poss.push(0)
-                          rows_a.push(0)
-                          cols_a.push(0)
-                          set_state(sheet, p, 1)
-                          suspended = true
-                        } else if s == 1 {
-                          mark_cycle(sheet, stack, p)
-                        }
-                      }
+        let mut exhausted = false
+        while !exhausted && !suspended {
+          if pos < 0 {
+            exhausted = true
+          } else {
+            let rd = sheet.ranges[pos]
+            let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
+            let cr2 = if rd.r2 >= rows_n { rows_n - 1 } else { rd.r2 }
+            let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
+            let cc2 = if rd.c2 >= cols_n { cols_n - 1 } else { rd.c2 }
+            if cr1 > cr2 || cc1 > cc2 {
+              pos = sheet.slot_next_owned[pos]
+              row = -1
+            } else {
+              if row < 0 {
+                row = cr1
+                col = cc1
+              }
+              let mut base = row * cols_n
+              while !suspended && row <= cr2 {
+                while !suspended && col <= cc2 {
+                  let p = base + col
+                  col = col + 1
+                  if sheet.seen[p] != sheet.gen {
+                    if sheet.in_cycle[p] {
+                      sheet.in_cycle[node] = true
                     }
-                    if !suspended {
-                      row = row + 1
-                      col = cc1
-                      base = row * cols_n
+                  } else {
+                    let s = state_of(sheet, p)
+                    if s == 0 {
+                      modes[top] = 1
+                      poss[top] = pos
+                      rows_a[top] = row
+                      cols_a[top] = col
+                      stack.push(p)
+                      modes.push(0)
+                      poss.push(0)
+                      rows_a.push(0)
+                      cols_a.push(0)
+                      set_state(sheet, p, 1)
+                      suspended = true
+                    } else if s == 1 {
+                      mark_cycle(sheet, stack, p)
                     }
                   }
-                  if suspended {
-                    break
-                  }
-                  pos = pos + 1
-                  row = -1
+                }
+                if !suspended {
+                  row = row + 1
+                  col = cc1
+                  base = row * cols_n
                 }
               }
+              if suspended {
+                break
+              }
+              pos = sheet.slot_next_owned[pos]
+              row = -1
             }
           }
-          None => ()
         }
         if suspended {
           continue
@@ -1169,25 +1451,23 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
       }
     None => ()
   }
-  match sheet.ranges_of[node] {
-    Some(rids) =>
-      for k in 0..<rids.length() {
-        let rd = sheet.ranges[rids[k]]
-        // A range column whose changed rows bracket the range's rows by the
-        // column watermark: O(width). The bracket can only over-approximate
-        // (two changes with the range between them), never miss a change.
-        let mut c = rd.c1
-        let c2 = if rd.c2 >= sheet.cols { sheet.cols - 1 } else { rd.c2 }
-        while c <= c2 {
-          if sheet.changed_col_stamp[c] == sheet.gen &&
-            sheet.changed_row_min[c] <= rd.r2 &&
-            sheet.changed_row_max[c] >= rd.r1 {
-            return true
-          }
-          c = c + 1
-        }
+  let mut rid = sheet.ranges_head[node]
+  while rid >= 0 {
+    let rd = sheet.ranges[rid]
+    // A range column whose changed rows bracket the range's rows by the
+    // column watermark: O(width). The bracket can only over-approximate
+    // (two changes with the range between them), never miss a change.
+    let mut c = rd.c1
+    let c2 = if rd.c2 >= sheet.cols { sheet.cols - 1 } else { rd.c2 }
+    while c <= c2 {
+      if sheet.changed_col_stamp[c] == sheet.gen &&
+        sheet.changed_row_min[c] <= rd.r2 &&
+        sheet.changed_row_max[c] >= rd.r1 {
+        return true
       }
-    None => ()
+      c = c + 1
+    }
+    rid = sheet.slot_next_owned[rid]
   }
   false
 }
@@ -1471,29 +1751,27 @@ pub fn trace_edges(
         }
       None => ()
     }
-    match sheet.ranges_of[node] {
-      Some(rids) =>
-        for k in 0..<rids.length() {
-          let rd = sheet.ranges[rids[k]]
-          let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
-          let cr2 = if rd.r2 >= rows { rows - 1 } else { rd.r2 }
-          let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
-          let cc2 = if rd.c2 >= cols { cols - 1 } else { rd.c2 }
-          let mut r = cr1
-          while r <= cr2 {
-            let base = r * cols
-            let mut c = cc1
-            while c <= cc2 {
-              let p = base + c
-              if traced.get_or_default(p, false) {
-                out.push((p, node))
-              }
-              c = c + 1
-            }
-            r = r + 1
+    let mut rid = sheet.ranges_head[node]
+    while rid >= 0 {
+      let rd = sheet.ranges[rid]
+      let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
+      let cr2 = if rd.r2 >= rows { rows - 1 } else { rd.r2 }
+      let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
+      let cc2 = if rd.c2 >= cols { cols - 1 } else { rd.c2 }
+      let mut r = cr1
+      while r <= cr2 {
+        let base = r * cols
+        let mut c = cc1
+        while c <= cc2 {
+          let p = base + c
+          if traced.get_or_default(p, false) {
+            out.push((p, node))
           }
+          c = c + 1
         }
-      None => ()
+        r = r + 1
+      }
+      rid = sheet.slot_next_owned[rid]
     }
   }
   out
@@ -1576,86 +1854,117 @@ pub fn cycle_path(
 }
 
 ///|
-/// Appends the live slots of every interval node in `tree` that covers `row`,
-/// returning how many nodes contributed. Subtrees whose `max_end < row` are
-/// skipped whole; once `r1 > row` only the left child can still hold keys at or
-/// before the queried row.
-fn range_tree_query(
-  tree : RangeTree,
-  ranges : Array[RangeDep],
+
+///|
+/// Walks the outer column interval tree for the point `col`: every node whose
+/// exact column span contains `col` runs its inner row interval tree for `row`.
+fn col_tree_query(
+  sheet : Sheet,
+  idx : Int32,
+  col : Int32,
   row : Int32,
   slots : Array[Int32],
-) -> Int32 {
-  range_node_query(tree.nodes, ranges, tree.root, row, slots)
+) -> Unit {
+  if idx < 0 {
+    return
+  }
+  let nodes = sheet.col_tree.nodes
+  if nodes[idx].max_c2 < col {
+    return
+  }
+  let c1 = nodes[idx].c1
+  let l = nodes[idx].left
+  if l >= 0 {
+    col_tree_query(sheet, l, col, row, slots)
+  }
+  if c1 <= col {
+    if col <= nodes[idx].c2 {
+      range_tree_query(nodes[idx].tree, row, slots)
+    }
+    let r = nodes[idx].right
+    if r >= 0 {
+      col_tree_query(sheet, r, col, row, slots)
+    }
+  }
+}
+
+///|
+/// Appends the slots of every interval node in `tree` that covers `row`.
+/// Subtrees whose `max_end < row` are skipped whole; once `r1 > row` only the
+/// left child can still hold keys at or before the queried row. Slots in the
+/// tree are always live (deletion removes them eagerly).
+fn range_tree_query(
+  tree : RangeTree,
+  row : Int32,
+  slots : Array[Int32],
+) -> Unit {
+  let root = tree.root
+  if root >= 0 && tree.nodes[root].max_end >= row {
+    let nodes = tree.nodes
+    if nodes[root].left < 0 && nodes[root].right < 0 {
+      // Single-interval bucket (identical rectangles): skip the recursive call.
+      if nodes[root].r1 <= row && row <= nodes[root].r2 {
+        let list = nodes[root].slots
+        for k in 0..<list.length() {
+          slots.push(list[k])
+        }
+      }
+    } else {
+      range_node_query(nodes, root, row, slots)
+    }
+  }
 }
 
 ///|
 fn range_node_query(
   nodes : Array[RangeNode],
-  ranges : Array[RangeDep],
   idx : Int32,
   row : Int32,
   slots : Array[Int32],
-) -> Int32 {
+) -> Unit {
   if idx < 0 || nodes[idx].max_end < row {
-    return 0
+    return
   }
-  let mut hits = 0
   let l = nodes[idx].left
   if l >= 0 {
-    hits = hits + range_node_query(nodes, ranges, l, row, slots)
+    range_node_query(nodes, l, row, slots)
   }
   let r1 = nodes[idx].r1
   if r1 <= row {
     if row <= nodes[idx].r2 {
       let list = nodes[idx].slots
-      let before = slots.length()
       for k in 0..<list.length() {
-        let slot = list[k]
-        // A node can still name a tombstoned slot; only a live rectangle feeds
-        // its target. The target test comes first because a tombstone covers
-        // row 0 as well as every other row.
-        if ranges[slot].target >= 0 {
-          slots.push(slot)
-        }
-      }
-      if slots.length() > before {
-        hits = hits + 1
+        slots.push(list[k])
       }
     }
     // The right subtree's keys are all >= r1, so when r1 > row none of them
     // can start at or before the queried row.
     let r = nodes[idx].right
     if r >= 0 {
-      hits = hits + range_node_query(nodes, ranges, r, row, slots)
+      range_node_query(nodes, r, row, slots)
     }
   }
-  hits
 }
 
 ///|
-/// What the console's self-check panel shows. O(columns), so a render can read it
-/// without measuring something it disturbs.
+/// What the console's self-check panel shows. O(column buckets), so a render
+/// can read it without measuring something it disturbs.
 pub fn sheet_stats(sheet : Sheet) -> SheetStats {
   let mut max_bucket = 0
   let mut buckets = 0
-  for col_tree in sheet.range_by_col {
-    match col_tree {
-      Some(tree) => {
-        let size = tree.count
-        if size > 0 {
-          buckets = buckets + 1
-          if size > max_bucket {
-            max_bucket = size
-          }
-        }
+  let nodes = sheet.col_tree.nodes
+  for i in 0..<nodes.length() {
+    let count = nodes[i].tree.count
+    if count > 0 {
+      buckets = buckets + 1
+      if count > max_bucket {
+        max_bucket = count
       }
-      None => ()
     }
   }
   SheetStats::{
-    ranges: sheet.ranges.length(),
-    tombstones: sheet.dead_ranges.to_int(),
+    ranges: sheet.live_ranges,
+    tombstones: 0,
     max_bucket,
     buckets,
     gen: sheet.gen.to_int(),
@@ -1692,7 +2001,7 @@ test "breaking the loop forgets the ring" {
 }
 
 ///|
-test "stats count rectangles, tombstones and the busiest bucket" {
+test "stats count live rectangles and the busiest bucket" {
   let sheet = new_sheet(6, 8)
   for r in 0..<4 {
     ignore(set_cell(sheet, 0, r, "1"))
@@ -1704,10 +2013,11 @@ test "stats count rectangles, tombstones and the busiest bucket" {
   assert_eq(s.tombstones, 0)
   assert_eq(s.buckets, 1)
   assert_eq(s.max_bucket, 2)
-  // Rewriting a formula drops its old rectangle; the slot stays as a tombstone.
+  // Rewriting a formula deletes the old rectangle in place and reuses its slot.
   ignore(set_cell(sheet, 4, 1, "=SUM(A1:A4)"))
   let after = sheet_stats(sheet)
-  assert_true(after.tombstones > 0)
+  assert_eq(after.ranges, 2)
+  assert_eq(after.tombstones, 0)
   assert_true(after.recomputes > 0)
 }
 
