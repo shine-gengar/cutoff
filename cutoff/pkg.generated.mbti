@@ -255,8 +255,8 @@ pub struct Sheet {
   rows : Int32
   n : Int32
   values : Array[Value]
-  formulas : Paged[Ast?]
-  texts : Paged[String]
+  formulas : Array[Ast?]
+  texts : Array[String]
   names : Map[String, (Int32, Int32, Int32, Int32)]
   fwd : Paged[Array[Int32]?]
   bwd : Paged[Array[Int32]?]

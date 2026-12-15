@@ -167,3 +167,21 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 
 - **`want_trace` 开关**：`RecalcReport` 加 `trace_on`；`set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced` 不记录逐格 trace（`trace_rows == 0`、`trace_truncated == false`，计数与 changed 集合相同）。5000 消费者宽表上 trace 只占约 1%（`1.05 ms` vs `1.04 ms`，在噪声内），这个开关主要给只读计数器的批处理/后台路径用。
 - **`new_sheet` 惰性分页**：新增 `Paged[T]`（256 格/页；读缺失页返回默认值，首次写入才分配页）；`formulas`、`texts`、`fwd`、`bwd`、`ranges_of` 改为分页列（10 万格省去约 4 MB 零初始化），`values` 仍是密集 `Array[Value]`（`eval_ast` 的签名要求）。`open a 400 x 250 sheet`：**2.35 → 1.04 ms**（约 2.3×）。
+
+## 0.3.28：收紧分页范围（修 0.3.27 的全量重算回归）
+
+0.3.27 把 `formulas` 与 `texts` 也改成 `Paged[T]` 之后，用「HEAD vs base commit、同一台机器同一轮」的对比脚本量出两处退化（对照 0.3.26）：
+
+- `full recalculation of 2000 formulas` 384.7 → **675.0 µs**：全量重算要扫 `0..<n` 的 `formulas[i]` 找非空格，10 万次分页读把这一步放大了。
+- `edit a literal cell on a 400 x 250 sheet` 402.3 → **473.1 ns**：每次 `install_cell` 都写 `texts[idx]` / `formulas[idx]`，分页写的除法 + 分支进了最热路径。
+
+这一版把分页只保留在稀疏的 `fwd` / `bwd` / `ranges_of`（省 2.4 MB 零初始化），`formulas` / `texts` 回到密集 `Array`：
+
+| 基准（对 0.3.26 基线） | base | 0.3.28 | 比值 |
+|---|---|---|---|
+| open a 400 x 250 sheet | 2.41 ms | **1.65 ms** | 68% |
+| full recalculation of 2000 formulas | 359.6 µs | 369.5 µs | 103% |
+| edit a literal cell on a 400 x 250 sheet | 441.7 ns | 477.7 ns | 108% |
+| same-value edit under SUM(A1:A1000) | 5.40 µs | 5.84 µs | 108% |
+
+所有既有基准都在 15% 门限内；回归本身记入 `docs/validation.md` 第 36 条。
