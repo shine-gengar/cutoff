@@ -16,7 +16,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 | 官网验收标准 | 证据（点开 / 跑一下就能核） |
 | --- | --- |
-| **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行、示例与脚本都是 MoonBit；`moon test --target wasm-gc cutoff` 125 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
+| **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行 `cmd/cutoff` 与 MoonBit 示例 `examples/recalc` 都是 MoonBit（`scripts/` 下的构建/验证脚本是 Node/Python）；`moon test --target wasm-gc cutoff` 125 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
 | **仓库公开** | 本仓库（Apache-2.0），提交自 2026-11-28 连续；每个改动走 Issue → 分支 → PR → 自审合并（如 Issue #15 / PR #16），CI 记录在 Actions。 |
 | **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.34，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
 | **工作有效（本期实质新增）** | 0.1.0 → 0.3.34 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 36 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
@@ -71,7 +71,7 @@ let v = @cutoff.value_at(sheet, 3, 0)                 // Value：VNum / VStr / V
 let shown = @cutoff.to_text(v)                        // "6"（D1 = C1+1，C1 是 5）；错误给 "#DIV/0!"，空格子给 ""
 let hits = @cutoff.find_all(sheet, "41", 100)         // 文本或显示值命中，最多 100 个
 let names = @cutoff.names_of(sheet)                   // 已定义的名字，数组里的顺序稳定
-let ver = @cutoff.version()                           // "0.3.23"
+let ver = @cutoff.version()                           // "0.3.34"
 ```
 
 另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（活矩形数、最忙的列桶、活跃列桶数、累计重算）。非空矩形的范围反查用 `ranges_overlapping(sheet, c1, r1, c2, r2)`：返回依赖矩形与该矩形相交的公式格，按行主序去重。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值（96 步上限；超了带 `truncated: true`），`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
@@ -223,7 +223,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 └── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围、对拍结果、检查记录
 ```
 
-引擎三千行左右，页面约两千行，脚本约一千行。
+核心引擎约 8,800 行、页面约 3,400 行（都是 `.mbt`，另有约 2,300 行测试），构建与验证脚本约 2,600 行。
 
 ## AI 使用与验证
 
