@@ -1521,11 +1521,13 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
         if suspended {
           continue
         }
-        mode = 1
-        pos = sheet.ranges_head[node]
-        row = -1
+        if sheet.live_ranges > 0 {
+          mode = 1
+          pos = sheet.ranges_head[node]
+          row = -1
+        }
       }
-      if mode == 1 {
+      if mode == 1 && sheet.live_ranges > 0 {
         let mut exhausted = false
         while !exhausted && !suspended {
           if pos < 0 {
@@ -1646,7 +1648,9 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
       ignore(cols_a.pop())
     }
   }
-  propagate_cycles(sheet, affected)
+  if sheet.cycle_count > 0 {
+    propagate_cycles(sheet, affected)
+  }
   order
 }
 
@@ -1660,6 +1664,9 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
         }
       }
     None => ()
+  }
+  if sheet.live_ranges == 0 {
+    return false
   }
   let mut rid = sheet.ranges_head[node]
   while rid >= 0 {
@@ -1775,18 +1782,20 @@ fn sweep(
     if !value_eq(old, fresh) {
       sheet.values[node] = fresh
       sheet.changed_gen[node] = gen
-      let col = node % sheet.cols
-      let row = node / sheet.cols
-      if sheet.changed_col_stamp[col] != gen {
-        sheet.changed_col_stamp[col] = gen
-        sheet.changed_row_min[col] = row
-        sheet.changed_row_max[col] = row
-      } else {
-        if row < sheet.changed_row_min[col] {
+      if sheet.live_ranges > 0 {
+        let col = node % sheet.cols
+        let row = node / sheet.cols
+        if sheet.changed_col_stamp[col] != gen {
+          sheet.changed_col_stamp[col] = gen
           sheet.changed_row_min[col] = row
-        }
-        if row > sheet.changed_row_max[col] {
           sheet.changed_row_max[col] = row
+        } else {
+          if row < sheet.changed_row_min[col] {
+            sheet.changed_row_min[col] = row
+          }
+          if row > sheet.changed_row_max[col] {
+            sheet.changed_row_max[col] = row
+          }
         }
       }
       report.changed = report.changed + 1

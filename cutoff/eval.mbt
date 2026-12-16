@@ -28,10 +28,14 @@ fn read_cell(
   col : Int32,
   row : Int32,
 ) -> Value {
-  let rows = rows_of(values, cols)
-  match cell_index(col, row, cols, rows) {
-    Some(i) => values[i]
-    None => VErr(ERef)
+  if cols <= 0 || col < 0 || row < 0 || col >= cols {
+    return VErr(ERef)
+  }
+  let i = row * cols + col
+  if i < values.length() {
+    values[i]
+  } else {
+    VErr(ERef)
   }
 }
 
@@ -153,16 +157,27 @@ fn pow_value(a : Double, b : Double) -> Value {
 
 ///|
 fn arith(op : BinOp, va : Value, vb : Value) -> Value {
-  match (to_num(va), to_num(vb)) {
-    (Err(e), _) => VErr(e)
-    (_, Err(e)) => VErr(e)
-    (Ok(x), Ok(y)) =>
+  match (va, vb) {
+    (VNum(x), VNum(y)) =>
       match op {
         BAdd => VNum(x + y)
         BSub => VNum(x - y)
         BMul => VNum(x * y)
         BDiv => if y == 0.0 { VErr(EDiv0) } else { VNum(x / y) }
         _ => pow_value(x, y)
+      }
+    _ =>
+      match (to_num(va), to_num(vb)) {
+        (Err(e), _) => VErr(e)
+        (_, Err(e)) => VErr(e)
+        (Ok(x), Ok(y)) =>
+          match op {
+            BAdd => VNum(x + y)
+            BSub => VNum(x - y)
+            BMul => VNum(x * y)
+            BDiv => if y == 0.0 { VErr(EDiv0) } else { VNum(x / y) }
+            _ => pow_value(x, y)
+          }
       }
   }
 }
@@ -306,6 +321,73 @@ fn finish_aggregate(name : String, acc : Acc) -> Value {
 }
 
 ///|
+/// Specialised `SUM`: same semantics as `aggregate_args` (numbers add, errors
+/// keep the first error, blanks/text/booleans are ignored, literal text was
+/// already rejected by `eval_call`), without an `Acc` allocation or a call per
+/// cell.
+fn sum_args(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  let mut sum = 0.0
+  let mut first_err : ErrKind? = None
+  let rows = rows_of(values, cols)
+  for k in 0..<args.length() {
+    match args[k] {
+      ARange(c1, r1, c2, r2) => {
+        let lo_c = if c1 < c2 { c1 } else { c2 }
+        let hi_c = if c1 < c2 { c2 } else { c1 }
+        let lo_r = if r1 < r2 { r1 } else { r2 }
+        let hi_r = if r1 < r2 { r2 } else { r1 }
+        let mut r = lo_r
+        while r <= hi_r {
+          if r >= 0 && r < rows {
+            let base = r * cols
+            let mut c = lo_c
+            while c <= hi_c && c < 0 {
+              if first_err is None {
+                first_err = Some(ERef)
+              }
+              c = c + 1
+            }
+            while c <= hi_c && c < cols {
+              match values[base + c] {
+                VNum(x) => sum = sum + x
+                VErr(e) => if first_err is None { first_err = Some(e) }
+                _ => ()
+              }
+              c = c + 1
+            }
+            while c <= hi_c {
+              if first_err is None {
+                first_err = Some(ERef)
+              }
+              c = c + 1
+            }
+          } else {
+            let mut c = lo_c
+            while c <= hi_c {
+              if first_err is None {
+                first_err = Some(ERef)
+              }
+              c = c + 1
+            }
+          }
+          r = r + 1
+        }
+      }
+      other =>
+        match eval_ast(other, values, cols) {
+          VNum(x) => sum = sum + x
+          VErr(e) => if first_err is None { first_err = Some(e) }
+          _ => ()
+        }
+    }
+  }
+  match first_err {
+    Some(e) => VErr(e)
+    None => VNum(sum)
+  }
+}
+
+///|
 /// Evaluates an aggregate's arguments straight from the sheet: a range is fed
 /// cell by cell through the rectangle (row base + column offset), never through
 /// an intermediate `Array[Value]`. A 1000-cell `SUM` used to allocate and fill
@@ -318,6 +400,9 @@ fn aggregate_args(
   values : Array[Value],
   cols : Int32,
 ) -> Value {
+  if name == "SUM" {
+    return sum_args(args, values, cols)
+  }
   let tolerant = name == "COUNT" || name == "COUNTA"
   let acc = Acc::{
     sum: 0.0,
