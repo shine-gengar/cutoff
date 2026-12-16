@@ -4,6 +4,25 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.36] - 2026-12
+
+**改了什么**
+
+- **`dfs_order` 矩形扫描按受影响行水位剪枝**：`Sheet` 新增 `aff_col_stamp` / `aff_row_min` / `aff_row_max`（按列记录本次 sweep 受影响集合的行范围，过近似，首次遇到矩形时惰性构建）与 `cycle_count`（所有 `in_cycle` 写入统一走 `set_cycle_flag` 维护）。无环（`cycle_count == 0`）时矩形扫描只扫与受影响行相交的区间，没有受影响格则跳过整个矩形（保持原访问顺序）；有环时回退旧的逐格扫描，保留旧环污染检查。每个栈层不再需要额外数组，恢复时重算行上限。
+- **`installed_cells`**：`install_cell_with` 在 `formulas` 槽首次变成 `Some` 时追加格号；`recompute_all` 遍历该列表而不是 `0..<n` 全表扫描（公式集合与结果不变，访问顺序按安装顺序）。
+- **基准（bench-gate，base 0.3.35 `a075780`，同机同轮）**：`GATE: ok`，最大 113%（`edit a literal cell on a 400 x 250 sheet`，仍低于 15% 门限）；`same-value edit under SUM(A1:A1000)` 5.23 µs → **271.8 ns**（5%）、`same-value edit under SUM(A1:A100)` 742.0 ns → **273.7 ns**（37%）、`change a literal cell under SUM(A1:A1000)` 10.49 → **5.44 µs**（52%）、`change a literal cell under SUMIF over A1:A1000` 11.94 → **6.26 µs**（52%）、`change a literal cell under SUMIFS over A1:B1000` 28.27 → **14.78 µs**（52%）、`change a literal cell under COUNTIF over A1:A1000` 11.12 → **6.47 µs**（58%）、`change a literal cell under COUNTIFS over A1:A1000` 16.89 → **11.99 µs**（71%）、`change a literal cell under PRODUCT over A1:A1000` 7.48 → **2.55 µs**（34%）、`change a literal cell under MEDIAN over A1:A1000` 14.72 → **10.19 µs**（69%）、`change a literal cell under CONCAT over A1:A1000` 11.86 → **6.64 µs**（56%）、`full recalculation of 2000 formulas` 375.14 → **258.91 µs**（69%）；其余 94%–113%。
+- 文档：`docs/performance.md` 0.3.36 节、`docs/scope.md`、`docs/adr/0008`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.35 之后单格编辑和区间聚合的剩余固定成本：`dfs_order` 仍按面积逐格扫矩形前驱，全量重算仍扫 100,000 个空槽找 2000 条公式。无环时只需要访问受影响格，行水位能把 O(面积) 降到 O(受影响行 × 宽)；全量重算改遍历已安装格。
+
+**代价 / 边界**
+
+- 行水位是过近似（同一列 `min..max`），多个受影响格分散时会多扫中间行；有环时退回旧的逐格扫描（`cycle_count > 0`），保证旧环污染语义不变。
+- 全量重算的访问/trace 顺序按安装顺序而不是格号顺序（值、计数、公式集合不变）；`docs/adr/0008` 记了这两条边界。
+- 测试 125 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变。
+
 ## [0.3.35] - 2026-12
 
 **改了什么**
