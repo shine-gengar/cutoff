@@ -192,7 +192,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，42 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、PRODUCT、MEDIAN、IF、IFERROR、AND、OR、NOT、ISERROR、ISBLANK、ISNUMBER、ISTEXT、ABS、ROUND、ROUNDUP、ROUNDDOWN、TRUNC、INT、MOD、POWER、SQRT、CHOOSE、FIND、SUBSTITUTE、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64（`POWER` 走同一条路径，限制一样）；`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
-区间索引是列/行两级区间树（外层按 `(c1, c2)` 分组列跨度、`max_c2` 剪枝，内层按 `(r1, r2)` 分组行区间、`max_end` 剪枝；矩形只存一次），再加目标格侵入式链表；点查询与矩形交叠查询（`ranges_overlapping`）都是 O(log 列 × log 行 + k)，删除直接回收空节点与槽位，设计写在 ADR-0012 / ADR-0008。
+区间索引是列/行两级区间树（外层按 `(c1, c2)` 分组列跨度、`max_c2` 剪枝，内层按 `(r1, r2)` 分组行区间、`max_end` 剪枝；矩形只存一次），再加目标格侵入式链表；点查询与矩形交叠查询（`ranges_overlapping`）都是 O(log 列 × log 行 + k)，删除直接回收空节点与槽位；每次编辑的扫描复用 `Sheet` 上的 `sweep_*` 暂存数组（受影响集合、BFS 队列、DFS 栈/游标与每节点依赖），不再逐次分配（0.3.34），设计写在 ADR-0012 / ADR-0008。
 
 页面一次只渲染最多 12 列（窄屏按宽度递减，最少 4 列，横向滚动条负责移动窗口），所以单元格宽度是按面板宽度算的，不是每列固定像素。列数超过 12 时表格不会横向溢出，滚动条在表格下方单独一条。
 

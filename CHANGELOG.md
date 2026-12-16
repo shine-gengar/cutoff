@@ -4,6 +4,25 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.34] - 2026-12
+
+**改了什么**
+
+- **sweep 暂存数组复用**：`Sheet` 新增一组私有 `sweep_*` 缓冲（`sweep_roots` / `sweep_affected` / `sweep_order` / `sweep_queue` / `sweep_stack` / `sweep_modes` / `sweep_poss` / `sweep_rows` / `sweep_cols` / `sweep_deps`）。`collect_affected`、`dfs_order`、`propagate_cycles`、`sweep` 开头 `clear()` 后复用，不再每次编辑新分配 `affected` / `queue` / `order` / `stack` / 游标数组；`set_cell_with`、`set_cells_with`、`recompute_all`、`recompute_all_untraced` 共用 `sweep_roots` 暂存根集合（单格编辑不再分配 `[i]`）。
+- **`append_dependents`**：`dependents_of` 拆成 `append_dependents(sheet, node, out)` + 返回新数组的包装；BFS（`collect_affected` / `propagate_cycles`）改为复用 `sweep_deps`，不再为每个被访问节点分配一个结果数组；公开 `direct_dependents` 仍返回新数组，行为不变。
+- **基准（bench-gate，base 0.3.33 `c821ae5`，同机同轮）**：`GATE: ok`，最大 113%（`install 2000 wide rectangle formulas (100 columns)`）；编辑类基准明显下降：`edit a literal cell on a 400 x 250 sheet` 465.3 ns → **326.5 ns**（70%）、`propagate along a 200-cell chain` 32.72 → **23.81 µs**（73%）、`edit a cell on a sheet holding 2000 rectangles` 511.3 → **394.0 ns**（77%）、`same-value edit under SUM(A1:A100)` 86%、`edit the only rectangle on a 100k-cell sheet` 90%；只读基准 91%–102%。
+- 文档：`docs/performance.md` 0.3.34 节、`docs/scope.md`、`docs/adr/0008`、`README.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 每次编辑仍要为一次性的扫描工作分配一批临时数组（受影响集合、BFS 队列、DFS 的 order/stack/游标、每节点一份 `dependents_of` 结果）。小编辑的固定成本里这些分配占比明显。
+
+**代价 / 边界**
+
+- `Sheet` 多 10 个私有 `Array[Int32]` 字段（空表不分配，首次用到才增长）；`sweep_affected` / `sweep_order` 在一次 `sweep` 结束后仍保留容量（历史最大受影响集合的大小），这是用一点常驻内存换零分配。
+- 暂存数组不可重入：同一个 `Sheet` 上不能并发/嵌套跑两次 `sweep`（引擎本来就单线程，公开 API 没有嵌套回调）；`direct_dependents` / `dependents_of` 仍返回新数组。
+- 测试 125 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变；[ADR-0008](adr/0008-known-limits-and-where-to-change.md) 记了这条边界。
+
 ## [0.3.33] - 2026-12
 
 **改了什么**
