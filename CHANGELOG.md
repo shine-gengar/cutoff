@@ -4,6 +4,25 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.35] - 2026-12
+
+**改了什么**
+
+- **单格安装也走 parse memo**：`install_cell` 改为 `install_cell_with(..., true)`，复用 `parse_for_install` 的 64 槽解析缓存（原来只有批量安装走缓存）。同一个公式文本重复安装（列填充、重写公式、重复按键）不再重新 lex/parse；缓存键是展开命名区间后的文本，AST 只读共享。
+- **安装引用列表复用**：`Sheet` 新增私有 `install_cells_scratch` / `install_rects_scratch`，`install_cell_with` 的 `collect_refs` 改为清空后复用暂存数组；`ALit` / `AOmitted` 直接跳过 `collect_refs`（字面量编辑不再分配两个空数组）。
+- **基准（bench-gate，base 0.3.34 `8bb6de0`，同机同轮）**：`GATE: ok`，无退化（最大 107%，ns 级 `dependents` 噪声）；`a sheet holding 10000 rectangles` 8.61 ms → **2.28 ms**（26%）、`install 2000 rectangle formulas` 2.73 ms → **0.72 ms**（26%）、`install 2000 wide rectangle formulas (100 columns)` 2.17 ms → **0.31 ms**（14%）、`edit a cell that owns a rectangle` 1.53 µs → **525.6 ns**（34%）、`rewrite one rectangle on a sheet holding 10000 of them` 1.60 µs → **530.9 ns**（33%）、`rewrite the only rectangle on a 100k-cell sheet` 1.70 µs → **589.2 ns**（35%）、`edit a cell on a sheet holding 2000 rectangles` 324.4 ns → **144.4 ns**（45%）、`edit a literal cell on a 400 x 250 sheet` 281.7 ns → **120.3 ns**（43%）；`paste 2000` 同式 91% / 8 种 90%，`same-value edit under SUM(A1:A100)` 81%，`full recalculation of 2000 formulas` 94%。
+- 文档：`docs/performance.md` 0.3.35 节、`docs/scope.md`、`docs/adr/0008`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 每次单格编辑/安装的固定成本里，重复解析同一公式文本与每次分配 `collect_refs` 结果数组占了明显一块；0.3.34 已经复用 sweep 暂存数组，这条补上安装路径。
+
+**代价 / 边界**
+
+- 暂存引用列表与 sweep 暂存数组一样挂在 `Sheet` 上（不可重入/并发安装，引擎本身单线程）；`install_*_scratch` 容量保留历史最大值。
+- parse memo 对每个文本多一次 `String::hash` 与槽位比较；公式文本唯一且不重复的编辑会付这点固定成本（bench-gate 未出现退化）。
+- 测试 125 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变。
+
 ## [0.3.34] - 2026-12
 
 **改了什么**

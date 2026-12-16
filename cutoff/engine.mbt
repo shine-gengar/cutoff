@@ -187,6 +187,9 @@ pub struct Sheet {
   priv sweep_rows : Array[Int32]
   priv sweep_cols : Array[Int32]
   priv sweep_deps : Array[Int32]
+  // Scratch reference lists for `install_cell_with` (cleared before each collect).
+  priv install_cells_scratch : Array[(Int32, Int32)]
+  priv install_rects_scratch : Array[(Int32, Int32, Int32, Int32)]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -281,6 +284,8 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     sweep_rows: [],
     sweep_cols: [],
     sweep_deps: [],
+    install_cells_scratch: [],
+    install_rects_scratch: [],
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
@@ -973,10 +978,11 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
 }
 
 ///|
-/// Parses `text` for installation, reusing the previous answer when the text is
-/// the same. One cache slot is enough for the shape that matters: a paste of a
-/// copied column installs `=SUM(B1:B2)` a thousand times in a row. The cached
-/// AST is shared, which is safe because nothing in the engine mutates one.
+/// Parses `text` for installation, reusing a previous answer when the text is
+/// the same. 64 slots cover the shapes that matter: a paste of a copied column
+/// installs `=SUM(B1:B2)` a thousand times, a column fill repeats its formula,
+/// and rewriting a formula re-installs the same text. The cached AST is shared,
+/// which is safe because nothing in the engine mutates one.
 fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
   let h = text.hash()
   let slot = if h < 0 {
@@ -1006,16 +1012,16 @@ fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
 
 ///|
 /// Installs a cell without recalculating. Returns the parse error message, or
-/// "" when the text was accepted. One cell at a time goes through this one: the
-/// parse memo is for bulk installs, where consecutive cells often carry the same
-/// formula, and an interactive edit pays for it rather than benefiting.
+/// "" when the text was accepted. Uses the parse memo: a single-cell edit may
+/// re-install the same formula text (a column fill, a rewrite, a repeated
+/// keystroke), and the memo hit is cheaper than lexing and parsing it again.
 fn install_cell(
   sheet : Sheet,
   col : Int32,
   row : Int32,
   text : String,
 ) -> String {
-  install_cell_with(sheet, col, row, text, false)
+  install_cell_with(sheet, col, row, text, true)
 }
 
 ///|
@@ -1056,40 +1062,48 @@ fn install_cell_with(
       parse_error_msg(e)
     }
     Ok(ast) => {
-      let cells : Array[(Int32, Int32)] = []
-      let rects : Array[(Int32, Int32, Int32, Int32)] = []
-      collect_refs(ast, cells, rects)
-      for k in 0..<cells.length() {
-        let target = match idx_of(sheet, cells[k].0, cells[k].1) {
-          Some(i) => i
-          None => -1
-        }
-        if target >= 0 {
-          add_fwd(sheet, target, idx)
-          add_bwd(sheet, idx, target)
-        }
-      }
-      for k in 0..<rects.length() {
-        // Rectangles are normalised here, once, so every consumer (precedent
-        // walk, affected-set expansion, provenance) can assume lo <= hi.
-        let raw = rects[k]
-        let c1 = if raw.0 < raw.2 { raw.0 } else { raw.2 }
-        let c2 = if raw.0 < raw.2 { raw.2 } else { raw.0 }
-        let r1 = if raw.1 < raw.3 { raw.1 } else { raw.3 }
-        let r2 = if raw.1 < raw.3 { raw.3 } else { raw.1 }
-        let rd = RangeDep::{ target: idx, c1, r1, c2, r2, }
-        let ri = alloc_range_slot(sheet)
-        sheet.ranges[ri] = rd
-        sheet.live_ranges = sheet.live_ranges + 1
-        range_index_add(sheet, rd, ri)
-        let head = sheet.ranges_head[idx]
-        if head < 0 {
-          sheet.ranges_head[idx] = ri
-          sheet.ranges_tail[idx] = ri
-        } else {
-          let tail = sheet.ranges_tail[idx]
-          sheet.slot_next_owned[tail] = ri
-          sheet.ranges_tail[idx] = ri
+      match ast {
+        ALit(_) | AOmitted => ()
+        _ => {
+          let cells = sheet.install_cells_scratch
+          let rects = sheet.install_rects_scratch
+          cells.clear()
+          rects.clear()
+          collect_refs(ast, cells, rects)
+          for k in 0..<cells.length() {
+            let target = match idx_of(sheet, cells[k].0, cells[k].1) {
+              Some(i) => i
+              None => -1
+            }
+            if target >= 0 {
+              add_fwd(sheet, target, idx)
+              add_bwd(sheet, idx, target)
+            }
+          }
+          for k in 0..<rects.length() {
+            // Rectangles are normalised here, once, so every consumer
+            // (precedent walk, affected-set expansion, provenance) can assume
+            // lo <= hi.
+            let raw = rects[k]
+            let c1 = if raw.0 < raw.2 { raw.0 } else { raw.2 }
+            let c2 = if raw.0 < raw.2 { raw.2 } else { raw.0 }
+            let r1 = if raw.1 < raw.3 { raw.1 } else { raw.3 }
+            let r2 = if raw.1 < raw.3 { raw.3 } else { raw.1 }
+            let rd = RangeDep::{ target: idx, c1, r1, c2, r2, }
+            let ri = alloc_range_slot(sheet)
+            sheet.ranges[ri] = rd
+            sheet.live_ranges = sheet.live_ranges + 1
+            range_index_add(sheet, rd, ri)
+            let head = sheet.ranges_head[idx]
+            if head < 0 {
+              sheet.ranges_head[idx] = ri
+              sheet.ranges_tail[idx] = ri
+            } else {
+              let tail = sheet.ranges_tail[idx]
+              sheet.slot_next_owned[tail] = ri
+              sheet.ranges_tail[idx] = ri
+            }
+          }
         }
       }
       sheet.formulas[idx] = Some(ast)
