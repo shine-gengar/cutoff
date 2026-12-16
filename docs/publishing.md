@@ -1,6 +1,6 @@
 # 发布到 mooncakes
 
-`shine-gengar/cutoff@0.3.36` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
+`shine-gengar/cutoff@0.3.37` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
 
 ## 为什么模块叫 `shine-gengar/cutoff`
 
@@ -27,7 +27,7 @@ moon publish
 
 ## 包里有什么
 
-`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.36 的包 247 KB（压缩后，解压 618 KB，79 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
+`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.37 的包 250 KB（压缩后，解压 627 KB，79 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
 
 ## 消费方验证：每一条都从空目录开始
 
@@ -37,7 +37,7 @@ moon publish
 mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
 cp consumer/{main.mbt.in,moon.pkg.in,moon.mod.in} .   # 换成 main.mbt / moon.pkg / moon.mod
 moon add shine-gengar/cutoff
-moon run --target wasm-gc .        # consumer ok · cutoff 0.3.36
+moon run --target wasm-gc .        # consumer ok · cutoff 0.3.37
 ```
 
 CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么快**。一位外部使用者删掉缓存后量了三次：**188 / 319 / 448 秒**（同一台机器，约 3–8 分钟，纯看网络），`moon run --target wasm-gc .` 4 秒——而且那几分钟里 `moon add` 一行输出都没有，只在结束时空降两行。README 的「作为库使用」那句因此加了提醒，见 [`docs/adoption.md`](adoption.md)。
