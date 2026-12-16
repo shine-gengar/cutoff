@@ -4,6 +4,26 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+## [0.3.37] - 2026-12
+
+**改了什么**
+
+- **单格求值固定开销**：`read_cell` 去掉每次引用求值的 `rows_of` 除法与 `cell_index` Option（先判列界、再用 `row * cols + col < values.length()` 判行界）；`arith` 对 `(VNum, VNum)` 走快速路径，跳过两次 `to_num` 与 `Result` 匹配；新增 `sum_args` 专用 `SUM` 路径（不建 `Acc`、不逐格函数调用，保持首错/空白/文本/出界语义），`aggregate_args` 对 `SUM` 直接走它。
+- **无区间热路径跳过死代码**：`live_ranges == 0` 时 `dfs_order` 跳过 mode 1 的 `ranges_head` 查询与矩形循环、`any_precedent_changed` 在直接引用后直接返回 false；`cycle_count == 0` 时跳过 `propagate_cycles`；`sweep` 只在 `live_ranges > 0` 时更新按列变化水位（省掉每个变化格的两次 `%`/`/`）。
+- **基准（bench-gate，base 0.3.36 `a1f6faa`，同机同轮）**：`GATE: ok`，无退化（最大 105%，`dependents of A1 with 10000 rectangles over A2` 的 ns 级噪声）；`edit one input with 5000 consumers` 843.52 µs → **723.55 µs**（86%）、untraced 851.07 → **688.30 µs**（81%）、`propagate along a 200-cell chain` 38.04 → **33.18 µs**（87%）、`change a literal cell under SUM(A1:A1000)` 8.75 → **5.63 µs**（64%）、`change a literal cell under SUMIF over A1:A1000` 12.05 → **10.16 µs**（84%）；`edit a literal cell on a 400 x 250 sheet` 94%，`paste 2000` 93%，`full recalculation of 2000 formulas` 102%。
+- **文档**：`docs/validation.md` 新增第 37 条（PR #44 首次 CI bench-gate 抓到 `edit a literal cell on a 400 x 250 sheet` 115%，跳过无环 `in_cycle` 复位后回到 104%）；`docs/scope.md` 更新过时的产物大小（`ui.mjs` 582 KB / gzip 71 KB → 705 KB / gzip 88 KB）与验证记录计数 36 → 37；`docs/performance.md` 0.3.37 节、`docs/scope.md`、`docs/adr/0008`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.36 之后剩余的单格编辑固定成本集中在每次 `=A1+1` 的求值与 sweep 记账（`read_cell` 的除法、`arith` 的两次转换、无区间时仍查 `ranges_head`/水位、`cycle_count == 0` 仍走 `propagate_cycles`）以及 2000 条 `SUM` 每次建 `Acc`。顺便把材料里过时的首屏大小与验证记录补齐。
+
+**代价 / 边界**
+
+- `read_cell` 假定 `values.length()` 是 `cols` 的整数倍（`Sheet.values` 恒满足）；列越界/行越界语义与旧 `cell_index` 一致。
+- `sum_args` 与 `aggregate_args` 的 `SUM` 语义等价（125 测试 + 差分/收敛/fuzz 通过）；`aggregate_args` 仍保留通用路径给其他聚合。
+- 无区间/无环的短路只在 `live_ranges == 0` / `cycle_count == 0` 时生效，有区间或有环时走原路径；实测无退化。
+- 测试 125 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变。
+
 ## [0.3.36] - 2026-12
 
 **改了什么**

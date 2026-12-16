@@ -260,3 +260,10 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 - **全量重算不扫空槽**：`install_cell_with` 在 `formulas` 槽首次变成 `Some` 时把格号追加到 `installed_cells`；`recompute_all` 遍历该列表而不是 `0..<n`。
 - 验证：`scripts/bench-gate.mjs --base a075780 --rounds 2` `GATE: ok`，最大 113%；`same-value edit under SUM(A1:A1000)` 5.23 µs → 271.8 ns（5%）、`same-value edit under SUM(A1:A100)` 742.0 ns → 273.7 ns（37%）、`change a literal cell under SUM(A1:A1000)` 10.49 → 5.44 µs（52%）、`SUMIF` 11.94 → 6.26 µs（52%）、`SUMIFS` 28.27 → 14.78 µs（52%）、`COUNTIF` 11.12 → 6.47 µs（58%）、`COUNTIFS` 16.89 → 11.99 µs（71%）、`PRODUCT` 7.48 → 2.55 µs（34%）、`MEDIAN` 14.72 → 10.19 µs（69%）、`CONCAT` 11.86 → 6.64 µs（56%）、`full recalculation of 2000 formulas` 375.14 → 258.91 µs（69%）；其余基准 94%–113%（`edit a literal cell on a 400 x 250 sheet`、`5000 consumers` 等热路径与 `dependents` ns 级噪声）。
 - 边界：行水位是过近似（同列 min..max），多受影响格分散时会多扫中间行；有环时退回全矩形扫描；全量重算访问顺序为安装顺序而非格号顺序（值与计数不变）。125 测试（wasm-gc + js）与 `bench.mjs --check` 不变。
+
+## 0.3.37：单格求值快速路径与无区间/无环短路
+
+- **求值固定开销**：`read_cell` 用 `col >= cols` + `row * cols + col < values.length()` 替代 `rows_of` 除法与 `cell_index` Option；`arith` 对 `(VNum, VNum)` 走快速路径（跳过两次 `to_num` 与 `Result` 匹配）；`SUM` 走专用 `sum_args`（不建 `Acc`、不逐格函数调用，保持首错/空白/文本/出界语义），`aggregate_args` 对 `SUM` 直接分派。
+- **无区间/无环短路**：`live_ranges == 0` 时 `dfs_order` 跳过 mode 1 的 `ranges_head` 查询与矩形循环、`any_precedent_changed` 在直接引用后直接返回 false；`cycle_count == 0` 时跳过 `propagate_cycles`；`sweep` 只在 `live_ranges > 0` 时更新按列变化水位（省掉变化格的 `%`/`/`）。
+- 验证：`scripts/bench-gate.mjs --base a1f6faa --rounds 2` `GATE: ok`，无退化（最大 105%，ns 级 `dependents` 噪声）；`edit one input with 5000 consumers` 843.52 → 723.55 µs（86%）、untraced 851.07 → 688.30 µs（81%）、`propagate along a 200-cell chain` 38.04 → 33.18 µs（87%）、`change a literal cell under SUM(A1:A1000)` 8.75 → 5.63 µs（64%）、`change a literal cell under SUMIF over A1:A1000` 12.05 → 10.16 µs（84%）；`edit a literal cell on a 400 x 250 sheet` 94%、`paste 2000` 93%、`full recalculation of 2000 formulas` 102%。
+- 文档：`docs/validation.md` 第 37 条（PR #44 CI bench-gate 抓到 literal edit 115%，跳过无环复位后回到 104%）；`docs/scope.md` `ui.mjs` 过时大小 582 KB / gzip 71 KB → 705 KB / gzip 88 KB，验证记录 36 → 37 条。125 测试（wasm-gc + js）与 `bench.mjs --check` 不变。
