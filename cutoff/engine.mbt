@@ -1731,10 +1731,12 @@ fn sweep(
   } else {
     collect_affected(sheet, roots)
   }
-  for k in 0..<affected.length() {
-    let node = affected[k]
-    if sheet.in_cycle[node] {
-      set_cycle_flag(sheet, node, false)
+  if sheet.cycle_count > 0 {
+    for k in 0..<affected.length() {
+      let node = affected[k]
+      if sheet.in_cycle[node] {
+        set_cycle_flag(sheet, node, false)
+      }
     }
   }
   let order = dfs_order(sheet, affected)
