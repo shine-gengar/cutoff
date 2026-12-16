@@ -12,6 +12,7 @@
 | 影响面等于全表时，增量比全量慢 | 维护受影响集合、后序栈和 trace 都是纯开销 | 这不是 bug：局部性消失时全量更快。判据写在 `bench.mjs` 的最后两行 |
 | 区间索引是列/行两级区间树（`col_tree` + 每个列节点的行树）+ 目标格侵入式链表 | 0.3.32 起：外层按 `(c1, c2)` 分组列跨度（treap + `max_c2`），内层按 `(r1, r2)` 分组行区间（treap + `max_end`）；矩形只存一次，删除直接释放并复用槽位，没有墓碑/压缩；公开查询含点查询 `direct_dependents` 与矩形交叠查询 `ranges_overlapping`（0.3.33） | 只覆盖轴对齐矩形查询；任意非轴对齐/几何查询要另建结构；`SheetStats.tombstones` 已在 0.3.33 删除 |
 | 每次 sweep 与安装的临时数组常驻在 `Sheet` 上 | 0.3.34 起 `collect_affected` / `dfs_order` / `propagate_cycles` / `sweep` 复用 `sweep_*` 暂存数组（每次开头 `clear()`），BFS 用 `append_dependents` 写入 `sweep_deps`；0.3.35 起 `install_cell_with` 复用 `install_cells_scratch` / `install_rects_scratch` 且 `ALit` / `AOmitted` 跳过 `collect_refs`，单格安装也走 parse memo；`direct_dependents` 公开查询仍返回新数组 | 同一个 `Sheet` 不能重入/并发跑 `sweep` 或安装；暂存容量保留历史最大值 |
+| `dfs_order` 矩形扫描用受影响行水位剪枝 | 0.3.36 起无环（`cycle_count == 0`）时按列水位只扫受影响行与矩形相交的区间，没有受影响格则跳过整个矩形；有环时回退逐格扫描保留旧环污染检查。全量重算只走 `installed_cells`（顺序按安装顺序，公式集合与值不变） | 水位是过近似（同列 min..max），多个受影响格分散时会多扫中间行；有环时退回 O(面积) |
 | 一张表最多 262144 格 | `new_sheet` 统一夹紧，页面、导入、恢复都受约束 | 调 `MAX_CELLS`；注意九个平行数组的内存是 9 × n |
 | 公式语言是收敛的子集 | 42 个函数、`A1:B3` 区间、7 类错误，无绝对引用/命名区域/数组公式 | 语义越窄，差分对拍越容易做干净。加函数要先想「朴素实现怎么写」 |
 | `^` 的指数限定为整数且 \|n\| ≤ 64 | 避免大指数把 double 打到 Inf 后被当成普通值 | `eval.mbt` 的幂运算分支 |

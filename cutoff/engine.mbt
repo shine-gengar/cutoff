@@ -190,6 +190,9 @@ pub struct Sheet {
   // Scratch reference lists for `install_cell_with` (cleared before each collect).
   priv install_cells_scratch : Array[(Int32, Int32)]
   priv install_rects_scratch : Array[(Int32, Int32, Int32, Int32)]
+  // Cells whose `formulas` slot has ever been set (it never returns to None).
+  // `recompute_all` walks this list instead of scanning all `n` cells.
+  priv installed_cells : Array[Int32]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -201,10 +204,18 @@ pub struct Sheet {
   changed_col_stamp : Array[Int32]
   changed_row_min : Array[Int32]
   changed_row_max : Array[Int32]
+  // Per-column bracket of the cells in this sweep's affected set: a column with
+  // `aff_col_stamp[c] == gen` has every affected row between `aff_row_min[c]`
+  // and `aff_row_max[c]`. `dfs_order` uses it to skip rectangle cells that are
+  // neither affected nor cyclic (one cell in a 1000-cell SUM range).
+  priv aff_col_stamp : Array[Int32]
+  priv aff_row_min : Array[Int32]
+  priv aff_row_max : Array[Int32]
   in_cycle : Array[Bool]
   root_gen : Array[Int32]
   mut gen : Int32
   mut total_recomputes : Int32
+  priv mut cycle_count : Int32
   // A 64-slot direct-mapped memo from expanded text to AST: `parse_keys[slot]
   // == text` means the cached AST is this text's parse. A paste installs the
   // same formula many times (one slot covers that) and a copied block cycles
@@ -286,16 +297,21 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     sweep_deps: [],
     install_cells_scratch: [],
     install_rects_scratch: [],
+    installed_cells: [],
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
     changed_col_stamp: Array::make(c, 0),
     changed_row_min: Array::make(c, 0),
     changed_row_max: Array::make(c, -1),
+    aff_col_stamp: Array::make(c, 0),
+    aff_row_min: Array::make(c, 0),
+    aff_row_max: Array::make(c, -1),
     in_cycle: Array::make(n, false),
     root_gen: Array::make(n, 0),
     gen: 0,
     total_recomputes: 0,
+    cycle_count: 0,
     parse_keys: Array::make(PARSE_CACHE_SLOTS, ""),
     parse_asts: Array::make(PARSE_CACHE_SLOTS, None),
   }
@@ -1049,6 +1065,9 @@ fn install_cell_with(
     None => return ""
   }
   clear_deps(sheet, idx)
+  if sheet.formulas[idx] is None {
+    sheet.installed_cells.push(idx)
+  }
   sheet.texts[idx] = text
   let expanded = expand_names(sheet, text)
   let parsed = if cache {
@@ -1344,6 +1363,38 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
 }
 
 ///|
+fn mark_affected_col(sheet : Sheet, idx : Int32) -> Unit {
+  let cols = sheet.cols
+  let col = idx % cols
+  let row = idx / cols
+  if sheet.aff_col_stamp[col] != sheet.gen {
+    sheet.aff_col_stamp[col] = sheet.gen
+    sheet.aff_row_min[col] = row
+    sheet.aff_row_max[col] = row
+  } else {
+    if row < sheet.aff_row_min[col] {
+      sheet.aff_row_min[col] = row
+    }
+    if row > sheet.aff_row_max[col] {
+      sheet.aff_row_max[col] = row
+    }
+  }
+}
+
+///|
+fn set_cycle_flag(sheet : Sheet, node : Int32, flag : Bool) -> Unit {
+  let old = sheet.in_cycle[node]
+  if old != flag {
+    sheet.in_cycle[node] = flag
+    if flag {
+      sheet.cycle_count = sheet.cycle_count + 1
+    } else {
+      sheet.cycle_count = sheet.cycle_count - 1
+    }
+  }
+}
+
+///|
 fn mark_cycle(sheet : Sheet, stack : Array[Int32], from : Int32) -> Unit {
   // Everything on the current path from `from` to the top forms one cycle.
   let mut started = false
@@ -1352,10 +1403,10 @@ fn mark_cycle(sheet : Sheet, stack : Array[Int32], from : Int32) -> Unit {
       started = true
     }
     if started {
-      sheet.in_cycle[stack[i]] = true
+      set_cycle_flag(sheet, stack[i], true)
     }
   }
-  sheet.in_cycle[from] = true
+  set_cycle_flag(sheet, from, true)
 }
 
 ///|
@@ -1385,7 +1436,7 @@ fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
     for k in 0..<deps.length() {
       let d = deps[k]
       if sheet.seen[d] == sheet.gen && !sheet.in_cycle[d] {
-        sheet.in_cycle[d] = true
+        set_cycle_flag(sheet, d, true)
         queue.push(d)
       }
     }
@@ -1415,6 +1466,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   cols_a.clear()
   let cols_n = sheet.cols
   let rows_n = sheet.rows
+  let mut aff_built = false
   for k in 0..<affected.length() {
     let start = affected[k]
     if state_of(sheet, start) != 0 {
@@ -1444,7 +1496,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                 // Precedent outside the sweep keeps its previous cycle status;
                 // a still-cyclic precedent contaminates this node.
                 if sheet.in_cycle[p] {
-                  sheet.in_cycle[node] = true
+                  set_cycle_flag(sheet, node, true)
                 }
               } else {
                 let s = state_of(sheet, p)
@@ -1488,49 +1540,96 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
               pos = sheet.slot_next_owned[pos]
               row = -1
             } else {
-              if row < 0 {
+              let mut limit = cr2
+              let mut skip_rect = false
+              if sheet.cycle_count == 0 {
+                // No cycle anywhere: only affected cells need a visit, and the
+                // per-column affected bracket bounds their rows. Built lazily on
+                // the first rectangle visited, recomputed on resume, so no
+                // extra per-stack-level array is needed.
+                if !aff_built {
+                  for j in 0..<affected.length() {
+                    mark_affected_col(sheet, affected[j])
+                  }
+                  aff_built = true
+                }
+                let mut lo_hit = cr2 + 1
+                let mut hi_hit = cr1 - 1
+                let mut c = cc1
+                while c <= cc2 {
+                  if sheet.aff_col_stamp[c] == sheet.gen {
+                    let a = sheet.aff_row_min[c]
+                    let b = sheet.aff_row_max[c]
+                    if a <= cr2 && b >= cr1 {
+                      let l = if a > cr1 { a } else { cr1 }
+                      let h = if b < cr2 { b } else { cr2 }
+                      if l < lo_hit {
+                        lo_hit = l
+                      }
+                      if h > hi_hit {
+                        hi_hit = h
+                      }
+                    }
+                  }
+                  c = c + 1
+                }
+                if lo_hit > hi_hit {
+                  skip_rect = true
+                } else {
+                  if row < 0 {
+                    row = lo_hit
+                    col = cc1
+                  }
+                  limit = hi_hit
+                }
+              } else if row < 0 {
                 row = cr1
                 col = cc1
               }
-              let mut base = row * cols_n
-              while !suspended && row <= cr2 {
-                while !suspended && col <= cc2 {
-                  let p = base + col
-                  col = col + 1
-                  if sheet.seen[p] != sheet.gen {
-                    if sheet.in_cycle[p] {
-                      sheet.in_cycle[node] = true
-                    }
-                  } else {
-                    let s = state_of(sheet, p)
-                    if s == 0 {
-                      modes[top] = 1
-                      poss[top] = pos
-                      rows_a[top] = row
-                      cols_a[top] = col
-                      stack.push(p)
-                      modes.push(0)
-                      poss.push(0)
-                      rows_a.push(0)
-                      cols_a.push(0)
-                      set_state(sheet, p, 1)
-                      suspended = true
-                    } else if s == 1 {
-                      mark_cycle(sheet, stack, p)
+              if skip_rect {
+                pos = sheet.slot_next_owned[pos]
+                row = -1
+              } else {
+                let mut base = row * cols_n
+                while !suspended && row <= limit {
+                  while !suspended && col <= cc2 {
+                    let p = base + col
+                    col = col + 1
+                    if sheet.seen[p] != sheet.gen {
+                      if sheet.in_cycle[p] {
+                        set_cycle_flag(sheet, node, true)
+                      }
+                    } else {
+                      let s = state_of(sheet, p)
+                      if s == 0 {
+                        modes[top] = 1
+                        poss[top] = pos
+                        rows_a[top] = row
+                        cols_a[top] = col
+                        stack.push(p)
+                        modes.push(0)
+                        poss.push(0)
+                        rows_a.push(0)
+                        cols_a.push(0)
+                        set_state(sheet, p, 1)
+                        suspended = true
+                      } else if s == 1 {
+                        mark_cycle(sheet, stack, p)
+                      }
                     }
                   }
+                  if !suspended {
+                    row = row + 1
+                    col = cc1
+                    base = row * cols_n
+                  }
                 }
-                if !suspended {
-                  row = row + 1
-                  col = cc1
-                  base = row * cols_n
+                if suspended {
+                  break
                 }
+                pos = sheet.slot_next_owned[pos]
+                row = -1
               }
-              if suspended {
-                break
-              }
-              pos = sheet.slot_next_owned[pos]
-              row = -1
             }
           }
         }
@@ -1622,11 +1721,9 @@ fn sweep(
   let affected = sheet.sweep_affected
   if full {
     affected.clear()
-    for i in 0..<sheet.n {
-      match sheet.formulas[i] {
-        Some(_) => affected.push(i)
-        None => ()
-      }
+    let cells = sheet.installed_cells
+    for i in 0..<cells.length() {
+      affected.push(cells[i])
     }
     for i in 0..<affected.length() {
       sheet.seen[affected[i]] = gen
@@ -1635,7 +1732,10 @@ fn sweep(
     collect_affected(sheet, roots)
   }
   for k in 0..<affected.length() {
-    sheet.in_cycle[affected[k]] = false
+    let node = affected[k]
+    if sheet.in_cycle[node] {
+      set_cycle_flag(sheet, node, false)
+    }
   }
   let order = dfs_order(sheet, affected)
   for k in 0..<order.length() {
