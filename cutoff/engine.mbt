@@ -176,6 +176,17 @@ pub struct Sheet {
   priv slot_next_owned : Array[Int32]
   // Scratch list for `dependents_of` queries (not reentrant; cleared per call).
   priv query_slots : Array[Int32]
+  // Reusable sweep scratch arrays, cleared at the start of each sweep.
+  priv sweep_roots : Array[Int32]
+  priv sweep_affected : Array[Int32]
+  priv sweep_order : Array[Int32]
+  priv sweep_queue : Array[Int32]
+  priv sweep_stack : Array[Int32]
+  priv sweep_modes : Array[Int32]
+  priv sweep_poss : Array[Int32]
+  priv sweep_rows : Array[Int32]
+  priv sweep_cols : Array[Int32]
+  priv sweep_deps : Array[Int32]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -260,6 +271,16 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     ranges_tail: new_paged(n, -1),
     slot_next_owned: [],
     query_slots: [],
+    sweep_roots: [],
+    sweep_affected: [],
+    sweep_order: [],
+    sweep_queue: [],
+    sweep_stack: [],
+    sweep_modes: [],
+    sweep_poss: [],
+    sweep_rows: [],
+    sweep_cols: [],
+    sweep_deps: [],
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
@@ -1211,6 +1232,15 @@ pub fn ranges_overlapping(
 ///|
 fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
   let out : Array[Int32] = []
+  append_dependents(sheet, node, out)
+  out
+}
+
+///|
+/// Appends the direct dependents of `node` (forward edges, then rectangles) to
+/// `out` without allocating a per-node result array. Used by the sweep's BFS
+/// phases and by `dependents_of`.
+fn append_dependents(sheet : Sheet, node : Int32, out : Array[Int32]) -> Unit {
   match sheet.fwd[node] {
     Some(list) =>
       for k in 0..<list.length() {
@@ -1261,13 +1291,18 @@ fn dependents_of(sheet : Sheet, node : Int32) -> Array[Int32] {
       out.push(sheet.ranges[slots[k]].target)
     }
   }
-  out
 }
 
 ///|
-fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Array[Int32] {
-  let affected : Array[Int32] = []
-  let queue : Array[Int32] = []
+/// BFS from `roots` into the reusable `sweep_affected` / `sweep_queue`
+/// buffers; `dependents_of`-style walks append into `sweep_deps` instead of
+/// allocating a fresh array per visited node.
+fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
+  let affected = sheet.sweep_affected
+  let queue = sheet.sweep_queue
+  let deps = sheet.sweep_deps
+  affected.clear()
+  queue.clear()
   for i in 0..<roots.length() {
     let r = roots[i]
     if sheet.seen[r] != sheet.gen {
@@ -1280,7 +1315,10 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Array[Int32] {
     let node = queue[head]
     head = head + 1
     affected.push(node)
-    let deps = dependents_of(sheet, node)
+    if deps.length() > 0 {
+      deps.clear()
+    }
+    append_dependents(sheet, node, deps)
     for k in 0..<deps.length() {
       let d = deps[k]
       if sheet.seen[d] != sheet.gen {
@@ -1289,7 +1327,6 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Array[Int32] {
       }
     }
   }
-  affected
 }
 
 ///|
@@ -1314,7 +1351,9 @@ fn mark_cycle(sheet : Sheet, stack : Array[Int32], from : Int32) -> Unit {
 /// (a cell cannot observe `#PARSE!` from one precedent and `#CYCLE!` from another
 /// and pick a winner without inventing a rule).
 fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
-  let queue : Array[Int32] = []
+  let queue = sheet.sweep_queue
+  let deps = sheet.sweep_deps
+  queue.clear()
   for k in 0..<affected.length() {
     let node = affected[k]
     if sheet.in_cycle[node] {
@@ -1325,7 +1364,10 @@ fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
   while head < queue.length() {
     let node = queue[head]
     head = head + 1
-    let deps = dependents_of(sheet, node)
+    if deps.length() > 0 {
+      deps.clear()
+    }
+    append_dependents(sheet, node, deps)
     for k in 0..<deps.length() {
       let d = deps[k]
       if sheet.seen[d] == sheet.gen && !sheet.in_cycle[d] {
@@ -1338,8 +1380,10 @@ fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
 
 ///|
 fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
-  let order : Array[Int32] = []
-  let stack : Array[Int32] = []
+  let order = sheet.sweep_order
+  let stack = sheet.sweep_stack
+  order.clear()
+  stack.clear()
   // One cursor per stack level instead of a materialised `precedent_list`:
   // `modes` 0 reads `bwd[node]`, 1 walks the rectangles of `ranges_of[node]`.
   // In mode 1 `pos` is the rectangle index, `row`/`col` the next cell in
@@ -1347,10 +1391,14 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   // clamped once per rectangle and the index is `row * cols + col`, so the
   // per-cell work is the same seen/state checks the old DFS loop did — with no
   // Array[Int32] allocated or filled per visited node.
-  let modes : Array[Int32] = []
-  let poss : Array[Int32] = []
-  let rows_a : Array[Int32] = []
-  let cols_a : Array[Int32] = []
+  let modes = sheet.sweep_modes
+  let poss = sheet.sweep_poss
+  let rows_a = sheet.sweep_rows
+  let cols_a = sheet.sweep_cols
+  modes.clear()
+  poss.clear()
+  rows_a.clear()
+  cols_a.clear()
   let cols_n = sheet.cols
   let rows_n = sheet.rows
   for k in 0..<affected.length() {
@@ -1557,18 +1605,18 @@ fn sweep(
   for i in 0..<roots.length() {
     sheet.root_gen[roots[i]] = gen
   }
-  let affected = if full {
-    let all : Array[Int32] = []
+  let affected = sheet.sweep_affected
+  if full {
+    affected.clear()
     for i in 0..<sheet.n {
       match sheet.formulas[i] {
-        Some(_) => all.push(i)
+        Some(_) => affected.push(i)
         None => ()
       }
     }
-    for i in 0..<all.length() {
-      sheet.seen[all[i]] = gen
+    for i in 0..<affected.length() {
+      sheet.seen[affected[i]] = gen
     }
-    all
   } else {
     collect_affected(sheet, roots)
   }
@@ -1672,7 +1720,10 @@ fn set_cell_with(
     Some(i) => {
       let msg = install_cell(sheet, col, row, text)
       let pos = 0
-      sweep(sheet, [i], false, msg, pos, want_trace)
+      let roots = sheet.sweep_roots
+      roots.clear()
+      roots.push(i)
+      sweep(sheet, roots, false, msg, pos, want_trace)
     }
   }
 }
@@ -1710,7 +1761,8 @@ fn set_cells_with(
   edits : Array[(Int32, Int32, String)],
   want_trace : Bool,
 ) -> RecalcReport {
-  let roots : Array[Int32] = []
+  let roots = sheet.sweep_roots
+  roots.clear()
   let mut msg = ""
   for k in 0..<edits.length() {
     let e = edits[k]
@@ -1734,14 +1786,16 @@ fn set_cells_with(
 /// the UI compares an incremental edit against — the numbers come from the same
 /// engine, never from an estimate.
 pub fn recompute_all(sheet : Sheet) -> RecalcReport {
-  let roots : Array[Int32] = []
+  let roots = sheet.sweep_roots
+  roots.clear()
   sweep(sheet, roots, true, "", 0, true)
 }
 
 ///|
 /// `recompute_all` without keeping the per-cell trace.
 pub fn recompute_all_untraced(sheet : Sheet) -> RecalcReport {
-  let roots : Array[Int32] = []
+  let roots = sheet.sweep_roots
+  roots.clear()
   sweep(sheet, roots, true, "", 0, false)
 }
 

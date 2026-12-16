@@ -239,3 +239,10 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 - **`ranges_overlapping(sheet, col1, row1, col2, row2)`**：0.3.32 的列/行两级区间树补上公开的矩形交叠查询。查询矩形归一化并夹到表内；外层列树用 `c1 <= qc2 && max_c2 >= qc1` 剪枝，内层行树用 `r1 <= qr2 && max_end >= qr1` 剪枝；槽位来自活矩形，目标格按行主序排序去重。新基准 `ranges overlapping A1:A10 with 10000 rectangles`（11×1000 表、10000 条单行矩形）：**5.33 µs**，返回 100 个目标格；`range_index_wbtest.mbt` 覆盖跨列、多区间、空交与越界。
 - **删除 `SheetStats.tombstones`**：直接删除后该字段恒 0，0.3.33 从公开结构移除；`webui/view.mbt` 去掉墓碑显示分支，`sheet_stats` 只报告活矩形数、活跃列桶、最大桶、generation、累计重算。
 - 验证：125 测试（wasm-gc + js）、`bench.mjs --check` 五组计数、70 项冒烟全绿；`scripts/bench-gate.mjs --base a8fde2b --rounds 2` `GATE: ok`，最大 106%（`paste 2000 cells carrying the same formula`），其余 ≤105%，`dependents` 三基准 98%/96%/83%。
+
+## 0.3.34：sweep 暂存数组复用与 append_dependents
+
+- **sweep 暂存数组**：`collect_affected` / `dfs_order` / `propagate_cycles` / `sweep` 原先每次编辑都新分配 `affected`、`queue`、`order`、`stack`、`modes`/`poss`/`rows`/`cols`；现在这些都是 `Sheet` 上的私有 `sweep_*` 数组，每次开头 `clear()` 后复用容量。`set_cell_with` / `set_cells_with` / `recompute_all` / `recompute_all_untraced` 的根集合也放进 `sweep_roots`（单格编辑不再分配 `[i]`）。
+- **`append_dependents`**：`dependents_of` 拆成 append 版本 + 返回新数组的包装；`collect_affected` / `propagate_cycles` 的 BFS 改用 `sweep_deps`，不再为每个被访问节点分配结果数组；公开 `direct_dependents` / `dependents_of` 行为不变。
+- 验证：`scripts/bench-gate.mjs --base c821ae5 --rounds 2` `GATE: ok`，最大 113%（`install 2000 wide rectangle formulas (100 columns)`，2.09 → 2.37 ms；与本次改动无关的同机波动），其次 110%（`full recalculation of 2000 formulas`）；编辑路径：`edit a literal cell on a 400 x 250 sheet` 465.3 ns → 326.5 ns（70%）、`propagate along a 200-cell chain` 32.72 µs → 23.81 µs（73%）、`edit a cell on a sheet holding 2000 rectangles` 511.3 ns → 394.0 ns（77%）、`same-value edit under SUM(A1:A100)` 86%、`edit the only rectangle on a 100k-cell sheet` 90%。只读基准（`dependents` 三条、`ranges overlapping`、`a sheet holding 10000 rectangles`）91%–102%。
+- 边界：暂存数组随 `Sheet` 常驻（容量等于历史最大扫描规模），同一个 `Sheet` 不能重入 `sweep`；125 测试（wasm-gc + js）与 `bench.mjs --check` 不变。
