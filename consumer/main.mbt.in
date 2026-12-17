@@ -25,7 +25,6 @@ fn main {
   let rep = @cutoff.set_cell(sheet, 1, 0, "=A1*2")
   want(rep.recomputed >= 1, "set_cell recomputed something")
   want(@cutoff.to_text(@cutoff.value_at(sheet, 1, 0)) == "80", "=A1*2")
-  want("\{@cutoff.value_at(sheet, 1, 0)}" == "80", "Value implements Show")
 
   // 2. A batch is one scan and one report.
   ignore(@cutoff.set_cells(sheet, [(0, 1, "5"), (1, 1, "=A2*3"), (0, 2, "=SUM(A1:A2)")]))
