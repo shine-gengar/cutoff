@@ -130,9 +130,9 @@ jobs:
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -qF "## [0.3.38]" CHANGELOG.md
-          grep -q "0.3.38" docs/comparison.md
-          grep -q "0.3.38" docs/publishing.md
+          grep -qF "## [0.3.39]" CHANGELOG.md
+          grep -q "0.3.39" docs/comparison.md
+          grep -q "0.3.39" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)
