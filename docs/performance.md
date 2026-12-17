@@ -312,3 +312,24 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 把同一个值再敲一遍（`A1: "2" → "2"`）时 trace 是 `A1 root ... changed=no`，下游 B1 / C1 是 `cutoff`；原先 `stoppers_with` / `cutoff_reason` 只把 `input_changed && changed=false` 当停点，于是 C1 的 `cutoff_reason` 是 `None`。现在条件扩为 `(input_changed 或 root) && changed=false`：`cutoff_reason(C1)` → `stop=A1, steps=2`，`cutoff_reason(A1)` → `steps=0`，`trace_csv` / `report_json` 的 `stopped_by` 也指向 `A1`；root 值真变时仍 `None`。`Value` 新增 `pub impl Show for Value`（复用 `to_text`），`println(value)` 与字符串插值直接可用。
 
 - 验证：`cutoff/reason.mbt`、`cutoff/trace_report.mbt`、`cutoff/api.mbt`、`cutoff/value.mbt` 各补断言；测试 125 → 127（wasm-gc / js 各 127/127）。
+
+## 0.3.40：无矩形表的直边快路径与打包位直读
+
+0.3.38 的单格成本表把增量单格 ~115 ns 拆成 ~18 ns 求值 + sweep 排序/记账 + BFS/cutoff 检查。这一轮针对「无活矩形」的常见表（200 格链、5000 消费者、字面量编辑、批量粘贴）把固定开销往下压：
+
+- **BFS**：`collect_affected` 在 `col_tree.root < 0` 时不经过 `append_dependents` 与 `sweep_deps`，直接遍历 `fwd`；`gen` 与 `gen << 2` 提到循环外。
+- **DFS**：`dfs_order` 在 `live_ranges == 0` 时走新的 `dfs_order_direct`，只保留 `stack` / `poss` 两条游标栈（删掉 `modes`/`rows`/`cols` 与矩形分支）；有区间的表保留原路径。两条路径都直接读写 `sheet.seen` 的打包位（高比特代际、低两位 DFS 颜色），`state_of`/`set_state` 不再存在。
+- **sweep**：`cycle_count == 0` 时跳过每格 `in_cycle` 读取；`live_ranges` 提到循环外；无区间时在循环内直接检查 `bwd` 的 changed 位（不调 `any_precedent_changed`）；trace push 内联；`set_cell` / `set_cells` 只做一次 `idx_of`。
+
+| 基准（本机，0.3.39 vs 0.3.40 同轮交替两次取最好） | 0.3.39 | 0.3.40 | 比值 |
+|---|---:|---:|---:|
+| `edit a literal cell on a 400 x 250 sheet` | 150.4 ns | **111.8 ns** | **74%** |
+| `propagate along a 200-cell chain` | 25.21 µs | **20.10 µs** | **80%** |
+| `edit one input with 5000 consumers` | 579.9 µs | **369.1 µs** | **64%** |
+| `edit one input with 5000 consumers, untraced` | 521.8 µs | **347.9 µs** | **67%** |
+| `full recalculation of a 200-cell chain` | 16.02 µs | **11.59 µs** | **72%** |
+| `evaluate a 200-cell chain directly (no sweep)` | 3.74 µs | 3.74 µs | 100% |
+| `same-value edit under SUM(A1:A1000)` | 333 ns | 330 ns | 99% |
+| `full recalculation of 2000 formulas` | 228.6 µs | 236.1 µs | 103%（噪声内） |
+
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`evaluate direct` 不改动代码作为对照保持 100%，说明本机这一轮读数没有整体漂移。

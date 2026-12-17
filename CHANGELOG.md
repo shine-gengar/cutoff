@@ -4,7 +4,26 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.39` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.40` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.40] - 2026-12
+
+**改了什么**
+
+- **无矩形表的直边快路径**：`collect_affected` 在 `sheet.col_tree.root < 0`（表里没有活矩形）时直接沿 `fwd` 做 BFS，不再经过 `append_dependents` 与 `sweep_deps` 暂存数组；`dfs_order` 在 `live_ranges == 0` 时走新的 `dfs_order_direct`，只维护 `stack`/`poss` 两条游标栈，去掉 `modes`/`rows`/`cols` 与矩形扫描分支。有区间的表仍走原 `dfs_order`，语义与环处理不变。
+- **打包位直读**：`dfs_order_direct` 与 `dfs_order` 的区间路径都把 `gen` / `gen << 2` 提到循环外，直接用 `sheet.seen[p] >> 2` 与 `& 3` 读写代际与 DFS 颜色，删掉每次前驱边都读 `sheet.gen` 的 `state_of` / `set_state` 辅助函数；`sweep` 在 `cycle_count == 0` 时跳过每格的 `in_cycle[node]` 读取，`live_ranges` 也提到循环外。
+- **热点循环少一次函数调用**：无区间时 `sweep` 直接内联 `bwd` 的 changed 位检查，不再调用 `any_precedent_changed`；三个 `push_trace` 调用改为内联（`push_trace` 函数移除）；`set_cell_with` / `set_cells_with` 只做一次 `idx_of` 并调用新的 `install_cell_idx`（`install_cell` / `install_cell_cached` 保留给测试与 `load_cells`）。
+- 基准（本机同一轮，与 0.3.39 交替取两次中最好）：`edit a literal cell on a 400 x 250 sheet` **150.4 → 111.8 ns**（74%）、`propagate along a 200-cell chain` **25.21 → 20.10 µs**（80%）、`edit one input with 5000 consumers` **579.9 → 369.1 µs**（64%）、`edit one input with 5000 consumers, untraced` **521.8 → 347.9 µs**（67%）、`full recalculation of a 200-cell chain` **16.02 → 11.59 µs**（72%）；不变的 `evaluate a 200-cell chain directly (no sweep)` 100%、`same-value edit under SUM(A1:A1000)` 99%、`full recalculation of 2000 formulas` 103%（噪声内）。
+- 文档：`docs/validation.md` 第 40 条、`docs/performance.md` 0.3.40 节、`docs/adr/0008` 无矩形快路径、`docs/scope.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 0.3.38 的单格成本表里增量 ~115 ns/格 vs 全量 ~78 ns/格，差值来自 `collect_affected`、`dfs_order` 的游标/状态维护与 `any_precedent_changed`；这批基准（200 格链、5000 消费者、无区间的字面量/粘贴）都没有矩形，但原路径仍为每格推 4 条矩形游标栈、每条前驱边两次读 `seen` 并调用 `state_of`，BFS 每节点经 `append_dependents` 与 `sweep_deps`。
+
+**代价 / 边界**
+
+- `dfs_order_direct` 只覆盖 `live_ranges == 0`；有区间的表继续走原 `dfs_order`（仍做了 hoist 与直接位读）。`state_of`/`set_state` 移除，打包位语义不变（`seen` 高比特代际、低两位 DFS 颜色）。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数与 70 项冒烟不变；bundle 重新打包。
 
 ## [0.3.39] - 2026-12
 
