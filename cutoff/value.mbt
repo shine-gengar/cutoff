@@ -152,6 +152,13 @@ pub fn to_text(v : Value) -> String {
 }
 
 ///|
+/// `println(value)` and string interpolation print the same text the grid
+/// shows (`to_text`), so a consumer does not have to unwrap `Value` by hand.
+pub impl Show for Value with fn output(self, logger) {
+  logger.write_string(to_text(self))
+}
+
+///|
 /// JSON has no literal for NaN or infinity, so non-finite numbers are emitted
 /// as null and the UI renders them as NaN.
 fn num_json(x : Double) -> String {
@@ -189,4 +196,7 @@ test "value_eq and json" {
   assert_eq(value_json(VNum(2.5)), "{\"t\":\"num\",\"v\":2.5}")
   assert_eq(to_text(VBlank), "")
   assert_eq(to_text(VErr(ERef)), "#REF!")
+  assert_eq("\{VNum(2.5)}", "2.5")
+  assert_eq("\{VBlank}", "")
+  assert_eq("\{VErr(ERef)}", "#REF!")
 }

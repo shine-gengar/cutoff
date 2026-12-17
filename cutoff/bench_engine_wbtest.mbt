@@ -47,9 +47,10 @@ test "bench: install 2000 rectangle formulas" (b : @bench.T) {
 
 ///|
 test "bench: open a 400 x 250 sheet" (b : @bench.T) {
-  // `new_sheet` allocates seven arrays of n cells: this is what a 100k-cell
-  // workbook pays before anything is edited, and what the paste bench used to
-  // hide inside its closure.
+  // `new_sheet` allocates six dense n-cell columns (values, formulas, texts,
+  // seen, in_cycle, root_gen) plus page tables for the sparse dependency
+  // indexes: this is what a 100k-cell workbook pays before anything is edited,
+  // and what the paste bench used to hide inside its closure.
   b.bench(fn() { ignore(new_sheet(400, 250)) })
 }
 

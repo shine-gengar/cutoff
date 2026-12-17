@@ -1,6 +1,6 @@
 # 0011 · 传播报告就是那次 sweep 的 trace，不是第二遍遍历
 
-- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议；0.3.11 让 `full` 报告不再被读成停点；0.3.12 让 trace 上限自报（`trace_rows` / `trace_truncated`）；0.3.13 把另一半因果补上：`error_source` 回答「这个错误从哪来」，环上时连带环路）
+- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议；0.3.11 让 `full` 报告不再被读成停点；0.3.12 让 trace 上限自报（`trace_rows` / `trace_truncated`）；0.3.13 把另一半因果补上：`error_source` 回答「这个错误从哪来」，环上时连带环路；0.3.39 把同值写回的 `root`（`changed=false`）也算停点，`stopped_by` / `cutoff_reason` 同一条件）
 - 影响：`cutoff/trace_report.mbt`、`cutoff/reason.mbt`（新增）、`cmd/cutoff`（`--trace`）、`webui/`（「传播报告」与「为什么」面板、回放）
 
 ## 背景
@@ -17,9 +17,9 @@
 
 - `why` 是 `trace_why_name` 的输出，页面、JSON 与文件因此说同一种话；
 - `changed` 是 `changed_cells` 的成员关系，不是根据值的猜测；
-- `stopped_by` 是停点：一行 `input_changed` 加 `changed=no` 就是 cutoff 本身（这一格重算了、答案没变），下面那些 `cutoff` 行写的就是它的地址。
+- `stopped_by` 是停点：一行 `input_changed` 加 `changed=no`（或同值写回时 `root` 加 `changed=no`）就是 cutoff 本身（这一格重算了、答案没变），下面那些 `cutoff` 行写的就是它的地址。
 
-`cutoff_reason(sheet, report, col, row)` 把同一份数据变成结构化答案（停点、公式、值、隔几跳）：停点是 trace 里 `input_changed && changed=false` 的格子，沿 `trace_edges` 反向走最近的一个；不是第二套求值，也不猜。
+`cutoff_reason(sheet, report, col, row)` 把同一份数据变成结构化答案（停点、公式、值、隔几跳）：停点是 trace 里 `(input_changed 或 root) && changed=false` 的格子，沿 `trace_edges` 反向走最近的一个；不是第二套求值，也不猜。
 
 **带表头。** `csv_from_sheet` 与 `slice_csv` 都不带表头，因为它们导出的是**工作簿**，要能被重新载入；传播报告不是工作簿，它要能被一个没读过这份代码的人打开，所以第一行写列名。
 

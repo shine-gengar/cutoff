@@ -501,7 +501,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.38"
+  "0.3.39"
 }
 
 ///|
@@ -526,6 +526,13 @@ test "api roundtrip" {
   assert_true(why.contains("\"stopped\":true"))
   assert_true(why.contains("\"stop\":\"C1\""))
   assert_true(why.contains("\"steps\":1"))
+  // Typing the same value back leaves the root unchanged; the skipped cells
+  // below it name that root as the stop, not a missing reason.
+  ignore(api("set\t0\t0\t5"))
+  let same = api("why\t3\t0")
+  assert_true(same.contains("\"stopped\":true"))
+  assert_true(same.contains("\"stop\":\"A1\""))
+  assert_true(same.contains("\"steps\":2"))
   let trace = api("trace")
   assert_true(trace.contains("\"kind\":\"trace\""))
   assert_true(trace.contains("D1,cutoff"))

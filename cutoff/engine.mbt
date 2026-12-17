@@ -197,9 +197,13 @@ pub struct Sheet {
   // `SUM(range)` skips all-blank pages: a sparse column sums without touching
   // every blank cell.
   priv value_page_nonblank : Array[Int32]
+  // `seen` packs the sweep generation (high bits) and the DFS colour (low two
+  // bits: 0 = affected but unvisited, 1 = on the path, 2 = finished), so a
+  // sheet does not need a separate `state` array. `changed_gen` is folded into
+  // `root_gen` below: packing removes two n-cell arrays from `new_sheet`
+  // without turning hot single-word reads into paged lookups (paging them
+  // pushed propagation / 5000-consumer edits to 120-143% on bench-gate).
   seen : Array[Int32]
-  state : Array[Int32]
-  changed_gen : Array[Int32]
   // Per-column watermark of the rows whose value changed in this generation:
   // `changed_col_stamp[c] == gen` means `changed_row_min[c]..changed_row_max[c]`
   // brackets every changed row in column `c`. `any_precedent_changed` answers a
@@ -216,6 +220,9 @@ pub struct Sheet {
   priv aff_row_min : Array[Int32]
   priv aff_row_max : Array[Int32]
   in_cycle : Array[Bool]
+  // `root_gen` packs the sweep generation (high bits) with two flags: bit 0 =
+  // root of this sweep, bit 1 = value changed this sweep. One word answers
+  // both questions, and `new_sheet` allocates one fewer n-cell array.
   root_gen : Array[Int32]
   mut gen : Int32
   mut total_recomputes : Int32
@@ -304,8 +311,6 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     installed_cells: [],
     value_page_nonblank: Array::make((n + PAGED_PAGE - 1) / PAGED_PAGE, 0),
     seen: Array::make(n, 0),
-    state: Array::make(n, 0),
-    changed_gen: Array::make(n, 0),
     changed_col_stamp: Array::make(c, 0),
     changed_row_min: Array::make(c, 0),
     changed_row_max: Array::make(c, -1),
@@ -1138,18 +1143,19 @@ fn install_cell_with(
 
 ///|
 fn state_of(sheet : Sheet, i : Int32) -> Int32 {
-  // 0 = untouched in this generation, 1 = on the DFS path, 2 = finished.
-  let s = sheet.state[i] - sheet.gen * 4
-  if s < 0 || s > 2 {
-    0
+  // `seen` high bits hold the generation, low two bits the DFS state:
+  // 0 = affected but unvisited, 1 = on the DFS path, 2 = finished.
+  let v = sheet.seen[i]
+  if v >> 2 == sheet.gen {
+    v & 3
   } else {
-    s
+    0
   }
 }
 
 ///|
 fn set_state(sheet : Sheet, i : Int32, s : Int32) -> Unit {
-  sheet.state[i] = sheet.gen * 4 + s
+  sheet.seen[i] = (sheet.gen << 2) | s
 }
 
 ///|
@@ -1343,8 +1349,8 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
   queue.clear()
   for i in 0..<roots.length() {
     let r = roots[i]
-    if sheet.seen[r] != sheet.gen {
-      sheet.seen[r] = sheet.gen
+    if sheet.seen[r] >> 2 != sheet.gen {
+      sheet.seen[r] = sheet.gen << 2
       queue.push(r)
     }
   }
@@ -1359,8 +1365,8 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
     append_dependents(sheet, node, deps)
     for k in 0..<deps.length() {
       let d = deps[k]
-      if sheet.seen[d] != sheet.gen {
-        sheet.seen[d] = sheet.gen
+      if sheet.seen[d] >> 2 != sheet.gen {
+        sheet.seen[d] = sheet.gen << 2
         queue.push(d)
       }
     }
@@ -1440,7 +1446,7 @@ fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
     append_dependents(sheet, node, deps)
     for k in 0..<deps.length() {
       let d = deps[k]
-      if sheet.seen[d] == sheet.gen && !sheet.in_cycle[d] {
+      if sheet.seen[d] >> 2 == sheet.gen && !sheet.in_cycle[d] {
         set_cycle_flag(sheet, d, true)
         queue.push(d)
       }
@@ -1497,7 +1503,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
             while pos < list.length() {
               let p = list[pos]
               pos = pos + 1
-              if sheet.seen[p] != sheet.gen {
+              if sheet.seen[p] >> 2 != sheet.gen {
                 // Precedent outside the sweep keeps its previous cycle status;
                 // a still-cyclic precedent contaminates this node.
                 if sheet.in_cycle[p] {
@@ -1602,7 +1608,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                   while !suspended && col <= cc2 {
                     let p = base + col
                     col = col + 1
-                    if sheet.seen[p] != sheet.gen {
+                    if sheet.seen[p] >> 2 != sheet.gen {
                       if sheet.in_cycle[p] {
                         set_cycle_flag(sheet, node, true)
                       }
@@ -1664,7 +1670,8 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
   match sheet.bwd[node] {
     Some(list) =>
       for k in 0..<list.length() {
-        if sheet.changed_gen[list[k]] == sheet.gen {
+        let flags = sheet.root_gen[list[k]]
+        if flags >> 2 == sheet.gen && (flags & 2) != 0 {
           return true
         }
       }
@@ -1728,7 +1735,7 @@ fn sweep(
     trace_on: want_trace,
   }
   for i in 0..<roots.length() {
-    sheet.root_gen[roots[i]] = gen
+    sheet.root_gen[roots[i]] = (gen << 2) | 1
   }
   let affected = sheet.sweep_affected
   if full {
@@ -1738,7 +1745,7 @@ fn sweep(
       affected.push(cells[i])
     }
     for i in 0..<affected.length() {
-      sheet.seen[affected[i]] = gen
+      sheet.seen[affected[i]] = gen << 2
     }
   } else {
     collect_affected(sheet, roots)
@@ -1755,7 +1762,8 @@ fn sweep(
   for k in 0..<order.length() {
     let node = order[k]
     let in_cycle = sheet.in_cycle[node]
-    let is_root = sheet.root_gen[node] == gen
+    let flags = sheet.root_gen[node]
+    let is_root = flags >> 2 == gen && (flags & 1) != 0
     let mut must = is_root || full || in_cycle
     if !must {
       must = any_precedent_changed(sheet, node)
@@ -1799,7 +1807,11 @@ fn sweep(
         let page = node / PAGED_PAGE
         sheet.value_page_nonblank[page] = sheet.value_page_nonblank[page] - 1
       }
-      sheet.changed_gen[node] = gen
+      if flags >> 2 == gen {
+        sheet.root_gen[node] = flags | 2
+      } else {
+        sheet.root_gen[node] = (gen << 2) | 2
+      }
       if sheet.live_ranges > 0 {
         let col = node % sheet.cols
         let row = node / sheet.cols

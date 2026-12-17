@@ -43,7 +43,7 @@
 | --- | --- | --- |
 | xlsx 读写 | `sheetsentry`、`mbtexcel` 已经把文件格式那段做掉了，本项目碰了只会两边都做不好 | 不做 |
 | Excel 语义完整度（498 函数） | `mooncalc` 在那条路上，42 个函数已经够把「调度」讲清楚 | 不做 |
-| bundle minify | 实测 minify 只再省约 10 KB 传输（Pages 已经 gzip，711 KB → 89 KB），代价是引入构建依赖、并丢掉「产物就是编译器输出」这个卖点 | 首屏预算成为约束时 |
+| bundle minify | 实测 minify 只再省约 10 KB 传输（Pages 已经 gzip，712 KB → 89 KB），代价是引入构建依赖、并丢掉「产物就是编译器输出」这个卖点 | 首屏预算成为约束时 |
 | 在 CI 里自动发布 | 需要把 credentials 放进 GitHub Secret，多一条能拿令牌的流水线 | 一年发多次时 |
 | 迭代计算（环的数值解） | 本项目的环语义是「向下游污染」，这是与朴素实现对拍能成立的前提；改掉会破坏这条不变量 | 作为可选模式单独加 |
 | 移动端布局 | 窄屏会自动减列（最少 4 列），但它不是移动端产品 | 不做 |
@@ -54,7 +54,7 @@
 - **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人用过它；
 - **区间索引是列/行两级区间树**：矩形只存一次、点查询 `direct_dependents` 与矩形交叠查询 `ranges_overlapping` 都走树剪枝、删除直接释放槽位；只覆盖轴对齐矩形查询，任意非轴对齐/几何查询不在公开 API 里（[ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) / [ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
 - **42 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 / 0.2.0 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
-- **首屏字节数没有优化**：`ui.mjs` 711 KB（gzip 后 89 KB），没有 minify，理由见上表。
+- **首屏字节数没有优化**：`ui.mjs` 712 KB（gzip 后 89 KB），没有 minify，理由见上表。
 
 ## 五、下一步（按性价比）
 
@@ -63,7 +63,7 @@
 | 上一版写的 | 现在 |
 | --- | --- |
 | 1. 跨实现对拍 | **做完了**：6000 次求值同时交给本引擎与 `buguoshixc/mooncalc@0.5.0`，一致率 93.6%，七条修正直接来自这里（[`docs/interop.md`](interop.md)，CI 的 `interop` job 每次重跑）；给评审的那一份是 `web/interop.html` |
-| 2. 验证记录 | **做完了**：37 条，每条写症状 / 谁先抓到 / 现在由谁守着，其中 7 条（12–18）来自上一行那次对拍，第 20 条是「检查自己写错了期望」，第 21 条来自 0.1.8 新函数的第二语料，第 22 条来自第三语料（`AND`/`OR` 里的空格子，随 0.2.1 发布），第 23–24 条是「我把 `>0` 判据里空文本的胜负判反了」以及据此改掉的数字文本判据，第 25 条是「基准自己打架」暴露的压缩路径（随 0.3.2 发布），第 26 条是命名区间在「求值过程」里没有步骤（随 0.3.4 发布），第 27 条是对拍页 C 类那一行停在 0.3.1 之前（本轮逐条重跑最小复现抓到），第 28 条是整表重算被读成传播停点，第 29 条是改名 / 删名后回放没被关掉（两条都随 0.3.11 发布），第 30 条是 trace 上限被静默截断（随 0.3.12 发布），第 32 条是 JS 协议层的两个平方级循环（随 0.3.13 发布），第 33 条是区间被物化两次（随 0.3.22 发布），第 34 条是解析缓存与 trace_csv（随 0.3.23 发布），第 35 条是 HTML 报告转义（随 0.3.25 发布），第 36 条是分页范围过大导致的性能回归（随 0.3.28 发布），第 37 条是 0.3.36 的矩形水位剪枝在 CI bench-gate 上把 `edit a literal cell on a 400 x 250 sheet` 推到 115%（跳过无环 `in_cycle` 复位后回落；随 0.3.36/0.3.37 发布）（[`docs/validation.md`](validation.md)） |
+| 2. 验证记录 | **做完了**：39 条，每条写症状 / 谁先抓到 / 现在由谁守着，其中 7 条（12–18）来自上一行那次对拍，第 20 条是「检查自己写错了期望」，第 21 条来自 0.1.8 新函数的第二语料，第 22 条来自第三语料（`AND`/`OR` 里的空格子，随 0.2.1 发布），第 23–24 条是「我把 `>0` 判据里空文本的胜负判反了」以及据此改掉的数字文本判据，第 25 条是「基准自己打架」暴露的压缩路径（随 0.3.2 发布），第 26 条是命名区间在「求值过程」里没有步骤（随 0.3.4 发布），第 27 条是对拍页 C 类那一行停在 0.3.1 之前（本轮逐条重跑最小复现抓到），第 28 条是整表重算被读成传播停点，第 29 条是改名 / 删名后回放没被关掉（两条都随 0.3.11 发布），第 30 条是 trace 上限被静默截断（随 0.3.12 发布），第 32 条是 JS 协议层的两个平方级循环（随 0.3.13 发布），第 33 条是区间被物化两次（随 0.3.22 发布），第 34 条是解析缓存与 trace_csv（随 0.3.23 发布），第 35 条是 HTML 报告转义（随 0.3.25 发布），第 36 条是分页范围过大导致的性能回归（随 0.3.28 发布），第 37 条是 0.3.36 的矩形水位剪枝在 CI bench-gate 上把 `edit a literal cell on a 400 x 250 sheet` 推到 115%（跳过无环 `in_cycle` 复位后回落；随 0.3.36/0.3.37 发布），第 38 条是同值写回的 root 停点与 Value 的 Show（随 0.3.39 发布），第 39 条是建表两条 per-cell 戳列合并与 bench-gate 挂到 main push（随 0.3.39 发布）（[`docs/validation.md`](validation.md)） |
 | 3. 交互的响应 | **做完了**：首屏、每次渲染、滚动期间的帧间隔、框选都上了标题；`Ctrl+C` 复制 TSV、`Ctrl+V` 粘贴一块、拖右下角手柄填充、`Shift`+方向键延展、`Delete` 清一整块；粘贴、填充与整块撤销由 `ui smoke` 九条新断言守着 |
 
 真正还没做的，按我现在的判断排序：
@@ -84,6 +84,7 @@
 - **trace 上限不再沉默（0.3.12）**：trace 有 512 格上限，之前超过就静默截断——`report_json` 会说 `visited=6016` 而 `nodes` 只有 512，读的人无从知道手里是整次扫描还是它的前缀。现在 `trace_rows` / `trace_truncated` 把这件事变成可读的字段（`why` 与 `trace` 也各带这两列），CLI 在 CSV 后补一句「trace kept 512 of 6016 visited cells」，页面的日志与 toast 写「6016 格（trace 留前 512 格）」，「为什么」面板对不在前缀里的格子直说「这一格不在其中」而不猜；引擎用例、`api roundtrip` 与浏览器断言各一条守着。
 - **错误的另一半因果（0.3.13）**：`cutoff_reason` 只解释「被跳过」，不解释「这个值为什么是错的」。`error_source(sheet, col, row)` 沿前驱边往上走，回答三件事：这个错误是这一格自己算出来的、还是从上游哪一格传来的（隔几跳）、那个源头是不是在环上（在的话连环一起给出，`B2 → C2 → B2`）。不依赖 trace——它读的是图，所以刚编辑完、上游根本不在本次扫描里也能回答；`cutoff_api` 里是 `cause` 命令，面板在「为什么」里直接写成一句话。同一版把 JS 协议层的两处平方级循环改掉（`report_json` 的边过滤、`cutoff_reason` 的停点表），单格查询 0.77 → 0.06 ms（[`docs/validation.md`](validation.md) 第 32 条）；新增 `visited` 等于闭包的随机断言（116 个测试）。
 - **列水位早停（0.3.21）**：外部性能分析量出 `any_precedent_changed` 对一个 1000 格的范围每次按键扫 10.5 ns/格（`SUM(A1:A1000)` 的早停检查 11.7 µs）。按列维护本代变化行水位后，范围判断是 O(宽)：`moon bench cutoff` 的同值编辑 28.4 → 22.4 µs（100 格版 3.7 → 3.2 µs）。顺带把 `paste 2000` / `install 2000` 两条基准里的 `new_sheet` 拆出去单独计（建表 3.2 ms、粘贴 1.96 ms），不再把分配算进编辑。
+- **扫掠戳列合并、同值写回停点与 Value 的 Show（0.3.39）**：`Sheet.state` / `changed_gen` 合并进 `seen` / `root_gen`（`seen` 高比特存代际、低两位 DFS 颜色；`root_gen` 高比特存代际、bit0 root、bit1 changed），`new_sheet` 少分配两条 n 格数组；`open a 400 x 250 sheet` 本机单跑 **1.58 → 1.23–1.40 ms**（wasm-gc）、**2.36 → 1.83 ms**（默认 js），bench-gate 同轮 **84%**（1.65 → 1.38 ms；先试的 `Paged` 版在热路径逐边查页退化 120–143%，未采用）；`stoppers_with` / `cutoff_reason` 把同值写回的 `root && changed=false` 也算停点（`stop=A1, steps=2`，`stopped_by=A1`）；`Value` 实现 `Show`（复用 `to_text`）；`bench-gate` 也跑 main 的 push（失败仅 `::warning::`）；测试 125 → 127。
 - **稀疏 SUM 页跳过、单格成本拆分与 nightly（0.3.38）**：`Sheet.value_page_nonblank`（每 256 格一页）只在空白↔非空切换时更新；`eval_formula` 对顶层表内 `SUM(单一区域)` 走 `sum_range_sheet`，单列跳空页、多列跳空行；其余/越界回退 `eval_ast`。新基准 `SUM over 1000 mostly blank cells under a changed literal` **3.63 → 0.807 µs**（22%，4.5×）、`change a literal cell under SUM(A1:A1000)` **3.86 → 3.30 µs**（85%）；新增 `full recalculation of a 200-cell chain` / `evaluate a 200-cell chain directly (no sweep)` 并在 `docs/performance.md` 写单格成本表（增量 ~116 ns/格、全量 ~78 ns/格、只求值 ~18 ns/格；增量贵 48% 来自 BFS/cutoff 而非依赖重建）；`convergence_wbtest` 加 `#skip` 的 50,000 种子 nightly 测试与 `.github/workflows/nightly.yml`；`CHANGELOG.md` 顶部补版本冻结说明。公开 API 无变化。
 - **单格求值快速路径与无区间/无环短路（0.3.37）**：`read_cell` 去掉每次引用求值的除法与 Option，`arith` 走 `(VNum,VNum)` 快速路径，`SUM` 走专用 `sum_args`（不建 `Acc`）；`live_ranges == 0` 时 `dfs_order` 跳过 mode 1 与 `any_precedent_changed` 直接返回，`cycle_count == 0` 时跳过 `propagate_cycles`，`sweep` 只在有区间时更新变化水位。bench-gate（base 0.3.36 `a1f6faa`）`GATE: ok`；`edit one input with 5000 consumers` **843.52 → 723.55 µs**（86%）、untraced **851.07 → 688.30 µs**（81%）、`propagate along a 200-cell chain` **38.04 → 33.18 µs**（87%）、`change a literal cell under SUM(A1:A1000)` **8.75 → 5.63 µs**（64%）、`SUMIF` 84%。同时 `docs/validation.md` 补第 37 条并更新 `docs/scope.md` 的过时首屏大小（`ui.mjs` 705 KB / gzip 88 KB）。
 - **DFS 矩形扫描按受影响行水位剪枝与全量重算跳过空槽（0.3.36）**：`Sheet` 新增按列受影响行水位（`aff_col_stamp` / `aff_row_min` / `aff_row_max`，首次遇矩形时惰性构建）与 `cycle_count`（`set_cycle_flag` 统一维护）；无环时 `dfs_order` 矩形扫描只扫受影响行与矩形行区间，没有受影响格直接跳过矩形，有环时回退逐格扫描；`install_cell_with` 维护 `installed_cells`，`recompute_all` 不再全表扫描空槽。bench-gate（base 0.3.35 `a075780`）`GATE: ok`；`same-value edit under SUM(A1:A1000)` **5.23 µs → 271.8 ns**（5%）、`change a literal cell under SUM(A1:A1000)` **10.49 → 5.44 µs**（52%）、`SUMIFS` **28.27 → 14.78 µs**（52%）、`PRODUCT` **7.48 → 2.55 µs**（34%）、`full recalculation of 2000 formulas` **375.14 → 258.91 µs**（69%）。

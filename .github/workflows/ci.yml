@@ -124,8 +124,8 @@ jobs:
           grep -q "42 个函数" README.md
           grep -q "42 个函数" docs/comparison.md
           grep -q "42 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "125 个测试" README.md
-          grep -q "125 个测试" docs/onepager.md
+          grep -q "127 个测试" README.md
+          grep -q "127 个测试" docs/onepager.md
           grep -q "70 项" README.md
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
@@ -218,15 +218,17 @@ jobs:
           moon add shine-gengar/cutoff
           moon run --target wasm-gc .
 
-  # Timing regression gate: compares the engine benchmark suite on the pull
-  # request head against its base commit in the same job and on the same
-  # runner (the base is checked out into a temporary git worktree), so machine
-  # speed cancels out. Any benchmark whose best-of-2 mean is more than 15%
-  # slower on HEAD fails. Doc/script-only pull requests exit early because no
-  # file under cutoff/ changed.
+  # Timing regression gate: compares the engine benchmark suite on the tested
+  # commit against its base in the same job and on the same runner (the base is
+  # checked out into a temporary git worktree), so machine speed cancels out.
+  # Any benchmark whose best-of-2 mean is more than 15% slower fails the gate.
+  # On pull requests the gate fails the run; on pushes to main it only warns
+  # (the same code measured twice can still jitter), so a perf commit that
+  # went straight to main still leaves a visible warning instead of passing
+  # unseen. Doc/script-only pushes exit early because no file under cutoff/
+  # changed.
   bench-gate:
     name: bench timing gate (ubuntu-latest)
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -236,6 +238,18 @@ jobs:
       - name: Install MoonBit toolchain
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
 
-      - name: compare engine benchmarks with the pull request base
+      - name: compare engine benchmarks with the base commit
+        id: gate
+        continue-on-error: ${{ github.event_name == 'push' }}
         run: |
-          node scripts/bench-gate.mjs --base "${{ github.event.pull_request.base.sha }}" --tolerance 0.15 --rounds 2
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          node scripts/bench-gate.mjs --base "$base" --tolerance 0.15 --rounds 2
+
+      - name: warn when a push to main regressed (do not fail the run)
+        if: github.event_name == 'push' && steps.gate.outcome == 'failure'
+        run: |
+          echo "::warning::bench timing gate regressed on push to main (base=${{ github.event.before }}); see the gate log above"

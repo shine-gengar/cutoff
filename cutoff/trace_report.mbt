@@ -188,3 +188,19 @@ test "a trace that hits the cap is marked, not passed off as the sweep" {
   }
   assert_true(cutoff_reason(sheet, report, 1, 519) is None)
 }
+
+///|
+test "a same-value edit names the root as the stop in the trace" {
+  let sheet = new_sheet(3, 1)
+  ignore(set_cell(sheet, 0, 0, "2"))
+  ignore(set_cell(sheet, 1, 0, "=A1-A1+5"))
+  ignore(set_cell(sheet, 2, 0, "=B1*2"))
+  let report = set_cell(sheet, 0, 0, "2")
+  assert_eq(
+    trace_csv(sheet, report),
+    "cell,why,value,text,changed,stopped_by\n" +
+    "A1,root,2,2,no,A1\n" +
+    "B1,cutoff,5,=A1-A1+5,no,A1\n" +
+    "C1,cutoff,10,=B1*2,no,A1\n",
+  )
+}

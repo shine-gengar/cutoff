@@ -77,7 +77,13 @@ fn stoppers_with(
   }
   let stops : Array[Int32] = []
   for entry in report.trace {
-    if entry.why is TInput && !changed.get_or_default(entry.cell, false) {
+    // A root that recomputed and kept its value is a stop too: typing the same
+    // value back leaves the root unchanged and cuts its whole downstream off.
+    let is_stop = match entry.why {
+      TInput | TRoot => true
+      _ => false
+    }
+    if is_stop && !changed.get_or_default(entry.cell, false) {
       stops.push(entry.cell)
     }
   }
@@ -119,10 +125,12 @@ fn why_of(report : RecalcReport, cell : Int32) -> TraceWhy? {
 ///|
 /// Why `(col, row)` was skipped, or `None` when it was not a cutoff.
 ///
-/// A cell that recomputed and kept its value is itself the stop (`steps = 0`);
-/// a cell below it reports the nearest such cell and the number of edges to it.
-/// Roots, cycles and cells outside the sweep return `None`: they were not
-/// stopped by an unchanged input, and saying otherwise would be a story.
+/// A cell that recomputed and kept its value is itself the stop (`steps = 0`) —
+/// an `input_changed` cell or the edited root when the same value is typed
+/// back. A cell below it reports the nearest such cell and the number of edges
+/// to it. A root whose value changed, cycles, and cells outside the sweep
+/// return `None`: they were not stopped by an unchanged value, and saying
+/// otherwise would be a story.
 pub fn cutoff_reason(
   sheet : Sheet,
   report : RecalcReport,
@@ -142,6 +150,13 @@ pub fn cutoff_reason(
   // stop that never happened.
   if report.full {
     return None
+  }
+  if why is TRoot {
+    // Editing a cell to its current value recomputes the root and keeps its
+    // value; that is the same stop as an unchanged `input_changed` cell, with
+    // the root as the stop cell. A root that changed is the trigger, not a stop.
+    let changed = report.changed_cells.contains(cell)
+    return if changed { None } else { Some(reason_at(sheet, cell, 0)) }
   }
   if why is TInput {
     let changed = report.changed_cells.contains(cell)
@@ -169,12 +184,16 @@ pub fn cutoff_reason(
         }
         seen[p] = true
         match why_of(report, p) {
-          Some(TInput) =>
-            if !report.changed_cells.contains(p) && (best < 0 || p < best) {
-              best = p
+          Some(w) =>
+            match w {
+              TInput | TRoot =>
+                if !report.changed_cells.contains(p) && (best < 0 || p < best) {
+                  best = p
+                }
+              TCutoff => next.push(p)
+              _ => ()
             }
-          Some(TCutoff) => next.push(p)
-          _ => ()
+          None => ()
         }
       }
     }
@@ -265,5 +284,42 @@ test "a tie between two stops goes to the smaller cell" {
       assert_eq(reason.steps, 2)
     }
     None => fail("E1 should name B1")
+  }
+}
+
+///|
+test "typing the same value back still names the root as the stop" {
+  let sheet = new_sheet(4, 1)
+  ignore(set_cell(sheet, 0, 0, "2"))
+  ignore(set_cell(sheet, 1, 0, "=A1-A1+5"))
+  ignore(set_cell(sheet, 2, 0, "=B1*2"))
+  let report = set_cell(sheet, 0, 0, "2")
+  assert_eq(report.recomputed, 1)
+  assert_eq(report.skipped, 2)
+  assert_eq(report.changed, 0)
+  // The root recomputed and kept its value; it is the stop (steps = 0).
+  match cutoff_reason(sheet, report, 0, 0) {
+    Some(reason) => {
+      assert_eq((reason.col, reason.row), (0, 0))
+      assert_eq(reason.value, "2")
+      assert_eq(reason.steps, 0)
+    }
+    None => fail("A1 should be the stop")
+  }
+  // B1 and C1 were skipped; they name the root at 1 and 2 hops.
+  match cutoff_reason(sheet, report, 1, 0) {
+    Some(reason) => {
+      assert_eq((reason.col, reason.row), (0, 0))
+      assert_eq(reason.steps, 1)
+    }
+    None => fail("B1 should name A1")
+  }
+  match cutoff_reason(sheet, report, 2, 0) {
+    Some(reason) => {
+      assert_eq((reason.col, reason.row), (0, 0))
+      assert_eq(reason.value, "2")
+      assert_eq(reason.steps, 2)
+    }
+    None => fail("C1 should name A1")
   }
 }
