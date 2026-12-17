@@ -121,6 +121,9 @@ test "PRODUCT multiplies and skips what SUM skips" {
   // No numeric argument at all is 0, matching Excel rather than an empty product.
   want_num(sheet, "=PRODUCT()", 0.0)
   want_num(sheet, "=PRODUCT(A4)", 0.0)
+  want_num(sheet, "=ABS(-5)", 5.0)
+  want_num(sheet, "=ABS(A1)", 1.0)
+  want_err(sheet, "=ABS(\"x\")", EType)
 }
 
 ///|

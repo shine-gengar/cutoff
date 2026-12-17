@@ -102,7 +102,7 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 - `Sheet` 多 10 个私有 `Array[Int32]` 字段（空表不分配，首次用到才增长）；`sweep_affected` / `sweep_order` 在一次 `sweep` 结束后仍保留容量（历史最大受影响集合的大小），这是用一点常驻内存换零分配。
 - 暂存数组不可重入：同一个 `Sheet` 上不能并发/嵌套跑两次 `sweep`（引擎本来就单线程，公开 API 没有嵌套回调）；`direct_dependents` / `dependents_of` 仍返回新数组。
-- 测试 125 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变；[ADR-0008](adr/0008-known-limits-and-where-to-change.md) 记了这条边界。
+- 测试 125 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变；[ADR-0008](docs/adr/0008-known-limits-and-where-to-change.md) 记了这条边界。
 
 ## [0.3.33] - 2026-12
 

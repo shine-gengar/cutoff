@@ -16,7 +16,7 @@
 | 公式语言 42 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 本期从 26 个加到 42 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER、CHOOSE/FIND/SUBSTITUTE/SQRT，每一个都进对拍语料 |
 | CSV 的 BOM 与裸 CR | `cutoff/csv.mbt`、`csv_wbtest.mbt` | Excel 导出的文件与老 Mac 换行不再被静默吃掉 |
 | 与朴素实现逐格对拍 | `cutoff/oracle.mbt`、`diff_wbtest.mbt` | 语料现在也会生成 SUMIF 与 LEFT，覆盖新函数的依赖边 |
-| `moon bench` 六个场景 | `cutoff/bench_engine_wbtest.mbt` | 不需要 Node 就能复现性能数字，CI 每次跑 |
+| `moon bench` 33 个场景 | `cutoff/bench_engine_wbtest.mbt` | 不需要 Node 就能复现性能数字，CI 每次跑 |
 | 增量渲染 | `webui/view.mbt`、`scripts/ui-smoke.mjs` | 10 万格改一格只写 1 个节点（之前 3000 个） |
 | 粘贴与拖拽填充 | `webui/main.mbt` 的 `paste_block` / `fill_to`、`cutoff/refs.mbt` 的 `shift_formula` | 一块粘贴或一次填充 = 一次扫描、一条撤销记录；公式的相对引用随位移平移 |
 | 公式求值过程 | `cutoff/explain.mbt`、`webui/view.mbt` 的 `steps_html` | 一个公式拆成子表达式 + 每个的值；区间写「（区间）」而不是给它编一个值 |
