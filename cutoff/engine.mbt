@@ -1059,7 +1059,7 @@ fn install_cell_cached(
   row : Int32,
   text : String,
 ) -> String {
-  install_cell_with(sheet, col, row, text, true)
+  install_cell(sheet, col, row, text)
 }
 
 ///|
@@ -1074,6 +1074,16 @@ fn install_cell_with(
     Some(i) => i
     None => return ""
   }
+  install_cell_idx(sheet, idx, text, cache)
+}
+
+///|
+fn install_cell_idx(
+  sheet : Sheet,
+  idx : Int32,
+  text : String,
+  cache : Bool,
+) -> String {
   clear_deps(sheet, idx)
   if sheet.formulas[idx] is None {
     sheet.installed_cells.push(idx)
@@ -1139,23 +1149,6 @@ fn install_cell_with(
       ""
     }
   }
-}
-
-///|
-fn state_of(sheet : Sheet, i : Int32) -> Int32 {
-  // `seen` high bits hold the generation, low two bits the DFS state:
-  // 0 = affected but unvisited, 1 = on the DFS path, 2 = finished.
-  let v = sheet.seen[i]
-  if v >> 2 == sheet.gen {
-    v & 3
-  } else {
-    0
-  }
-}
-
-///|
-fn set_state(sheet : Sheet, i : Int32, s : Int32) -> Unit {
-  sheet.seen[i] = (sheet.gen << 2) | s
 }
 
 ///|
@@ -1344,30 +1337,53 @@ fn append_dependents(sheet : Sheet, node : Int32, out : Array[Int32]) -> Unit {
 fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
   let affected = sheet.sweep_affected
   let queue = sheet.sweep_queue
-  let deps = sheet.sweep_deps
+  let gen = sheet.gen
+  let tag = gen << 2
   affected.clear()
   queue.clear()
   for i in 0..<roots.length() {
     let r = roots[i]
-    if sheet.seen[r] >> 2 != sheet.gen {
-      sheet.seen[r] = sheet.gen << 2
+    if sheet.seen[r] >> 2 != gen {
+      sheet.seen[r] = tag
       queue.push(r)
     }
   }
   let mut head = 0
-  while head < queue.length() {
-    let node = queue[head]
-    head = head + 1
-    affected.push(node)
-    if deps.length() > 0 {
-      deps.clear()
+  if sheet.col_tree.root < 0 {
+    // No rectangles live in this sheet: the BFS only walks direct forward
+    // edges, so skip `append_dependents` and the `sweep_deps` scratch array.
+    while head < queue.length() {
+      let node = queue[head]
+      head = head + 1
+      affected.push(node)
+      match sheet.fwd[node] {
+        Some(list) =>
+          for k in 0..<list.length() {
+            let d = list[k]
+            if sheet.seen[d] >> 2 != gen {
+              sheet.seen[d] = tag
+              queue.push(d)
+            }
+          }
+        None => ()
+      }
     }
-    append_dependents(sheet, node, deps)
-    for k in 0..<deps.length() {
-      let d = deps[k]
-      if sheet.seen[d] >> 2 != sheet.gen {
-        sheet.seen[d] = sheet.gen << 2
-        queue.push(d)
+  } else {
+    let deps = sheet.sweep_deps
+    while head < queue.length() {
+      let node = queue[head]
+      head = head + 1
+      affected.push(node)
+      if deps.length() > 0 {
+        deps.clear()
+      }
+      append_dependents(sheet, node, deps)
+      for k in 0..<deps.length() {
+        let d = deps[k]
+        if sheet.seen[d] >> 2 != gen {
+          sheet.seen[d] = tag
+          queue.push(d)
+        }
       }
     }
   }
@@ -1455,7 +1471,78 @@ fn propagate_cycles(sheet : Sheet, affected : Array[Int32]) -> Unit {
 }
 
 ///|
+/// DFS postorder for a sheet with no live rectangles: rectangle cursors are
+/// unnecessary, so this keeps only `stack` / `poss` and reads the packed
+/// `seen` word directly (generation and DFS colour in one array).
+fn dfs_order_direct(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
+  let order = sheet.sweep_order
+  let stack = sheet.sweep_stack
+  let poss = sheet.sweep_poss
+  order.clear()
+  stack.clear()
+  poss.clear()
+  let gen = sheet.gen
+  let tag = gen << 2
+  for k in 0..<affected.length() {
+    let start = affected[k]
+    let sv = sheet.seen[start]
+    if sv >> 2 == gen && (sv & 3) != 0 {
+      continue
+    }
+    stack.push(start)
+    poss.push(0)
+    sheet.seen[start] = tag | 1
+    while stack.length() > 0 {
+      let top = stack.length() - 1
+      let node = stack[top]
+      let mut pos = poss[top]
+      let mut suspended = false
+      match sheet.bwd[node] {
+        Some(list) =>
+          while pos < list.length() {
+            let p = list[pos]
+            pos = pos + 1
+            let pv = sheet.seen[p]
+            if pv >> 2 != gen {
+              if sheet.in_cycle[p] {
+                set_cycle_flag(sheet, node, true)
+              }
+            } else {
+              let s = pv & 3
+              if s == 0 {
+                poss[top] = pos
+                stack.push(p)
+                poss.push(0)
+                sheet.seen[p] = tag | 1
+                suspended = true
+                break
+              } else if s == 1 {
+                mark_cycle(sheet, stack, p)
+              }
+            }
+          }
+        None => ()
+      }
+      if suspended {
+        continue
+      }
+      sheet.seen[node] = tag | 2
+      order.push(node)
+      ignore(stack.pop())
+      ignore(poss.pop())
+    }
+  }
+  if sheet.cycle_count > 0 {
+    propagate_cycles(sheet, affected)
+  }
+  order
+}
+
+///|
 fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
+  if sheet.live_ranges == 0 {
+    return dfs_order_direct(sheet, affected)
+  }
   let order = sheet.sweep_order
   let stack = sheet.sweep_stack
   order.clear()
@@ -1477,10 +1564,13 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   cols_a.clear()
   let cols_n = sheet.cols
   let rows_n = sheet.rows
+  let gen = sheet.gen
+  let tag = gen << 2
   let mut aff_built = false
   for k in 0..<affected.length() {
     let start = affected[k]
-    if state_of(sheet, start) != 0 {
+    let sv = sheet.seen[start]
+    if sv >> 2 == gen && (sv & 3) != 0 {
       continue
     }
     stack.push(start)
@@ -1488,7 +1578,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
     poss.push(0)
     rows_a.push(0)
     cols_a.push(0)
-    set_state(sheet, start, 1)
+    sheet.seen[start] = tag | 1
     while stack.length() > 0 {
       let top = stack.length() - 1
       let node = stack[top]
@@ -1503,14 +1593,15 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
             while pos < list.length() {
               let p = list[pos]
               pos = pos + 1
-              if sheet.seen[p] >> 2 != sheet.gen {
+              let pv = sheet.seen[p]
+              if pv >> 2 != gen {
                 // Precedent outside the sweep keeps its previous cycle status;
                 // a still-cyclic precedent contaminates this node.
                 if sheet.in_cycle[p] {
                   set_cycle_flag(sheet, node, true)
                 }
               } else {
-                let s = state_of(sheet, p)
+                let s = pv & 3
                 if s == 0 {
                   modes[top] = 0
                   poss[top] = pos
@@ -1519,7 +1610,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                   poss.push(0)
                   rows_a.push(0)
                   cols_a.push(0)
-                  set_state(sheet, p, 1)
+                  sheet.seen[p] = tag | 1
                   suspended = true
                   break
                 } else if s == 1 {
@@ -1608,12 +1699,13 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                   while !suspended && col <= cc2 {
                     let p = base + col
                     col = col + 1
-                    if sheet.seen[p] >> 2 != sheet.gen {
+                    let pv = sheet.seen[p]
+                    if pv >> 2 != gen {
                       if sheet.in_cycle[p] {
                         set_cycle_flag(sheet, node, true)
                       }
                     } else {
-                      let s = state_of(sheet, p)
+                      let s = pv & 3
                       if s == 0 {
                         modes[top] = 1
                         poss[top] = pos
@@ -1624,7 +1716,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                         poss.push(0)
                         rows_a.push(0)
                         cols_a.push(0)
-                        set_state(sheet, p, 1)
+                        sheet.seen[p] = tag | 1
                         suspended = true
                       } else if s == 1 {
                         mark_cycle(sheet, stack, p)
@@ -1650,7 +1742,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
           continue
         }
       }
-      set_state(sheet, node, 2)
+      sheet.seen[node] = tag | 2
       order.push(node)
       ignore(stack.pop())
       ignore(modes.pop())
@@ -1699,13 +1791,6 @@ fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
     rid = sheet.slot_next_owned[rid]
   }
   false
-}
-
-///|
-fn push_trace(report : RecalcReport, cell : Int32, why : TraceWhy) -> Unit {
-  if report.trace_on && report.trace.length() < TRACE_CAP {
-    report.trace.push(TraceEntry::{ cell, why, })
-  }
 }
 
 ///|
@@ -1759,18 +1844,38 @@ fn sweep(
     }
   }
   let order = dfs_order(sheet, affected)
+  let has_cycles = sheet.cycle_count > 0
+  let has_ranges = sheet.live_ranges > 0
   for k in 0..<order.length() {
     let node = order[k]
-    let in_cycle = sheet.in_cycle[node]
+    let in_cycle = if has_cycles { sheet.in_cycle[node] } else { false }
     let flags = sheet.root_gen[node]
     let is_root = flags >> 2 == gen && (flags & 1) != 0
     let mut must = is_root || full || in_cycle
     if !must {
-      must = any_precedent_changed(sheet, node)
+      if has_ranges {
+        must = any_precedent_changed(sheet, node)
+      } else {
+        match sheet.bwd[node] {
+          Some(list) => {
+            let mut k = 0
+            while !must && k < list.length() {
+              let pf = sheet.root_gen[list[k]]
+              if pf >> 2 == gen && (pf & 2) != 0 {
+                must = true
+              }
+              k = k + 1
+            }
+          }
+          None => ()
+        }
+      }
     }
     if !must {
       report.skipped = report.skipped + 1
-      push_trace(report, node, TCutoff)
+      if report.trace_on && report.trace.length() < TRACE_CAP {
+        report.trace.push(TraceEntry::{ cell: node, why: TCutoff, })
+      }
       continue
     }
     let old = sheet.values[node]
@@ -1792,11 +1897,10 @@ fn sweep(
     sheet.total_recomputes = sheet.total_recomputes + 1
     if in_cycle {
       report.cycles = report.cycles + 1
-      push_trace(report, node, TCycle)
-    } else if is_root {
-      push_trace(report, node, TRoot)
-    } else {
-      push_trace(report, node, TInput)
+    }
+    if report.trace_on && report.trace.length() < TRACE_CAP {
+      let why = if in_cycle { TCycle } else if is_root { TRoot } else { TInput }
+      report.trace.push(TraceEntry::{ cell: node, why, })
     }
     if !value_eq(old, fresh) {
       sheet.values[node] = fresh
@@ -1812,7 +1916,7 @@ fn sweep(
       } else {
         sheet.root_gen[node] = (gen << 2) | 2
       }
-      if sheet.live_ranges > 0 {
+      if has_ranges {
         let col = node % sheet.cols
         let row = node / sheet.cols
         if sheet.changed_col_stamp[col] != gen {
@@ -1873,7 +1977,7 @@ fn set_cell_with(
   match idx_of(sheet, col, row) {
     None => empty_report()
     Some(i) => {
-      let msg = install_cell(sheet, col, row, text)
+      let msg = install_cell_idx(sheet, i, text, true)
       let pos = 0
       let roots = sheet.sweep_roots
       roots.clear()
@@ -1921,12 +2025,14 @@ fn set_cells_with(
   let mut msg = ""
   for k in 0..<edits.length() {
     let e = edits[k]
-    let m = install_cell_cached(sheet, e.0, e.1, e.2)
-    if m.length() > 0 && msg.length() == 0 {
-      msg = m
-    }
     match idx_of(sheet, e.0, e.1) {
-      Some(i) => roots.push(i)
+      Some(i) => {
+        let m = install_cell_idx(sheet, i, e.2, true)
+        if m.length() > 0 && msg.length() == 0 {
+          msg = m
+        }
+        roots.push(i)
+      }
       None => ()
     }
   }
