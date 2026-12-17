@@ -333,3 +333,4 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 | `full recalculation of 2000 formulas` | 228.6 µs | 236.1 µs | 103%（噪声内） |
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`evaluate direct` 不改动代码作为对照保持 100%，说明本机这一轮读数没有整体漂移。
+- CI bench-gate（PR #52）首跑除 `full recalculation of 2000 formulas` 报 125%（本地交替探针是 103%，重跑后 7/7 全绿，其余 32 项首跑即 ok，改动项 64–80%）外全部通过；该条记为 runner 噪声。
