@@ -4,6 +4,29 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
+> **版本说明（2026-12）**：`0.3.17`–`0.3.38` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.38] - 2026-12
+
+**改了什么**
+
+- **稀疏 SUM 跳过空页**：`Sheet` 维护 `value_page_nonblank`（`values` 每 256 格一页的非空格计数，只在值在空白/非空之间切换时更新）。`sweep` 通过 `eval_formula` 对顶层且落在表内的 `SUM(range)` 走 `sum_range_sheet`：单列按页跳转（整页为空直接跳到下一页首行），多列先跳过整行全页为空的页；其余公式与越界范围仍走 `eval_ast`（保留首个错误按行主序的语义）。新基准 `SUM over 1000 mostly blank cells under a changed literal`：3.63 µs → **0.807 µs**（22%）；`change a literal cell under SUM(A1:A1000)` 3.86 → **3.30 µs**（85%）。
+- **单格成本拆分微基准**：新增 `full recalculation of a 200-cell chain` 与 `evaluate a 200-cell chain directly (no sweep)`；`docs/performance.md` 写进 200 格链同轮成本表（增量 ~116 ns/格、全量 ~78 ns/格、只求值 ~18 ns/格）并说明增量与全量的差值来自 `collect_affected` BFS 与 `any_precedent_changed`，不是依赖重建——`clear_deps` 只在编辑根的 `install_cell_with` 调用，传播中的重算不拆装依赖边。
+- **50,000 种子 nightly 收敛测试**：`convergence_wbtest.mbt` 增加一条 `#skip` 的 50,000 序列测试（默认 `moon test` 仍 125 条不计它），新增 `.github/workflows/nightly.yml`（schedule + workflow_dispatch）用 `--include-skipped` 运行；本机运行 126 条（含 nightly）4.8 s 全绿。
+- **版本说明**：`CHANGELOG.md` 顶部补「0.3.17–0.3.38 同一轮性能/验证迭代 + 0.3.x 公开 API 冻结」说明，减少 Releases 页的 churn 误读。
+- 文档：`docs/performance.md` 0.3.38 节与单格成本拆分表、`docs/scope.md`、`docs/adr/0008`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 稀疏列求和是表格常见形状：全空格和全数字一样逐格 dispatch；页级非空计数让空页 O(1) 跳过（4.5×）。补上「只求值、不 sweep」的微基准后，200 格链的 ~116 ns/格可拆成 ~18 ns 求值 + ~60 ns sweep 排序/记账 + 其余 BFS/cutoff 检查，后续优化有基线。
+
+**代价 / 边界**
+
+- `value_page_nonblank` 只在 `sweep` 写值处维护（`Sheet.values` 唯一写入口）；每 256 格多一个 Int32 计数。`sum_range_sheet` 只覆盖顶层、单 `SUM(单一区域)`、表内的情况，错误/越界/嵌套表达式回退 `eval_ast`，语义由 125 测试 + 差分/收敛/fuzz 守住。
+- 单列页跳转按 `idx / 256` 推进行；`cols > 256` 时仍正确（`next_r <= r` 时退化为逐行），只是页面内可能只有少数行。
+- 50,000 种子测试默认 `#skip`，CI 不增加耗时；需要 `--include-skipped` 或 nightly workflow。
+- 公开 API 无变化（新增字段为 `priv`），bundle 重新打包，测试默认 125 条、`bench.mjs --check` 五组计数不变。
+
 ## [0.3.37] - 2026-12
 
 **改了什么**

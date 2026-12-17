@@ -424,3 +424,56 @@ test "bench: ranges overlapping A1:A10 with 10000 rectangles" (b : @bench.T) {
   ignore(recompute_all(sheet))
   b.bench(fn() { ignore(ranges_overlapping(sheet, 0, 0, 0, 9)) })
 }
+
+///|
+test "bench: full recalculation of a 200-cell chain" (b : @bench.T) {
+  let sheet = new_sheet(4, 200)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  for r in 1..<200 {
+    ignore(set_cell(sheet, 0, r, "=A\{r}+1"))
+  }
+  b.bench(fn() { ignore(recompute_all(sheet)) })
+}
+
+///|
+test "bench: evaluate a 200-cell chain directly (no sweep)" (b : @bench.T) {
+  let sheet = new_sheet(4, 200)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  for r in 1..<200 {
+    ignore(set_cell(sheet, 0, r, "=A\{r}+1"))
+  }
+  ignore(recompute_all(sheet))
+  let asts : Array[Ast] = []
+  for r in 1..<200 {
+    match sheet.formulas[r * 4] {
+      Some(ast) => asts.push(ast)
+      None => ()
+    }
+  }
+  let values = sheet.values
+  let cols = sheet.cols
+  let dummy : Array[Value] = [VBlank]
+  b.bench(fn() {
+    let mut acc = 0.0
+    for i in 0..<asts.length() {
+      match eval_ast(asts[i], values, cols) {
+        VNum(x) => acc = acc + x
+        _ => ()
+      }
+    }
+    dummy[0] = VNum(acc)
+  })
+}
+
+///|
+test "bench: SUM over 1000 mostly blank cells under a changed literal" (
+  b : @bench.T,
+) {
+  let sheet = new_sheet(2, 1001)
+  ignore(set_cell(sheet, 1, 0, "=SUM(A1:A1000)"))
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "0" } else { "1" }))
+  })
+}

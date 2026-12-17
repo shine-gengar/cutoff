@@ -14,6 +14,7 @@
 | 每次 sweep 与安装的临时数组常驻在 `Sheet` 上 | 0.3.34 起 `collect_affected` / `dfs_order` / `propagate_cycles` / `sweep` 复用 `sweep_*` 暂存数组（每次开头 `clear()`），BFS 用 `append_dependents` 写入 `sweep_deps`；0.3.35 起 `install_cell_with` 复用 `install_cells_scratch` / `install_rects_scratch` 且 `ALit` / `AOmitted` 跳过 `collect_refs`，单格安装也走 parse memo；`direct_dependents` 公开查询仍返回新数组 | 同一个 `Sheet` 不能重入/并发跑 `sweep` 或安装；暂存容量保留历史最大值 |
 | `dfs_order` 矩形扫描用受影响行水位剪枝 | 0.3.36 起无环（`cycle_count == 0`）时按列水位只扫受影响行与矩形相交的区间，没有受影响格则跳过整个矩形；有环时回退逐格扫描保留旧环污染检查。全量重算只走 `installed_cells`（顺序按安装顺序，公式集合与值不变） | 水位是过近似（同列 min..max），多个受影响格分散时会多扫中间行；有环时退回 O(面积) |
 | 单格求值与无区间/无环短路 | 0.3.37 起 `read_cell` 用 `row*cols+col < values.length()` 代替除法+Option（假定 `values` 为矩形），`arith` 有 `(VNum,VNum)` 快速路径，`SUM` 走 `sum_args`；`live_ranges == 0` 跳过 range 查询/水位，`cycle_count == 0` 跳过 `propagate_cycles` | `values` 长度必须是 `cols` 的整数倍（`Sheet` 恒满足）；有区间/有环时仍走完整路径 |
+| 稀疏范围求值的页级非空计数 | 0.3.38 起 `Sheet.value_page_nonblank`（每 256 格一页）只在值空白↔非空切换时更新；`eval_formula` 对顶层表内 `SUM(单一区域)` 走 `sum_range_sheet`（单列跳空页、多列跳空行），其余/越界回退 `eval_ast` | 只覆盖顶层 `SUM(单一区域)`；非空页里的空白格仍逐格检查；`values` 仍是密集 `Array[Value]` |
 | 一张表最多 262144 格 | `new_sheet` 统一夹紧，页面、导入、恢复都受约束 | 调 `MAX_CELLS`；注意九个平行数组的内存是 9 × n |
 | 公式语言是收敛的子集 | 42 个函数、`A1:B3` 区间、7 类错误，无绝对引用/命名区域/数组公式 | 语义越窄，差分对拍越容易做干净。加函数要先想「朴素实现怎么写」 |
 | `^` 的指数限定为整数且 \|n\| ≤ 64 | 避免大指数把 double 打到 Inf 后被当成普通值 | `eval.mbt` 的幂运算分支 |

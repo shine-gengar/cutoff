@@ -129,3 +129,44 @@ test "differential: 100,000 edits against the naive oracle" {
     msg="\{mismatches} edits diverged from the oracle",
   )
 }
+
+///|
+#skip("nightly only: moon test --target wasm-gc cutoff --include-skipped")
+test "convergence: 50,000 deterministic edit sequences match a full recomputation" {
+  let cols = 4
+  let rows = 4
+  let mut seed = 1
+  let mut mismatches = 0
+  while seed <= 50000 {
+    let (texts, ops) = gen_corpus(cols, rows, seed, 3)
+    let sheet = new_sheet(cols, rows)
+    let cells : Array[(Int32, Int32, String)] = []
+    for i in 0..<texts.length() {
+      cells.push((i % cols, i / cols, texts[i]))
+    }
+    ignore(load_cells(sheet, cells))
+    ignore(recompute_all(sheet))
+    for op in ops {
+      ignore(set_cell(sheet, op.0, op.1, op.2))
+    }
+    let before : Array[Value] = Array::make(sheet.n, VBlank)
+    for i in 0..<sheet.n {
+      before[i] = sheet.values[i]
+    }
+    ignore(recompute_all(sheet))
+    for i in 0..<sheet.n {
+      if !value_eq(before[i], sheet.values[i]) {
+        println(
+          "CONVERGENCE MISMATCH seed=\{seed} cell=\{cell_name(i % cols, i / cols)} incremental=\{value_json(before[i])} full=\{value_json(sheet.values[i])}",
+        )
+        mismatches = mismatches + 1
+        break
+      }
+    }
+    seed = seed + 1
+  }
+  assert_true(
+    mismatches == 0,
+    msg="\{mismatches} sequences diverged after recompute_all",
+  )
+}

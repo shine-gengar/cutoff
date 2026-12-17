@@ -267,3 +267,22 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 - **无区间/无环短路**：`live_ranges == 0` 时 `dfs_order` 跳过 mode 1 的 `ranges_head` 查询与矩形循环、`any_precedent_changed` 在直接引用后直接返回 false；`cycle_count == 0` 时跳过 `propagate_cycles`；`sweep` 只在 `live_ranges > 0` 时更新按列变化水位（省掉变化格的 `%`/`/`）。
 - 验证：`scripts/bench-gate.mjs --base a1f6faa --rounds 2` `GATE: ok`，无退化（最大 105%，ns 级 `dependents` 噪声）；`edit one input with 5000 consumers` 843.52 → 723.55 µs（86%）、untraced 851.07 → 688.30 µs（81%）、`propagate along a 200-cell chain` 38.04 → 33.18 µs（87%）、`change a literal cell under SUM(A1:A1000)` 8.75 → 5.63 µs（64%）、`change a literal cell under SUMIF over A1:A1000` 12.05 → 10.16 µs（84%）；`edit a literal cell on a 400 x 250 sheet` 94%、`paste 2000` 93%、`full recalculation of 2000 formulas` 102%。
 - 文档：`docs/validation.md` 第 37 条（PR #44 CI bench-gate 抓到 literal edit 115%，跳过无环复位后回到 104%）；`docs/scope.md` `ui.mjs` 过时大小 582 KB / gzip 71 KB → 705 KB / gzip 88 KB，验证记录 36 → 37 条。125 测试（wasm-gc + js）与 `bench.mjs --check` 不变。
+
+## 0.3.38：稀疏 SUM 页跳过、单格成本拆分与 nightly 收敛
+
+### 200 格链单格成本（同机同轮 `moon bench cutoff`，ns/格）
+
+| 路径 | 一次耗时 | 每格 |
+|---|---:|---:|
+| 增量编辑 `propagate along a 200-cell chain` | 22.8–23.5 µs | **115–117 ns** |
+| 同一 200 格链全量重算 `full recalculation of a 200-cell chain` | 15.4–15.8 µs | **77–79 ns** |
+| 只求值 `evaluate a 200-cell chain directly (no sweep)` | 3.53–3.67 µs（199 格） | **18 ns** |
+
+增量单格比全量贵约 48%–50%，差值来自增量路径的 `collect_affected` BFS 与逐格 `any_precedent_changed` 检查，**不是依赖重建**：`clear_deps` 只在编辑根的 `install_cell_with` 调用（`set_cell` / `set_cells` / 名字重装），传播中重算的格子公式未变、不碰依赖边。只求值的 ~18 ns/格是剩余下限；后续动 `value_eq` 比较或存储布局前先对照这张表。
+
+### 稀疏 SUM
+
+- **页级非空计数**：`Sheet.value_page_nonblank`（每 256 格一页）只在值空白↔非空切换时更新；`eval_formula` 对顶层表内 `SUM(单一区域)` 走 `sum_range_sheet`：单列按页跳过空页（整页计数为 0 时直接跳到下一页首行），多列跳过整行覆盖页全空的页；其余与越界回退 `eval_ast`，首个错误保持行主序。
+- 基准（与 0.3.37 交替两轮取最好）：`SUM over 1000 mostly blank cells under a changed literal` **3.63 µs → 0.807 µs**（22%，4.5×）、`change a literal cell under SUM(A1:A1000)` **3.86 → 3.30 µs**（85%）；`propagate` / `full 200-chain` / `evaluate direct` 分别 103% / 98% / 104%（同机噪声）。
+- **50,000 种子 nightly**：`convergence_wbtest.mbt` 新增 `#skip` 的 50,000 序列测试（默认 125 测试不变），`.github/workflows/nightly.yml` 用 `--include-skipped` 运行；本机 `moon test --target wasm-gc cutoff --include-skipped` 126/126 通过，4.8 s。
+- **版本说明**：见 `CHANGELOG.md` 顶部（0.3.17–0.3.38 同一轮性能/验证迭代；0.3.x 公开 API 冻结）。

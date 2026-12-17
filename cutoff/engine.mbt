@@ -193,6 +193,10 @@ pub struct Sheet {
   // Cells whose `formulas` slot has ever been set (it never returns to None).
   // `recompute_all` walks this list instead of scanning all `n` cells.
   priv installed_cells : Array[Int32]
+  // Count of non-blank values per 256-cell page of `values`. A top-level
+  // `SUM(range)` skips all-blank pages: a sparse column sums without touching
+  // every blank cell.
+  priv value_page_nonblank : Array[Int32]
   seen : Array[Int32]
   state : Array[Int32]
   changed_gen : Array[Int32]
@@ -298,6 +302,7 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     install_cells_scratch: [],
     install_rects_scratch: [],
     installed_cells: [],
+    value_page_nonblank: Array::make((n + PAGED_PAGE - 1) / PAGED_PAGE, 0),
     seen: Array::make(n, 0),
     state: Array::make(n, 0),
     changed_gen: Array::make(n, 0),
@@ -1765,7 +1770,13 @@ fn sweep(
       VErr(ECycle)
     } else {
       match sheet.formulas[node] {
-        Some(ast) => eval_ast(ast, sheet.values, sheet.cols)
+        Some(ast) =>
+          match ast {
+            ALit(v) => v
+            AOmitted => VNum(0.0)
+            ACall(_, _) => eval_formula(sheet, ast)
+            _ => eval_ast(ast, sheet.values, sheet.cols)
+          }
         None => VBlank
       }
     }
@@ -1781,6 +1792,13 @@ fn sweep(
     }
     if !value_eq(old, fresh) {
       sheet.values[node] = fresh
+      if old is VBlank {
+        let page = node / PAGED_PAGE
+        sheet.value_page_nonblank[page] = sheet.value_page_nonblank[page] + 1
+      } else if fresh is VBlank {
+        let page = node / PAGED_PAGE
+        sheet.value_page_nonblank[page] = sheet.value_page_nonblank[page] - 1
+      }
       sheet.changed_gen[node] = gen
       if sheet.live_ranges > 0 {
         let col = node % sheet.cols
@@ -2499,4 +2517,110 @@ test "engine range dependency index" {
   let report = set_cell(sheet, 0, 2, "100")
   assert_true(value_eq(value_at(sheet, 1, 0), VNum(112.0)))
   assert_eq(report.visited, 2)
+}
+
+///|
+/// Evaluates a formula during a sweep. A top-level in-bounds `SUM(range)`
+/// uses the per-page non-blank counters to skip all-blank pages; everything
+/// else (and out-of-bounds ranges, whose first-error order matters) falls back
+/// to `eval_ast`.
+fn eval_formula(sheet : Sheet, ast : Ast) -> Value {
+  match ast {
+    ACall(name, args) =>
+      if name == "SUM" && args.length() == 1 {
+        match args[0] {
+          ARange(c1, r1, c2, r2) => eval_sum_range(sheet, ast, c1, r1, c2, r2)
+          _ => eval_ast(ast, sheet.values, sheet.cols)
+        }
+      } else {
+        eval_ast(ast, sheet.values, sheet.cols)
+      }
+    _ => eval_ast(ast, sheet.values, sheet.cols)
+  }
+}
+
+///|
+fn eval_sum_range(
+  sheet : Sheet,
+  ast : Ast,
+  c1 : Int32,
+  r1 : Int32,
+  c2 : Int32,
+  r2 : Int32,
+) -> Value {
+  let lo_c = if c1 < c2 { c1 } else { c2 }
+  let hi_c = if c1 < c2 { c2 } else { c1 }
+  let lo_r = if r1 < r2 { r1 } else { r2 }
+  let hi_r = if r1 < r2 { r2 } else { r1 }
+  if lo_c < 0 || lo_r < 0 || hi_c >= sheet.cols || hi_r >= sheet.rows {
+    eval_ast(ast, sheet.values, sheet.cols)
+  } else {
+    sum_range_sheet(sheet, lo_c, hi_c, lo_r, hi_r)
+  }
+}
+
+///|
+fn sum_range_sheet(
+  sheet : Sheet,
+  lo_c : Int32,
+  hi_c : Int32,
+  lo_r : Int32,
+  hi_r : Int32,
+) -> Value {
+  let cols = sheet.cols
+  let values = sheet.values
+  let pages = sheet.value_page_nonblank
+  let mut sum = 0.0
+  if lo_c == hi_c {
+    // Single column: jump over whole pages with no non-blank value.
+    let mut r = lo_r
+    while r <= hi_r {
+      let idx = r * cols + lo_c
+      let page = idx / PAGED_PAGE
+      if pages[page] == 0 {
+        let next_idx = (page + 1) * PAGED_PAGE - lo_c
+        let mut next_r = (next_idx + cols - 1) / cols
+        if next_r <= r {
+          next_r = r + 1
+        }
+        r = next_r
+      } else {
+        match values[idx] {
+          VNum(x) => sum = sum + x
+          VErr(e) => return VErr(e)
+          _ => ()
+        }
+        r = r + 1
+      }
+    }
+  } else {
+    let mut r = lo_r
+    while r <= hi_r {
+      let base = r * cols
+      let p0 = (base + lo_c) / PAGED_PAGE
+      let p1 = (base + hi_c) / PAGED_PAGE
+      let mut blank_row = true
+      let mut p = p0
+      while p <= p1 {
+        if pages[p] != 0 {
+          blank_row = false
+          break
+        }
+        p = p + 1
+      }
+      if !blank_row {
+        let mut c = lo_c
+        while c <= hi_c {
+          match values[base + c] {
+            VNum(x) => sum = sum + x
+            VErr(e) => return VErr(e)
+            _ => ()
+          }
+          c = c + 1
+        }
+      }
+      r = r + 1
+    }
+  }
+  VNum(sum)
 }
