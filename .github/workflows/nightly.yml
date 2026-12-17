@@ -1,0 +1,25 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+jobs:
+  convergence-50000:
+    name: convergence 50,000 seeds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        id: moonbit
+        continue-on-error: true
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Install MoonBit toolchain (retry once)
+        if: steps.moonbit.outcome == 'failure'
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: convergence with the skipped 50,000-seed test included
+        run: moon test --target wasm-gc cutoff --include-skipped
