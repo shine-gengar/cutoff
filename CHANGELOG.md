@@ -4,7 +4,30 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.38` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.39` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.39] - 2026-12
+
+**改了什么**
+
+- **扫掠戳列合并**：`Sheet.state` 折进 `seen` 的低两位（高比特存代际号），`Sheet.changed_gen` 折进 `root_gen` 的第 1 位（第 0 位仍是 root 标记）。`new_sheet` 少分配两条 n 格 `Array[Int32]`（10 万格少清零 800 KB），热路径仍是一维数组直接下标（位移/掩码代替第二组数组）。先按评审建议把两列改成 256 格/页的 `Paged`，实测逐边查页在 5000 消费者、200 格链传播、同值 SUM 上把 bench-gate 推到 120–143%，于是改成打包；`open a 400 x 250 sheet` 本机 1.58 → 1.23–1.40 ms（wasm-gc，单跑）、2.36 → 1.83 ms（默认 js），`bench-gate` 同轮 84%（1.65 → 1.38 ms）。
+- **同值写回的停点**：`stoppers_with` 与 `cutoff_reason` 的停点条件由 `input_changed && changed=false` 扩为 `(input_changed 或 root) && changed=false`。把同一个值再敲一遍时 trace 是 `A1 root changed=no` + 下游 `cutoff`；现在 `cutoff_reason(C1)` 给出 `stop=A1, steps=2`、`cutoff_reason(A1)` 给出 `steps=0`，`trace_csv` / `report_json` 的 `stopped_by` 同样指向 root。root 值真的变了仍然返回 `None`（触发格不是停点）。
+- **`Value` 实现 `Show`**：`pub impl Show for Value` 复用 `to_text`，`println(@cutoff.value_at(...))` 与字符串插值直接可用，consumer 在已发布包上用插值断言。
+- **bench-gate 也看 main 的 push**：`bench-gate` job 去掉 `pull_request` 限定；PR 上仍失败，push 到 main 用 `continue-on-error`，退化时发 `::warning::` 不挡合并，base 取 `github.event.before`。
+- **文档**：`docs/validation.md` 新增第 38、39 条，`docs/adr/0011` / `docs/adr/0008`、`docs/scope.md`、`docs/performance.md` 0.3.39 节、`docs/publishing.md` 历史、`README.md` 的 `Value` Show 示例；测试 125 → 127。
+
+**为什么**
+
+- 外部评审按形状拆解建表成本（400×250 / 30×1000 / 1000×100 / 100×1000），指出成本只随格子数走、来自 `new_sheet` 的 per-cell 稠密数组；本机 bench-gate 对 0.3.34 是 104%（1.61 → 1.67 ms），没有复现外部报的 3.3×，但 `state` / `changed_gen` 确实是两条每次建表都清零的 n 格数组，于是合并进现有戳列。评审提出的 256 格/页 `Paged` 先试过：逐边查页在热点循环里更贵（bench-gate 120–143%），所以最终没有采用 `Paged`，而是去掉数组本身。
+- 同值写回是最常见操作，但 `cutoff_reason` 只认 `input_changed` 停点，答不出「为什么停」；`Value` 没有 `Show`，消费者要绕到 `to_text`。
+- bench-gate 原来只在 PR 上跑，直接进 main 的 perf commit 没有门禁。
+
+**代价 / 边界**
+
+- `Sheet.state` / `Sheet.changed_gen` 两条公开字段移除（合并进 `seen` / `root_gen`，`.mbti` 可见）；`seen` 高比特是代际号、低两位是 DFS 颜色，`root_gen` 高比特是代际号、bit0 root、bit1 changed；`gen << 2` 可用代际号上限 2^30−1。热路径读改写多一次位移/掩码。
+- 同值写回时 trace 行的 `why` 仍是 `root`（下游是 `cutoff`），只是 `cutoff_reason` 把 root 当停点；`full` 报告仍一律 `None`。
+- `Value` 的 `Show` 是新增 trait impl，不破坏既有调用。
+- 测试 127 条（wasm-gc + js）、`bench.mjs --check` 五组计数与 70 项浏览器冒烟不变；bundle 重新打包。
 
 ## [0.3.38] - 2026-12
 

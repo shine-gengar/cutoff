@@ -264,8 +264,6 @@ pub struct Sheet {
   bwd : Paged[Array[Int32]?]
   ranges : Array[RangeDep]
   seen : Array[Int32]
-  state : Array[Int32]
-  changed_gen : Array[Int32]
   changed_col_stamp : Array[Int32]
   changed_row_min : Array[Int32]
   changed_row_max : Array[Int32]
@@ -310,6 +308,7 @@ pub enum Value {
   VBool(Bool)
   VErr(ErrKind)
 }
+pub impl Show for Value
 
 // Type aliases
 

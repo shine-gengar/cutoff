@@ -2,7 +2,7 @@
 
 > 对应评分项 04 的「能展示其实际发现和防止错误的效果」。每一条都是本期真实发生过的：症状先出现，检查先发现，然后才修，修完把该行为变成断言。
 >
-> 写这份记录的理由：一条「我们有 125 个测试」的说明证明不了检查有没有用；一张「它挡住过什么」的表可以。
+> 写这份记录的理由：一条「我们有 127 个测试」的说明证明不了检查有没有用；一张「它挡住过什么」的表可以。
 
 | # | 症状 | 谁先抓到 | 现在由谁守着 |
 | --- | --- | --- | --- |
@@ -44,6 +44,8 @@
 | 35 | HTML 报告初版的 `html_escape` 用 `else` 兜底，把所有不属于 `&<>"` 的字符（包括普通字母）都替换成 `&#39;`——导出里 `<b>&"x` 变成了 `<'> &"'` | 新写的 `trace_html` 转义测试在同一轮当场抓到 | 区分 `'` 与普通字符（`else` 写回原字符），断言 `&lt;b&gt;&amp;&quot;x` 出现且原样 `<b>&` 不出现；随 0.3.25 发布 |
 | 36 | 0.3.27 把 `formulas`/`texts` 也改成分页列后，全量重算 2000 条公式从 384.7 → 675.0 µs（175%）、单格编辑 402.3 → 473.1 ns（118%）：全量重算扫 `0..<n` 的 `formulas` 被分页查表放大，最热安装路径每次写 `texts`/`formulas` 都付除法 + 分支 | 原型「HEAD vs base commit 同机同轮」bench 对比脚本（0.3.29 入库） | 分页只保留 `fwd`/`bwd`/`ranges_of`（`formulas`/`texts` 回密集数组），full recalc 恢复 369 µs、edit literal 477.7 ns、open 2.41 → 1.65 ms；随 0.3.28 发布 |
 | 37 | 0.3.36 的水位剪枝首次提交后，无环热路径每格仍多一次 `in_cycle` 复位循环检查：`edit a literal cell on a 400 x 250 sheet` 在 CI bench-gate 上变成 115%（刚好超过 15% 门限；本地同轮是 104%） | PR #44 的 CI `bench timing gate` | `sweep` 只在 `cycle_count > 0` 时复位 `in_cycle`；`scripts/bench-gate.mjs` 门禁继续守着，随后同一基准在 94%–104% 之间；随 0.3.36 修复提交 `ac16803` 发布 |
+| 38 | 同值写回时 `cutoff_reason` 返回 `None`，尽管 trace 里下游两格都是 `cutoff`——停点只认 `input_changed && changed=false`，不认 `root && changed=false`；同时 `Value` 没实现 `Show`，消费者 `println(@cutoff.value_at(s, 0, 0))` 编译报 `[4018] does not implement trait Show` | 外部评审逐场景探针（A1 `"2"` → `"2"` 后问 C1） | 停点条件改为 `(input_changed 或 root) && changed=false`：`stoppers_with`、`cutoff_reason` 的起点与向上走都认 root（root 自身 `steps=0`，C1 `stop=A1, steps=2`，`trace_csv` 的 `stopped_by` 写 `A1`）；`cutoff/reason.mbt`、`cutoff/trace_report.mbt`、`cutoff/api.mbt` 新增用例锁住；`pub impl Show for Value` 复用 `to_text`，consumer 用插值断言；随 0.3.39 发布 |
+| 39 | 建表成本只随格子数走：外部复测 400×250 从 1.80 ms 涨到 5.68–6.14 ms（30×1000 1.33 ms、1000×100 6.33 ms、100×1000 6.17 ms）；本机 0.3.38 bench-gate 对 0.3.34 是 104%（1.61 → 1.67 ms），未复现该倍数，但 `new_sheet` 仍清零 `state` / `changed_gen` 两条 per-cell 戳列，且 `bench-gate` 只在 `pull_request` 上跑，直接进 main 的 perf commit 没有门禁 | 外部评审的形状拆解 + 本机 bench-gate 对 0.3.34 复核 | 先试过 256 格/页的 `Paged`（泛型与专写 `PagedInt` 两版）：逐边查页把 5000 消费者 / 200 格链传播 / 同值 SUM 推到 120–143%，退回后改为把 `state` 折进 `seen` 低两位、`changed_gen` 折进 `root_gen` bit1（`new_sheet` 少两条 n 格数组，热路径仍是直接下标 + 位移）；`open a 400 x 250 sheet` 本机单跑 1.58 → 1.23–1.40 ms（wasm-gc）、2.36 → 1.83 ms（默认 js），bench-gate 同轮 84%（1.65 → 1.38 ms）；`bench-gate` 也跑 main 的 push（base 取 `github.event.before`，失败仅 `::warning::`，PR 仍失败）；随 0.3.39 发布 |
 
 
 ## 从这张表里能看出的三件事
@@ -56,4 +58,4 @@
 
 ## 还没被守住的
 
-- 125 个测试里没有一条覆盖「两个浏览器标签页同时开同一个站点」这种行为。
+- 127 个测试里没有一条覆盖「两个浏览器标签页同时开同一个站点」这种行为。

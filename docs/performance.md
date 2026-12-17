@@ -286,3 +286,29 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 - 基准（与 0.3.37 交替两轮取最好）：`SUM over 1000 mostly blank cells under a changed literal` **3.63 µs → 0.807 µs**（22%，4.5×）、`change a literal cell under SUM(A1:A1000)` **3.86 → 3.30 µs**（85%）；`propagate` / `full 200-chain` / `evaluate direct` 分别 103% / 98% / 104%（同机噪声）。
 - **50,000 种子 nightly**：`convergence_wbtest.mbt` 新增 `#skip` 的 50,000 序列测试（默认 125 测试不变），`.github/workflows/nightly.yml` 用 `--include-skipped` 运行；本机 `moon test --target wasm-gc cutoff --include-skipped` 126/126 通过，4.8 s。
 - **版本说明**：见 `CHANGELOG.md` 顶部（0.3.17–0.3.38 同一轮性能/验证迭代；0.3.x 公开 API 冻结）。
+
+## 0.3.39：扫掠戳列合并、同值写回停点与 Value 的 Show
+
+### 建表：两条 per-cell 戳列合并进现有列
+
+外部评审的形状拆解是 400×250 / 30×1000 / 1000×100 / 100×1000（成本只随格子数走，指向 `new_sheet` 的 per-cell 稠密数组）。本机先核对基线：`bench-gate --base 5af86f1`（0.3.34）的 `open a 400 x 250 sheet` 是 104%（1.61 → 1.67 ms），没有复现外部报的 1.80 → 5.68–6.14 ms。
+
+照建议把 `state` / `changed_gen` 改成 256 格/页的 `Paged` 先试了一轮：
+- 泛型 `Paged[Int32]` 版：`edit one input with 5000 consumers` 131%–134%、`propagate along a 200-cell chain` 136%、`full recalculation of a 200-cell chain` 126%、`same-value edit under SUM(A1:A1000)` 124%。
+- 专写非泛型 `PagedInt` 版：`5000 consumers` 132%–143%、`full recalculation of a 200-cell chain` 138%、`propagate` 126%、`same-value edit under SUM(A1:A100)` 121%。
+逐边查页在 `dfs_order` / `any_precedent_changed` 的热循环里加了一次页表索引与分支，抵消了省下的建表时间；所以改成**去掉数组本身**：`state` 折进 `seen` 的低两位（高比特存代际），`changed_gen` 折进 `root_gen` 的 bit1（bit0 root）。`new_sheet` 少两条 10 万格 `Array[Int32]`，热路径仍是一维数组下标 + 位移/掩码，没有页表。
+
+| 基准（本机） | 0.3.38 | 0.3.39 |
+|---|---:|---:|
+| `open a 400 x 250 sheet`（wasm-gc，单跑） | 1.58 ms | **1.23–1.40 ms** |
+| `open a 400 x 250 sheet`（默认 js，单跑） | 2.36 ms | **1.83 ms** |
+| `open a 400 x 250 sheet`（bench-gate 同轮） | 1.65 ms | **1.38 ms（84%）** |
+
+- 本机 `bench-gate` 抖动大（未改动的 `evaluate a 200-cell chain directly (no sweep)` 单独连跑 4 次是 3.50–5.60 µs），所以同一轮里会有噪声项越过 15%；最终以 CI 的 `bench timing gate` 和上表单跑为准。
+- `bench-gate` 同时挂到 main 的 push（`base=github.event.before`），PR 上仍失败，main 上 `continue-on-error` + `::warning::`。
+
+### 同值写回：root 也是停点
+
+把同一个值再敲一遍（`A1: "2" → "2"`）时 trace 是 `A1 root ... changed=no`，下游 B1 / C1 是 `cutoff`；原先 `stoppers_with` / `cutoff_reason` 只把 `input_changed && changed=false` 当停点，于是 C1 的 `cutoff_reason` 是 `None`。现在条件扩为 `(input_changed 或 root) && changed=false`：`cutoff_reason(C1)` → `stop=A1, steps=2`，`cutoff_reason(A1)` → `steps=0`，`trace_csv` / `report_json` 的 `stopped_by` 也指向 `A1`；root 值真变时仍 `None`。`Value` 新增 `pub impl Show for Value`（复用 `to_text`），`println(value)` 与字符串插值直接可用。
+
+- 验证：`cutoff/reason.mbt`、`cutoff/trace_report.mbt`、`cutoff/api.mbt`、`cutoff/value.mbt` 各补断言；测试 125 → 127（wasm-gc / js 各 127/127）。
