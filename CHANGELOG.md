@@ -4,7 +4,27 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.41` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.42` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.42] - 2026-12
+
+**改了什么**
+
+- **清空与连续同文本解析快路径**：`install_cell_idx` 对空文本直接 `clear_deps` + 记 `installed_cells` + `formulas[idx] = Some(ALit(VBlank))` 后返回，跳过 `expand_names` 与解析缓存；`parse_for_install` 在 64 槽哈希记忆前加了私有的一格 `parse_last_text` / `parse_last_ast`，连续安装同一公式文本（如粘贴 2000 格同式）只做字符串比较而不重复哈希，槽位命中时也更新这一格。
+- **trace 导出**：`stoppers_with` 不再建 `why`/`outgoing`/`result` 三张 Map 和每节点一格的 `Array[Int32]`，改为按 trace 下标建紧凑邻接（`head` / `edge_to` / `edge_next`）与稠密 `dist` / `stop_of` 数组，BFS 后一次写回结果 Map；`trace_csv` 行循环直接读 `sheet.values[node]` / `sheet.texts[node]`（不再经 `value_at` / `text_at` 的边界与 Option），并用一次除法算 `row`/`col`。
+- **单除法行列拆分**：`mark_affected_col`、`sweep` 的变化格标记与 `reason_at` 都改成 `row = idx / cols; col = idx - row * cols`。
+- 基准（本机交替探针，宿主抖动较大，取最好）：`export a 512-row trace_csv` **231.5 → 195.4 µs**（84%）、`paste 2000 cells carrying the same formula` 722.1 → 668.2 µs（93%）、`edit a literal cell on a 400 x 250 sheet` 95.5 → 86.9 ns（91%）、`edit one input with 5000 consumers` 334.3 → 326.2 µs（98%）、`full recalculation of 2000 formulas` 338.8 → 326.6 µs（96%）；未改动对照 `evaluate a 200-cell chain directly (no sweep)` 100%。
+- 文档：`docs/validation.md` 第 42 条、`docs/performance.md` 0.3.42 节、`docs/adr/0008`、`docs/scope.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 批量粘贴先清空再写入：清空格的文本一定是空，仍走 `expand_names` 与解析记忆；同式粘贴 2000 格时每个格都对同一文本重新哈希。`trace_csv` 512 行导出里 `stoppers_with` 为链上每个节点分配一个单元素数组，又用 Map 保存中间表；行循环还重复做 `value_at`/`text_at` 的边界检查和两次除法。
+
+**代价 / 边界**
+
+- 新增两个私有字段（`.mbti` 不暴露），公开 API 无变化；清空快路径不更新空文本的解析缓存槽（语义相同）。
+- `stoppers_with` 的遍历顺序改为按 trace 下标的紧凑邻接，仍先按 stop 格号排序、同距离取较小 stop；`trace_report` / `report_html` / `api` 的精确输出测试与 70 项冒烟守住。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数不变；bundle 重新打包。
 
 ## [0.3.41] - 2026-12
 

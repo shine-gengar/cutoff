@@ -234,6 +234,11 @@ pub struct Sheet {
   // the AST is immutable, so sharing it is safe.
   parse_keys : Array[String]
   parse_asts : Array[Ast?]
+  // Last expanded text parsed (private one-slot fast path before the 64-slot
+  // memo): a paste of 2000 identical formulas hits this string compare instead
+  // of hashing the same text 2000 times.
+  priv mut parse_last_text : String
+  priv mut parse_last_ast : Ast?
 }
 
 ///|
@@ -324,6 +329,8 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     cycle_count: 0,
     parse_keys: Array::make(PARSE_CACHE_SLOTS, ""),
     parse_asts: Array::make(PARSE_CACHE_SLOTS, None),
+    parse_last_text: "",
+    parse_last_ast: None,
   }
 }
 
@@ -1010,6 +1017,12 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
 /// and rewriting a formula re-installs the same text. The cached AST is shared,
 /// which is safe because nothing in the engine mutates one.
 fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
+  if sheet.parse_last_text == text {
+    match sheet.parse_last_ast {
+      Some(ast) => return Ok(ast)
+      None => ()
+    }
+  }
   let h = text.hash()
   let slot = if h < 0 {
     (h % PARSE_CACHE_SLOTS + PARSE_CACHE_SLOTS) % PARSE_CACHE_SLOTS
@@ -1018,7 +1031,11 @@ fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
   }
   if sheet.parse_keys[slot] == text {
     match sheet.parse_asts[slot] {
-      Some(ast) => return Ok(ast)
+      Some(ast) => {
+        sheet.parse_last_text = text
+        sheet.parse_last_ast = Some(ast)
+        return Ok(ast)
+      }
       None => ()
     }
   }
@@ -1027,10 +1044,14 @@ fn parse_for_install(sheet : Sheet, text : String) -> Result[Ast, ParseError] {
   match parsed {
     Ok(ast) => {
       sheet.parse_asts[slot] = Some(ast)
+      sheet.parse_last_text = text
+      sheet.parse_last_ast = Some(ast)
       Ok(ast)
     }
     Err(e) => {
       sheet.parse_asts[slot] = None
+      sheet.parse_last_text = text
+      sheet.parse_last_ast = None
       Err(e)
     }
   }
@@ -1101,6 +1122,12 @@ fn install_cell_idx(
     sheet.installed_cells.push(idx)
   }
   sheet.texts[idx] = text
+  if text.length() == 0 {
+    // Clearing a cell needs the dependency teardown above but not name
+    // expansion or the parse memo: the empty text always parses to VBlank.
+    sheet.formulas[idx] = Some(ALit(VBlank))
+    return ""
+  }
   let expanded = expand_names(sheet, text)
   let parsed = if cache {
     parse_for_install(sheet, expanded)
@@ -1404,8 +1431,8 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
 ///|
 fn mark_affected_col(sheet : Sheet, idx : Int32) -> Unit {
   let cols = sheet.cols
-  let col = idx % cols
   let row = idx / cols
+  let col = idx - row * cols
   if sheet.aff_col_stamp[col] != sheet.gen {
     sheet.aff_col_stamp[col] = sheet.gen
     sheet.aff_row_min[col] = row
@@ -1935,8 +1962,8 @@ fn sweep(
         sheet.root_gen[node] = (gen << 2) | 2
       }
       if has_ranges {
-        let col = node % sheet.cols
         let row = node / sheet.cols
+        let col = node - row * sheet.cols
         if sheet.changed_col_stamp[col] != gen {
           sheet.changed_col_stamp[col] = gen
           sheet.changed_row_min[col] = row
