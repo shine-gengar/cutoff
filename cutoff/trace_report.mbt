@@ -67,6 +67,9 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
   let stops = stoppers_with(trace_edges(sheet, report), report, changed)
   let no_stop = (-1, -1)
   let mut previous = -1
+  let cols = sheet.cols
+  let values = sheet.values
+  let texts = sheet.texts
   for row in rows {
     let node = row.0
     if node == previous {
@@ -75,17 +78,17 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
       continue
     }
     previous = node
-    let c = node % sheet.cols
-    let r = node / sheet.cols
+    let r = node / cols
+    let c = node - r * cols
     // Cell addresses and `why` names are made of letters, digits and '_' —
     // none of them can ever need CSV quoting.
     write_cell_name(sb, c, r)
     sb.write_char(',')
     sb.write_string(trace_why_name(row.1))
     sb.write_char(',')
-    sb.write_string(slice_field(to_text(value_at(sheet, c, r))))
+    sb.write_string(slice_field(to_text(values[node])))
     sb.write_char(',')
-    sb.write_string(slice_field(text_at(sheet, c, r)))
+    sb.write_string(slice_field(texts[node]))
     sb.write_char(',')
     if changed.get_or_default(node, false) {
       sb.write_string("yes")

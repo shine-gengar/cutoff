@@ -357,3 +357,20 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 | `evaluate a 200-cell chain directly (no sweep)`（未改动对照） | 3.62 µs | 3.73 µs | 103%（噪声） |
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；名字重装/解析错误/环等差分与收敛测试全部通过。
+
+## 0.3.42：清空/连续同文本解析快路径与 trace 导出紧凑化
+
+- **空文本与同文本解析**：`install_cell_idx` 对 `text == ""` 跳过 `expand_names` 和解析记忆，直接清依赖并写 `ALit(VBlank)`；`parse_for_install` 增加私有的一格 `parse_last_text` / `parse_last_ast`，连续同文本安装只做字符串比较，64 槽哈希记忆仍在，槽位命中时也更新这一格。
+- **`stoppers_with` 紧凑邻接**：按 trace 下标建 `head` / `edge_to` / `edge_next` 与 `dist` / `stop_of` 数组，替代原来按格号的三张 Map 与每节点 `Array[Int32]`（512 格链少分配 511 个小数组）；最后仍组装返回 `Map[Int32, (Int32, Int32)]`，stop 排序/同距取小语义不变。
+- **`trace_csv` 行循环**：直接读 `sheet.values[node]` / `sheet.texts[node]`，一次除法拆 `row`/`col`；同一拆分方式用于 `mark_affected_col`、`sweep` 变化格与 `reason_at`。
+
+| 基准（本机交替探针，两次/三次取最好） | 0.3.41 | 0.3.42 | 比值 |
+|---|---:|---:|---:|
+| `export a 512-row trace_csv` | 231.5 µs | **195.4 µs** | **84%** |
+| `paste 2000 cells carrying the same formula` | 722.1 µs | **668.2 µs** | **93%** |
+| `edit a literal cell on a 400 x 250 sheet` | 95.5 ns | **86.9 ns** | **91%** |
+| `edit one input with 5000 consumers` | 334.3 µs | 326.2 µs | 98% |
+| `full recalculation of 2000 formulas` | 338.8 µs | **326.6 µs** | **96%** |
+| `evaluate a 200-cell chain directly (no sweep)`（未改动对照） | 3.18 µs | 3.17 µs | 100% |
+
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`trace_report` 的精确 CSV、`report_html`、`reason` 的 tie 用例都通过。

@@ -18,6 +18,7 @@
 | 扫掠戳列打包 | 0.3.39 起 `seen` 高比特存代际、低两位存 DFS 颜色，`root_gen` 高比特存代际、bit0 root、bit1 changed；`state` / `changed_gen` 两条 n 格数组不再存在（先试过 `Paged`，热路径逐边查页慢 20–43%） | `gen << 2` 可用代际号上限 2^30−1；读改写多一次位移/掩码 |
 | 无矩形表的直边快路径 | 0.3.40 起 `col_tree.root < 0` 时 `collect_affected` 直接走 `fwd`（不经过 `append_dependents`/`sweep_deps`），`dfs_order_direct` 只维护 `stack`/`poss` 与打包后的 `seen` 字；有区间时仍走原 `dfs_order` | 只对没有活矩形的表生效；有区间时保留游标栈 |
 | 同文本重装跳过 | 0.3.41 起 `set_cell` / `set_cells` 安装时若 `texts[idx] == text` 且已有可用 AST（非 `#PARSE!`），直接返回不拆装依赖边；名称编辑通过 `install_cell_cached` 的 `force = true` 重装 | 解析错误文本仍重解析以返回错误消息；名字区间变化必须强制重装 |
+| 清空与连续同文本解析 | 0.3.42 起空文本安装直接清依赖并写 `ALit(VBlank)`，跳过名字展开与解析缓存；`parse_for_install` 增加私有的一格最近文本缓存（`parse_last_text` / `parse_last_ast`），64 槽哈希记忆仍在 | 清空快路径不更新空文本的解析缓存槽；最近文本缓存只对连续相同文本生效 |
 | 一张表最多 262144 格 | `new_sheet` 统一夹紧，页面、导入、恢复都受约束 | 调 `MAX_CELLS`；六条密集 n 格列（values / formulas / texts / seen / in_cycle / root_gen），其余依赖索引按 256 格/页惰性分配 |
 | 公式语言是收敛的子集 | 42 个函数、`A1:B3` 区间、7 类错误，无绝对引用/命名区域/数组公式 | 语义越窄，差分对拍越容易做干净。加函数要先想「朴素实现怎么写」 |
 | `^` 的指数限定为整数且 \|n\| ≤ 64 | 避免大指数把 double 打到 Inf 后被当成普通值 | `eval.mbt` 的幂运算分支 |

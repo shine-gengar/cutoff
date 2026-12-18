@@ -27,8 +27,8 @@ pub struct CutoffReason {
 
 ///|
 fn reason_at(sheet : Sheet, cell : Int32, steps : Int32) -> CutoffReason {
-  let col = cell % sheet.cols
   let row = cell / sheet.cols
+  let col = cell - row * sheet.cols
   CutoffReason::{
     col,
     row,
@@ -39,24 +39,15 @@ fn reason_at(sheet : Sheet, cell : Int32, steps : Int32) -> CutoffReason {
 }
 
 ///|
-fn push_edge(
-  edges : Map[Int32, Array[Int32]],
-  from : Int32,
-  to : Int32,
-) -> Unit {
-  if edges.contains(from) {
-    edges.at(from).push(to)
-  } else {
-    edges[from] = [to]
-  }
-}
-
-///|
 /// The nearest stop for every cutoff cell, given the sweep's edges.
 ///
 /// Split from `stoppers` so a caller that already has the edges (the JSON report
 /// builds them for its own output) does not make `trace_edges` compute them a
 /// second time — that call is a `precedent_list` per traced cell.
+///
+/// Compact adjacency over trace indices (head / edge_to / edge_next) instead of
+/// a map of per-node arrays: a 512-row chain used to allocate 511 one-element
+/// arrays plus two lookup maps.
 fn stoppers_with(
   edges : Array[(Int32, Int32)],
   report : RecalcReport,
@@ -67,44 +58,70 @@ fn stoppers_with(
   if report.full {
     return Map([])
   }
-  let why : Map[Int32, TraceWhy] = Map([])
-  for entry in report.trace {
-    why[entry.cell] = entry.why
+  let trace = report.trace
+  let n = trace.length()
+  let why : Array[TraceWhy] = Array::make(n, TInput)
+  let index : Map[Int32, Int32] = Map([])
+  for i in 0..<n {
+    why[i] = trace[i].why
+    index[trace[i].cell] = i
   }
-  let outgoing : Map[Int32, Array[Int32]] = Map([])
+  let head : Array[Int32] = Array::make(n, -1)
+  let edge_to : Array[Int32] = []
+  let edge_next : Array[Int32] = []
   for edge in edges {
-    push_edge(outgoing, edge.0, edge.1)
+    let fi = index.get_or_default(edge.0, -1)
+    let ti = index.get_or_default(edge.1, -1)
+    if fi >= 0 && ti >= 0 {
+      edge_to.push(ti)
+      edge_next.push(head[fi])
+      head[fi] = edge_to.length() - 1
+    }
   }
   let stops : Array[Int32] = []
-  for entry in report.trace {
+  for i in 0..<n {
     // A root that recomputed and kept its value is a stop too: typing the same
     // value back leaves the root unchanged and cuts its whole downstream off.
-    let is_stop = match entry.why {
+    let is_stop = match why[i] {
       TInput | TRoot => true
       _ => false
     }
-    if is_stop && !changed.get_or_default(entry.cell, false) {
-      stops.push(entry.cell)
+    if is_stop && !changed.get_or_default(trace[i].cell, false) {
+      stops.push(i)
     }
   }
-  stops.sort()
-  let result : Map[Int32, (Int32, Int32)] = Map([])
-  let queue : Array[(Int32, Int32, Int32)] = []
-  for stop in stops {
-    result[stop] = (0, stop)
-    queue.push((stop, 0, stop))
+  stops.sort_by((a, b) => trace[a].cell.compare(trace[b].cell))
+  let dist : Array[Int32] = Array::make(n, -1)
+  let stop_of : Array[Int32] = Array::make(n, -1)
+  let queue : Array[Int32] = []
+  for si in stops {
+    if dist[si] < 0 {
+      dist[si] = 0
+      stop_of[si] = si
+      queue.push(si)
+    }
   }
-  let no_nexts : Array[Int32] = []
-  let mut head = 0
-  while head < queue.length() {
-    let (node, distance, stop) = queue[head]
-    head = head + 1
-    let nexts = outgoing.get_or_default(node, no_nexts)
-    for next in nexts {
-      if !result.contains(next) && why.get_or_default(next, TInput) is TCutoff {
-        result[next] = (distance + 1, stop)
-        queue.push((next, distance + 1, stop))
+  let mut head_q = 0
+  while head_q < queue.length() {
+    let node = queue[head_q]
+    head_q = head_q + 1
+    let nd = dist[node] + 1
+    let ns = stop_of[node]
+    let mut e = head[node]
+    while e >= 0 {
+      let nxt = edge_to[e]
+      if dist[nxt] < 0 && why[nxt] is TCutoff {
+        dist[nxt] = nd
+        stop_of[nxt] = ns
+        queue.push(nxt)
       }
+      e = edge_next[e]
+    }
+  }
+  let result : Map[Int32, (Int32, Int32)] = Map([])
+  for i in 0..<n {
+    if dist[i] >= 0 {
+      result[trace[i].cell] = (dist[i], trace[stop_of[i]].cell)
     }
   }
   result
