@@ -19,6 +19,8 @@
 | 无矩形表的直边快路径 | 0.3.40 起 `col_tree.root < 0` 时 `collect_affected` 直接走 `fwd`（不经过 `append_dependents`/`sweep_deps`），`dfs_order_direct` 只维护 `stack`/`poss` 与打包后的 `seen` 字；有区间时仍走原 `dfs_order` | 只对没有活矩形的表生效；有区间时保留游标栈 |
 | 同文本重装跳过 | 0.3.41 起 `set_cell` / `set_cells` 安装时若 `texts[idx] == text` 且已有可用 AST（非 `#PARSE!`），直接返回不拆装依赖边；名称编辑通过 `install_cell_cached` 的 `force = true` 重装 | 解析错误文本仍重解析以返回错误消息；名字区间变化必须强制重装 |
 | 清空与连续同文本解析 | 0.3.42 起空文本安装直接清依赖并写 `ALit(VBlank)`，跳过名字展开与解析缓存；`parse_for_install` 增加私有的一格最近文本缓存（`parse_last_text` / `parse_last_ast`），64 槽哈希记忆仍在 | 清空快路径不更新空文本的解析缓存槽；最近文本缓存只对连续相同文本生效 |
+| 判据与聚合快路径 | 0.3.43 起 `crit_match` 保留小 helper 布局（内联两级 match 实测 SUMIF/COUNTIF 130%，已回退）；`eval_criteria_fn` 两参数数值判据把 `op`/`target` 提到循环外用 `x - target` 比较（NaN 仍为不 < 不 >），三参数同形且在界内预算行基址；`eval_criteria_multi` 在界内预算各区间左上索引并单判据快路径；`MEDIAN` 非 NaN 走三路 quickselect、含 NaN 回退 `sort_by`；`sum_range_sheet` 单列按页边界跟踪、小矩形单列平铺步长 | 数值判据快路径只覆盖 `crit.is_num` 两参数；其它判据仍走 `crit_match`；含 NaN 的 `MEDIAN` 保持旧排序结果 |
+| trace stops 对齐与 JSON 直写 | 0.3.43 起 `stoppers_with` 返回与 `report.trace` 对齐的 `Array[(Int32, Int32)]`（full 全 `(-1,-1)`）；`trace_csv`/`trace_html` 行携带 trace 下标；api 的 report/cells/demo/bulk 与 cells 命令用单 `StringBuilder` 直写 JSON；`fmt_num`/`parse_num` 单次取字符且数值直写 builder，导出/搜索/体检/切片改扁平扫描 | `stoppers_with` 与 JSON writer 均为包内接口，字段名与顺序不变；`slice_cells` 用 Map 受 512 上限约束 |
 | 一张表最多 262144 格 | `new_sheet` 统一夹紧，页面、导入、恢复都受约束 | 调 `MAX_CELLS`；六条密集 n 格列（values / formulas / texts / seen / in_cycle / root_gen），其余依赖索引按 256 格/页惰性分配 |
 | 公式语言是收敛的子集 | 42 个函数、`A1:B3` 区间、7 类错误，无绝对引用/命名区域/数组公式 | 语义越窄，差分对拍越容易做干净。加函数要先想「朴素实现怎么写」 |
 | `^` 的指数限定为整数且 \|n\| ≤ 64 | 避免大指数把 double 打到 Inf 后被当成普通值 | `eval.mbt` 的幂运算分支 |

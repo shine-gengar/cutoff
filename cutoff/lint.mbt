@@ -69,11 +69,14 @@ fn rect_label(rect : (Int32, Int32, Int32, Int32)) -> String {
 fn rect_numbers(sheet : Sheet, rect : (Int32, Int32, Int32, Int32)) -> Int32 {
   let (c1, r1, c2, r2) = rect
   let mut n = 0
+  let values = sheet.values
+  let cols = sheet.cols
   let mut r = r1
   while r <= r2 {
+    let base = r * cols
     let mut c = c1
     while c <= c2 {
-      if value_at(sheet, c, r) is VNum(_) {
+      if values[base + c] is VNum(_) {
         n = n + 1
       }
       c = c + 1
@@ -96,12 +99,9 @@ fn lint_one(
   sheet : Sheet,
   c : Int32,
   r : Int32,
+  text : String,
   out : Array[LintFinding],
 ) -> Unit {
-  let text = text_at(sheet, c, r)
-  if text.length() == 0 || ch_at(text, 0) != '=' {
-    return
-  }
   // Same reason as explain: parse what the evaluator parsed. A formula that
   // uses a name would otherwise fail to parse and be skipped silently.
   match parse_formula(expand_names(sheet, text)) {
@@ -129,8 +129,8 @@ fn lint_one(
       //    move when it is copied down), so repeating `=SUM(总)` is a copy, not
       //    a broken fill.
       if r > 0 {
-        let above = text_at(sheet, c, r - 1)
-        if above.length() > 0 && ch_at(above, 0) == '=' {
+        let above = sheet.texts[(r - 1) * sheet.cols + c]
+        if above.length() > 0 && above[0] == '=' {
           let expected = shift_formula(above, 0, 1)
           if expected != text {
             out.push(LintFinding::{
@@ -160,12 +160,16 @@ fn lint_one(
 ///|
 pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
   let out : Array[LintFinding] = []
-  for r in 0..<sheet.rows {
-    for c in 0..<sheet.cols {
+  let texts = sheet.texts
+  let cols = sheet.cols
+  for i in 0..<sheet.n {
+    let text = texts[i]
+    if text.length() > 0 && text[0] == '=' {
       if out.length() >= LINT_CAP.to_int() {
         return out
       }
-      lint_one(sheet, c, r, out)
+      let r = i / cols
+      lint_one(sheet, i - r * cols, r, text, out)
     }
   }
   // A name nothing mentions is not wrong, but it is dead: it shows in the meta
@@ -173,14 +177,12 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
   // rectangle's top-left, which is the cell to delete or start using.
   if sheet.names.length() > 0 {
     let used : Map[String, Bool] = Map([])
-    for r in 0..<sheet.rows {
-      for c in 0..<sheet.cols {
-        let text = text_at(sheet, c, r)
-        if text.length() > 0 && ch_at(text, 0) == '=' {
-          for key, _ in sheet.names {
-            if mentions_name(text, key) {
-              used[key] = true
-            }
+    for i in 0..<sheet.n {
+      let text = texts[i]
+      if text.length() > 0 && text[0] == '=' {
+        for key, _ in sheet.names {
+          if mentions_name(text, key) {
+            used[key] = true
           }
         }
       }
@@ -207,7 +209,10 @@ pub fn lint_cell(sheet : Sheet, col : Int32, row : Int32) -> Array[LintFinding] 
   if col < 0 || row < 0 || col >= sheet.cols || row >= sheet.rows {
     return out
   }
-  lint_one(sheet, col, row, out)
+  let text = sheet.texts[row * sheet.cols + col]
+  if text.length() > 0 && text[0] == '=' {
+    lint_one(sheet, col, row, text, out)
+  }
   out
 }
 

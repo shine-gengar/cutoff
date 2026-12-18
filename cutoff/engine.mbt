@@ -995,8 +995,13 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
   if text.length() == 0 {
     return Ok(ALit(VBlank))
   }
-  if ch_at(text, 0) == '=' {
+  if text[0] == '=' {
     return parse_formula(text)
+  }
+  // Numbers are the common literal; parsing first avoids the two word scans.
+  match parse_num(text) {
+    Some(v) => return Ok(ALit(VNum(v)))
+    None => ()
   }
   if is_true_word(text) {
     return Ok(ALit(VBool(true)))
@@ -1004,10 +1009,7 @@ pub fn parse_cell_text(text : String) -> Result[Ast, ParseError] {
   if is_false_word(text) {
     return Ok(ALit(VBool(false)))
   }
-  match parse_num(text) {
-    Some(v) => Ok(ALit(VNum(v)))
-    None => Ok(ALit(VStr(text)))
-  }
+  Ok(ALit(VStr(text)))
 }
 
 ///|
@@ -1947,7 +1949,15 @@ fn sweep(
       let why = if in_cycle { TCycle } else if is_root { TRoot } else { TInput }
       report.trace.push(TraceEntry::{ cell: node, why, })
     }
-    if !value_eq(old, fresh) {
+    let differs = match old {
+      VNum(a) =>
+        match fresh {
+          VNum(b) => if a != a { b == b } else { a != b }
+          _ => !value_eq(old, fresh)
+        }
+      _ => !value_eq(old, fresh)
+    }
+    if differs {
       sheet.values[node] = fresh
       if old is VBlank {
         let page = node / PAGED_PAGE
@@ -2540,21 +2550,23 @@ pub fn find_all(
   if wanted.length() == 0 || limit <= 0 {
     return out
   }
-  for r in 0..<sheet.rows {
-    for c in 0..<sheet.cols {
-      if out.length() >= limit.to_int() {
-        return out
+  let cols = sheet.cols
+  let texts = sheet.texts
+  let values = sheet.values
+  let mut i = 0
+  while i < sheet.n && out.length() < limit.to_int() {
+    let text = texts[i]
+    if text.length() > 0 {
+      let mut hit = map_case(text, false).contains(wanted)
+      if !hit && !(values[i] is VBlank) {
+        hit = map_case(to_text(values[i]), false).contains(wanted)
       }
-      let text = text_at(sheet, c, r)
-      if text.length() == 0 {
-        continue
-      }
-      let shown = to_text(value_at(sheet, c, r))
-      if map_case(text, false).contains(wanted) ||
-        map_case(shown, false).contains(wanted) {
-        out.push((c, r))
+      if hit {
+        let r = i / cols
+        out.push((i - r * cols, r))
       }
     }
+    i = i + 1
   }
   out
 }
@@ -2698,10 +2710,10 @@ fn eval_formula(sheet : Sheet, ast : Ast) -> Value {
       if name == "SUM" && args.length() == 1 {
         match args[0] {
           ARange(c1, r1, c2, r2) => eval_sum_range(sheet, ast, c1, r1, c2, r2)
-          _ => eval_ast(ast, sheet.values, sheet.cols)
+          _ => eval_call(name, args, sheet.values, sheet.cols)
         }
       } else {
-        eval_ast(ast, sheet.values, sheet.cols)
+        eval_call(name, args, sheet.values, sheet.cols)
       }
     _ => eval_ast(ast, sheet.values, sheet.cols)
   }
@@ -2743,6 +2755,22 @@ fn sum_range_sheet(
   // directly than to pay the per-row page index and the next-page division;
   // large ranges still take the blank-page skip below.
   if (hi_r - lo_r + 1) * (hi_c - lo_c + 1) <= 16 {
+    if lo_c == hi_c {
+      // The usual `=SUM(B1:B2)` shape is one column: a flat stride walk with
+      // no inner column loop.
+      let mut idx = lo_r * cols + lo_c
+      let mut r = lo_r
+      while r <= hi_r {
+        match values[idx] {
+          VNum(x) => sum = sum + x
+          VErr(e) => return VErr(e)
+          _ => ()
+        }
+        r = r + 1
+        idx = idx + cols
+      }
+      return VNum(sum)
+    }
     let mut r = lo_r
     while r <= hi_r {
       let base = r * cols
@@ -2760,25 +2788,40 @@ fn sum_range_sheet(
     return VNum(sum)
   }
   if lo_c == hi_c {
-    // Single column: jump over whole pages with no non-blank value.
+    // Single column: jump over whole pages with no non-blank value. The page
+    // boundary is tracked so a non-blank page is a flat stride walk (no
+    // division or page lookup per row); only crossing a page pays for one.
     let mut r = lo_r
+    let mut idx = lo_r * cols + lo_c
+    let mut page = idx / PAGED_PAGE
+    let mut page_end = (page + 1) * PAGED_PAGE
     while r <= hi_r {
-      let idx = r * cols + lo_c
-      let page = idx / PAGED_PAGE
       if pages[page] == 0 {
-        let next_idx = (page + 1) * PAGED_PAGE - lo_c
+        let next_idx = page_end - lo_c
         let mut next_r = (next_idx + cols - 1) / cols
         if next_r <= r {
           next_r = r + 1
         }
         r = next_r
-      } else {
-        match values[idx] {
-          VNum(x) => sum = sum + x
-          VErr(e) => return VErr(e)
-          _ => ()
+        if r <= hi_r {
+          idx = r * cols + lo_c
+          page = idx / PAGED_PAGE
+          page_end = (page + 1) * PAGED_PAGE
         }
-        r = r + 1
+      } else {
+        while r <= hi_r && idx < page_end {
+          match values[idx] {
+            VNum(x) => sum = sum + x
+            VErr(e) => return VErr(e)
+            _ => ()
+          }
+          r = r + 1
+          idx = idx + cols
+        }
+        if r <= hi_r {
+          page = idx / PAGED_PAGE
+          page_end = (page + 1) * PAGED_PAGE
+        }
       }
     }
   } else {

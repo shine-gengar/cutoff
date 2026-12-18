@@ -28,7 +28,9 @@ pub fn slice_cells(
     Some(i) => i
     None => return out
   }
-  let seen : Array[Bool] = Array::make(sheet.n, false)
+  // A slice is capped at 512 cells, so a visited set of that size is far
+  // cheaper than a fresh n-cell Bool array on a 100k-cell sheet.
+  let seen : Map[Int32, Bool] = Map([])
   let queue : Array[Int32] = [start]
   seen[start] = true
   let mut head = 0
@@ -37,7 +39,7 @@ pub fn slice_cells(
     head = head + 1
     out.push((node % sheet.cols, node / sheet.cols))
     for p in precedent_list(sheet, node) {
-      if p >= 0 && p < sheet.n && !seen[p] {
+      if p >= 0 && p < sheet.n && !seen.get_or_default(p, false) {
         seen[p] = true
         queue.push(p)
       }

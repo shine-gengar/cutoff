@@ -51,21 +51,23 @@ pub fn trace_truncated(report : RecalcReport) -> Bool {
 /// (`TRACE_CAP`), which is the same list the page draws. `report` has to be one
 /// this sheet returned; it is read, never recomputed.
 pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
-  let rows : Array[(Int32, TraceWhy)] = []
-  for entry in report.trace {
-    rows.push((entry.cell, entry.why))
+  let rows : Array[(Int32, TraceWhy, Int32)] = []
+  for i in 0..<report.trace.length() {
+    let entry = report.trace[i]
+    rows.push((entry.cell, entry.why, i))
   }
   rows.sort_by((a, b) => a.0.compare(b.0))
   let changed : Map[Int32, Bool] = Map([])
   for node in report.changed_cells {
     changed[node] = true
   }
+  let changed_list = report.changed_cells
+  let changed_small = changed_list.length() <= 16
   // Pre-sized for the common row shape (address, why, value, source, yes/no,
   // stop): the builder still grows if a sheet carries long texts.
   let sb = StringBuilder(capacity=64 + rows.length() * 40)
   sb.write_string("cell,why,value,text,changed,stopped_by\n")
   let stops = stoppers_with(trace_edges(sheet, report), report, changed)
-  let no_stop = (-1, -1)
   let mut previous = -1
   let cols = sheet.cols
   let values = sheet.values
@@ -86,19 +88,30 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     sb.write_char(',')
     sb.write_string(trace_why_name(row.1))
     sb.write_char(',')
-    sb.write_string(slice_field(to_text(values[node])))
+    match values[node] {
+      // A quoted value can only arrive from a string cell; numbers, booleans
+      // and error codes consist of characters CSV never quotes.
+      VStr(s) => sb.write_string(slice_field(s))
+      other => write_value_text(sb, other)
+    }
     sb.write_char(',')
     sb.write_string(slice_field(texts[node]))
     sb.write_char(',')
-    if changed.get_or_default(node, false) {
+    let is_changed = if changed_small {
+      changed_list.contains(node)
+    } else {
+      changed.get_or_default(node, false)
+    }
+    if is_changed {
       sb.write_string("yes")
     } else {
       sb.write_string("no")
     }
     sb.write_char(',')
-    let stop = stops.get_or_default(node, no_stop)
+    let stop = stops[row.2]
     if stop.0 >= 0 {
-      write_cell_name(sb, stop.1 % sheet.cols, stop.1 / sheet.cols)
+      let sr = stop.1 / cols
+      write_cell_name(sb, stop.1 - sr * cols, sr)
     }
     sb.write_char('\n')
   }

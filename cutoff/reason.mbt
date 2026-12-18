@@ -52,14 +52,15 @@ fn stoppers_with(
   edges : Array[(Int32, Int32)],
   report : RecalcReport,
   changed : Map[Int32, Bool],
-) -> Map[Int32, (Int32, Int32)] {
-  // A full recompute has no frontier: every formula was forced, so an unchanged
-  // cell is not a stop, it is just a cell that produced the same value again.
-  if report.full {
-    return Map([])
-  }
+) -> Array[(Int32, Int32)] {
   let trace = report.trace
   let n = trace.length()
+  // The result is aligned with `report.trace` (`(distance, stop cell)`, or
+  // `(-1, -1)` where there is no stop), so callers index it directly instead
+  // of hashing into a result Map for every row.
+  if report.full {
+    return Array::make(n, (-1, -1))
+  }
   let why : Array[TraceWhy] = Array::make(n, TInput)
   let index : Map[Int32, Int32] = Map([])
   for i in 0..<n {
@@ -118,10 +119,10 @@ fn stoppers_with(
       e = edge_next[e]
     }
   }
-  let result : Map[Int32, (Int32, Int32)] = Map([])
+  let result : Array[(Int32, Int32)] = Array::make(n, (-1, -1))
   for i in 0..<n {
     if dist[i] >= 0 {
-      result[trace[i].cell] = (dist[i], trace[stop_of[i]].cell)
+      result[i] = (dist[i], trace[stop_of[i]].cell)
     }
   }
   result
@@ -187,6 +188,17 @@ pub fn cutoff_reason(
   // the forward walk would have assigned it, and the walk only touches the path
   // (a handful of cells) rather than the whole trace. Ties go to the smaller cell
   // index, which is what the forward walk's sorted stop queue did.
+  let trace_why : Map[Int32, TraceWhy] = Map([])
+  for entry in report.trace {
+    trace_why[entry.cell] = entry.why
+  }
+  let changed_small = report.changed_cells.length() <= 32
+  let changed_set : Map[Int32, Bool] = Map([])
+  if !changed_small {
+    for c in report.changed_cells {
+      changed_set[c] = true
+    }
+  }
   let seen : Map[Int32, Bool] = Map([])
   seen[cell] = true
   let mut frontier : Array[Int32] = [cell]
@@ -200,13 +212,19 @@ pub fn cutoff_reason(
           continue
         }
         seen[p] = true
-        match why_of(report, p) {
+        match trace_why.get(p) {
           Some(w) =>
             match w {
-              TInput | TRoot =>
-                if !report.changed_cells.contains(p) && (best < 0 || p < best) {
+              TInput | TRoot => {
+                let was_changed = if changed_small {
+                  report.changed_cells.contains(p)
+                } else {
+                  changed_set.get_or_default(p, false)
+                }
+                if !was_changed && (best < 0 || p < best) {
                   best = p
                 }
+              }
               TCutoff => next.push(p)
               _ => ()
             }

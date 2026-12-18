@@ -3,15 +3,12 @@
 
 ///|
 fn letter_value(c : Char) -> Int32 {
-  let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-  let mut i = 0
-  while i < 26 {
-    if ch_at(upper, i) == c {
-      return i
-    }
-    i = i + 1
+  let v = c.to_int() - 'A'.to_int()
+  if v >= 0 && v <= 25 {
+    v
+  } else {
+    -1
   }
-  -1
 }
 
 ///|

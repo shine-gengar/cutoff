@@ -88,12 +88,17 @@ fn tokenize(src : String) -> Array[Token] {
       (c == '.' && i + 1 < n && is_digit(ch_at(src, i + 1))) {
       let start = i
       let mut seen_dot = false
-      while i < n &&
-            (is_digit(ch_at(src, i)) || (ch_at(src, i) == '.' && !seen_dot)) {
-        if ch_at(src, i) == '.' {
+      let mut go = true
+      while i < n && go {
+        let ch = ch_at(src, i)
+        if is_digit(ch) {
+          i = i + 1
+        } else if ch == '.' && !seen_dot {
           seen_dot = true
+          i = i + 1
+        } else {
+          go = false
         }
-        i = i + 1
       }
       match parse_num(src[start:i].to_owned()) {
         Some(v) => out.push(Token::{ kind: TNum(v), pos: start, })
@@ -101,13 +106,14 @@ fn tokenize(src : String) -> Array[Token] {
       }
     } else if is_alpha(c) || c == '_' {
       let start = i
-      while i < n &&
-            (
-              is_alnum(ch_at(src, i)) ||
-              ch_at(src, i) == '_' ||
-              ch_at(src, i) == '.'
-            ) {
-        i = i + 1
+      let mut go = true
+      while i < n && go {
+        let ch = ch_at(src, i)
+        if is_alnum(ch) || ch == '_' || ch == '.' {
+          i = i + 1
+        } else {
+          go = false
+        }
       }
       out.push(Token::{ kind: TName(src[start:i].to_owned()), pos: start, })
     } else if c == '"' {
@@ -115,14 +121,14 @@ fn tokenize(src : String) -> Array[Token] {
       i = i + 1
       let sb = StringBuilder()
       let mut closed = false
-      while i < n {
-        if ch_at(src, i) == '"' {
-          closed = true
-          i = i + 1
-          break
-        }
-        sb.write_char(ch_at(src, i))
+      while i < n && !closed {
+        let ch = ch_at(src, i)
         i = i + 1
+        if ch == '"' {
+          closed = true
+        } else {
+          sb.write_char(ch)
+        }
       }
       if closed {
         out.push(Token::{ kind: TStr(sb.to_string()), pos: start, })

@@ -562,6 +562,16 @@ fn eval_call(
   if name == "IF" {
     return eval_if(args, values, cols)
   }
+  if name == "SUM" {
+    // The hottest aggregate: skip the shared aggregate dispatch and the
+    // COUNT/COUNTA checks that only apply to the other names.
+    for i in 0..<args.length() {
+      if args[i] is ALit(VStr(_)) {
+        return VErr(EType)
+      }
+    }
+    return sum_args(args, values, cols)
+  }
   if is_agg_name(name) {
     // A text *literal* in a numeric aggregate is a type error: the formula says
     // "sum this word". Text that arrives from a cell is skipped instead, because
@@ -650,7 +660,7 @@ fn eval_call(
             while c <= hi_c {
               match values[base + c] {
                 VErr(e) => return VErr(e)
-                other => sb.write_string(to_text(other))
+                other => write_value_text(sb, other)
               }
               c = c + 1
             }
@@ -660,7 +670,7 @@ fn eval_call(
         other =>
           match eval_ast(other, values, cols) {
             VErr(e) => return VErr(e)
-            v => sb.write_string(to_text(v))
+            v => write_value_text(sb, v)
           }
       }
     }
@@ -693,21 +703,49 @@ fn eval_ast(ast : Ast, values : Array[Value], cols : Int32) -> Value {
     ARef(c, r) => read_cell(values, cols, c, r)
     ARange(_, _, _, _) => VErr(EType)
     AUnary(op, inner) =>
-      match to_num(eval_ast(inner, values, cols)) {
-        Err(e) => VErr(e)
-        Ok(x) =>
+      match eval_ast(inner, values, cols) {
+        VNum(x) =>
           match op {
             UMinus => VNum(0.0 - x)
             UPlus => VNum(x)
+          }
+        other =>
+          match to_num(other) {
+            Err(e) => VErr(e)
+            Ok(x) =>
+              match op {
+                UMinus => VNum(0.0 - x)
+                UPlus => VNum(x)
+              }
           }
       }
     ABinary(op, a, b) => {
       let va = eval_ast(a, values, cols)
       let vb = eval_ast(b, values, cols)
-      if op_is_cmp(op) {
-        cmp_values(op, va, vb)
-      } else {
-        arith(op, va, vb)
+      match (va, vb) {
+        (VNum(x), VNum(y)) =>
+          // Number/number is the overwhelming majority of binary nodes;
+          // dispatching it here avoids the two helper calls (`op_is_cmp`,
+          // `arith`/`cmp_values`) and their nested matches.
+          match op {
+            BAdd => VNum(x + y)
+            BSub => VNum(x - y)
+            BMul => VNum(x * y)
+            BDiv => if y == 0.0 { VErr(EDiv0) } else { VNum(x / y) }
+            BPow => pow_value(x, y)
+            BEq => VBool(x == y)
+            BNe => VBool(x != y)
+            BLt => VBool(x < y)
+            BLe => VBool(x <= y)
+            BGt => VBool(x > y)
+            BGe => VBool(x >= y)
+          }
+        _ =>
+          if op_is_cmp(op) {
+            cmp_values(op, va, vb)
+          } else {
+            arith(op, va, vb)
+          }
       }
     }
     ACall(name, args) => eval_call(name, args, values, cols)
