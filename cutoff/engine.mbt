@@ -1074,7 +1074,7 @@ fn install_cell_with(
     Some(i) => i
     None => return ""
   }
-  install_cell_idx(sheet, idx, text, cache)
+  install_cell_idx(sheet, idx, text, cache, true)
 }
 
 ///|
@@ -1083,7 +1083,19 @@ fn install_cell_idx(
   idx : Int32,
   text : String,
   cache : Bool,
+  force : Bool,
 ) -> String {
+  // Re-typing the same text keeps the previous AST and dependency edges: nothing
+  // in the graph changes, so tearing down and re-adding the edges is pure work.
+  // Parse errors are re-parsed so the caller still gets the error message;
+  // name edits pass `force = true` (reinstall_name_users).
+  if !force && sheet.texts[idx] == text {
+    match sheet.formulas[idx] {
+      Some(ALit(VErr(EParse))) => ()
+      Some(_) => return ""
+      None => ()
+    }
+  }
   clear_deps(sheet, idx)
   if sheet.formulas[idx] is None {
     sheet.installed_cells.push(idx)
@@ -1846,6 +1858,12 @@ fn sweep(
   let order = dfs_order(sheet, affected)
   let has_cycles = sheet.cycle_count > 0
   let has_ranges = sheet.live_ranges > 0
+  let trace_cap = if want_trace { TRACE_CAP } else { 0 }
+  let mut recomputed = 0
+  let mut skipped = 0
+  let mut changed = 0
+  let mut cycles = 0
+  let mut total_recomputes = sheet.total_recomputes
   for k in 0..<order.length() {
     let node = order[k]
     let in_cycle = if has_cycles { sheet.in_cycle[node] } else { false }
@@ -1872,8 +1890,8 @@ fn sweep(
       }
     }
     if !must {
-      report.skipped = report.skipped + 1
-      if report.trace_on && report.trace.length() < TRACE_CAP {
+      skipped = skipped + 1
+      if report.trace.length() < trace_cap {
         report.trace.push(TraceEntry::{ cell: node, why: TCutoff, })
       }
       continue
@@ -1893,12 +1911,12 @@ fn sweep(
         None => VBlank
       }
     }
-    report.recomputed = report.recomputed + 1
-    sheet.total_recomputes = sheet.total_recomputes + 1
+    recomputed = recomputed + 1
+    total_recomputes = total_recomputes + 1
     if in_cycle {
-      report.cycles = report.cycles + 1
+      cycles = cycles + 1
     }
-    if report.trace_on && report.trace.length() < TRACE_CAP {
+    if report.trace.length() < trace_cap {
       let why = if in_cycle { TCycle } else if is_root { TRoot } else { TInput }
       report.trace.push(TraceEntry::{ cell: node, why, })
     }
@@ -1932,11 +1950,16 @@ fn sweep(
           }
         }
       }
-      report.changed = report.changed + 1
+      changed = changed + 1
       report.changed_cells.push(node)
     }
   }
   report.visited = affected.length()
+  report.recomputed = recomputed
+  report.skipped = skipped
+  report.changed = changed
+  report.cycles = cycles
+  sheet.total_recomputes = total_recomputes
   report
 }
 
@@ -1977,7 +2000,7 @@ fn set_cell_with(
   match idx_of(sheet, col, row) {
     None => empty_report()
     Some(i) => {
-      let msg = install_cell_idx(sheet, i, text, true)
+      let msg = install_cell_idx(sheet, i, text, true, false)
       let pos = 0
       let roots = sheet.sweep_roots
       roots.clear()
@@ -2027,7 +2050,7 @@ fn set_cells_with(
     let e = edits[k]
     match idx_of(sheet, e.0, e.1) {
       Some(i) => {
-        let m = install_cell_idx(sheet, i, e.2, true)
+        let m = install_cell_idx(sheet, i, e.2, true, false)
         if m.length() > 0 && msg.length() == 0 {
           msg = m
         }
@@ -2689,6 +2712,26 @@ fn sum_range_sheet(
   let values = sheet.values
   let pages = sheet.value_page_nonblank
   let mut sum = 0.0
+  // Small rectangles (the common `=SUM(B1:B2)` shape) are cheaper to walk
+  // directly than to pay the per-row page index and the next-page division;
+  // large ranges still take the blank-page skip below.
+  if (hi_r - lo_r + 1) * (hi_c - lo_c + 1) <= 16 {
+    let mut r = lo_r
+    while r <= hi_r {
+      let base = r * cols
+      let mut c = lo_c
+      while c <= hi_c {
+        match values[base + c] {
+          VNum(x) => sum = sum + x
+          VErr(e) => return VErr(e)
+          _ => ()
+        }
+        c = c + 1
+      }
+      r = r + 1
+    }
+    return VNum(sum)
+  }
   if lo_c == hi_c {
     // Single column: jump over whole pages with no non-blank value.
     let mut r = lo_r
