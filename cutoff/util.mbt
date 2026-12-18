@@ -42,44 +42,52 @@ fn is_space(c : Char) -> Bool {
 
 ///|
 fn upper_of(c : Char) -> Char {
-  let lower = "abcdefghijklmnopqrstuvwxyz"
-  let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-  let mut i = 0
-  while i < 26 {
-    if ch_at(lower, i) == c {
-      return ch_at(upper, i)
-    }
-    i = i + 1
-  }
-  c
+  c.to_ascii_uppercase()
 }
 
 ///|
 fn upper_string(s : String) -> String {
-  let sb = StringBuilder()
+  let n = s.length()
+  let mut i = 0
+  let mut need = false
+  // Already upper-case (the common case for function names and addresses):
+  // return the input instead of rebuilding an identical string.
+  while i < n {
+    let u = s[i]
+    if u >= 'a' && u <= 'z' {
+      need = true
+      i = n
+    } else {
+      i = i + 1
+    }
+  }
+  if !need {
+    return s
+  }
+  let sb = StringBuilder(capacity=n)
   for c in s {
-    sb.write_char(upper_of(c))
+    sb.write_char(c.to_ascii_uppercase())
   }
   sb.to_string()
 }
 
 ///|
 fn digit_value(c : Char) -> Int32 {
-  let ds = "0123456789"
-  let mut i = 0
-  while i < 10 {
-    if ch_at(ds, i) == c {
-      return i
-    }
-    i = i + 1
+  let d = c.to_int() - '0'.to_int()
+  if d >= 0 && d <= 9 {
+    d
+  } else {
+    0
   }
-  0
 }
 
 ///|
 fn digit_char(d : Int32) -> Char {
   if d >= 0 && d <= 9 {
-    ch_at("0123456789", d)
+    match "0123456789"[d].to_char() {
+      Some(c) => c
+      None => '0'
+    }
   } else {
     '0'
   }
@@ -92,8 +100,7 @@ fn floor_pos(x : Double) -> Int32 {
 }
 
 ///|
-fn fmt_exp(a : Double, neg : Bool) -> String {
-  let sb = StringBuilder()
+fn write_fmt_exp(sb : StringBuilder, a : Double, neg : Bool) -> Unit {
   if neg {
     sb.write_char('-')
   }
@@ -110,7 +117,7 @@ fn fmt_exp(a : Double, neg : Bool) -> String {
   let scaled = (mant * 1000000.0 + 0.5).to_int()
   let whole = scaled / 1000000
   let frac = scaled % 1000000
-  sb.write_string("\{whole}")
+  sb.write_object(whole)
   if frac > 0 {
     sb.write_char('.')
     let mut pow = 100000
@@ -119,54 +126,62 @@ fn fmt_exp(a : Double, neg : Bool) -> String {
       pow = pow / 10
     }
   }
-  sb.write_string("e")
-  sb.write_string("\{exp}")
-  sb.to_string()
+  sb.write_char('e')
+  sb.write_object(exp)
 }
 
 ///|
-/// Deterministic decimal rendering: at most 6 fractional digits, trailing zeros
-/// trimmed. Magnitudes outside `[1e-6, 1e9)` fall back to a compact exponent
-/// form so no digit is invented.
-pub fn fmt_num(d : Double) -> String {
+/// Writes `d` straight into `sb`: at most 6 fractional digits, trailing zeros
+/// trimmed, exponent form outside `[1e-6, 1e9)`. Callers that need the value
+/// inside a larger string (CONCAT, trace CSV, JSON) avoid the intermediate
+/// String allocation.
+fn write_fmt_num(sb : StringBuilder, d : Double) -> Unit {
   if d != d {
-    return "NaN"
+    sb.write_string("NaN")
+    return
   }
   let neg = d < 0.0
   let a = if neg { 0.0 - d } else { d }
   // Only a real infinity prints as `inf`: 1.0000000000000002e308 is a legal
   // double and has to keep its exponent form.
   if a * 0.0 != 0.0 {
-    return if neg { "-inf" } else { "inf" }
+    sb.write_string(if neg { "-inf" } else { "inf" })
+    return
   }
   if a >= 1.0e9 || (a > 0.0 && a < 1.0e-6) {
-    return fmt_exp(a, neg)
+    write_fmt_exp(sb, a, neg)
+    return
   }
   let ip = floor_pos(a)
-  let frac_scaled = ((a - ip.to_double()) * 1000000.0 + 0.5).to_int()
+  let ip_d = ip.to_double()
   let mut whole = ip
-  let mut frac = frac_scaled
-  if frac >= 1000000 {
-    whole = whole + 1
-    frac = frac - 1000000
+  let mut frac = 0
+  if a != ip_d {
+    frac = ((a - ip_d) * 1000000.0 + 0.5).to_int()
+    if frac >= 1000000 {
+      whole = whole + 1
+      frac = frac - 1000000
+    }
   }
-  let sb = StringBuilder()
   if neg && (whole > 0 || frac > 0) {
     sb.write_char('-')
   }
   if whole == 0 {
     sb.write_char('0')
   } else {
-    let digits : Array[Int32] = []
-    let mut q = whole
-    while q > 0 {
-      digits.push(q % 10)
-      q = q / 10
+    // Descending divisor instead of an Array[Int32] of reversed digits;
+    // starting at 1 means small integers (the common cell value) pay no
+    // leading-zero search at all.
+    let mut div = 1
+    while div <= 100000000 && div * 10 <= whole {
+      div = div * 10
     }
-    let mut i = digits.length() - 1
-    while i >= 0 {
-      sb.write_char(digit_char(digits[i]))
-      i = i - 1
+    let mut q = whole
+    while div > 0 {
+      let dg = q / div
+      sb.write_char(digit_char(dg))
+      q = q - dg * div
+      div = div / 10
     }
   }
   if frac > 0 {
@@ -180,6 +195,15 @@ pub fn fmt_num(d : Double) -> String {
       pow = pow / 10
     }
   }
+}
+
+///|
+/// Deterministic decimal rendering: at most 6 fractional digits, trailing zeros
+/// trimmed. Magnitudes outside `[1e-6, 1e9)` fall back to a compact exponent
+/// form so no digit is invented.
+pub fn fmt_num(d : Double) -> String {
+  let sb = StringBuilder(capacity=16)
+  write_fmt_num(sb, d)
   sb.to_string()
 }
 
@@ -193,49 +217,58 @@ pub fn parse_num(s : String) -> Double? {
   }
   let mut i = 0
   let mut neg = false
-  if ch_at(s, i) == '-' {
+  let c0 = ch_at(s, 0)
+  if c0 == '-' {
     neg = true
-    i = i + 1
-  } else if ch_at(s, i) == '+' {
-    i = i + 1
+    i = 1
+  } else if c0 == '+' {
+    i = 1
   }
   let mut int_part = 0.0
   let mut any = false
-  while i < n && is_digit(ch_at(s, i)) {
-    int_part = int_part * 10.0 + digit_value(ch_at(s, i)).to_double()
+  let mut c = ch_at(s, i)
+  while i < n && is_digit(c) {
+    int_part = int_part * 10.0 + digit_value(c).to_double()
     any = true
     i = i + 1
+    c = ch_at(s, i)
   }
   let mut frac_part = 0.0
   let mut scale = 1.0
-  if i < n && ch_at(s, i) == '.' {
+  if i < n && c == '.' {
     i = i + 1
-    while i < n && is_digit(ch_at(s, i)) {
-      frac_part = frac_part * 10.0 + digit_value(ch_at(s, i)).to_double()
+    c = ch_at(s, i)
+    while i < n && is_digit(c) {
+      frac_part = frac_part * 10.0 + digit_value(c).to_double()
       scale = scale * 10.0
       any = true
       i = i + 1
+      c = ch_at(s, i)
     }
   }
   if !any {
     return None
   }
   let mut exp = 0
-  if i < n && (ch_at(s, i) == 'e' || ch_at(s, i) == 'E') {
+  if i < n && (c == 'e' || c == 'E') {
     i = i + 1
+    c = ch_at(s, i)
     let mut exp_neg = false
-    if i < n && ch_at(s, i) == '-' {
+    if i < n && c == '-' {
       exp_neg = true
       i = i + 1
-    } else if i < n && ch_at(s, i) == '+' {
+      c = ch_at(s, i)
+    } else if i < n && c == '+' {
       i = i + 1
+      c = ch_at(s, i)
     }
     let mut digit_count = 0
     let mut value = 0
-    while i < n && is_digit(ch_at(s, i)) {
-      value = value * 10 + digit_value(ch_at(s, i))
+    while i < n && is_digit(c) {
+      value = value * 10 + digit_value(c)
       digit_count = digit_count + 1
       i = i + 1
+      c = ch_at(s, i)
     }
     if digit_count == 0 {
       return None
@@ -286,20 +319,36 @@ fn scale10(v : Double, exp : Int32) -> Double {
 }
 
 ///|
+fn word_eq_ci(s : String, upper : String) -> Bool {
+  let n = s.length()
+  if n != upper.length() {
+    return false
+  }
+  let mut i = 0
+  while i < n {
+    if ch_at(s, i).to_ascii_uppercase() != ch_at(upper, i) {
+      return false
+    }
+    i = i + 1
+  }
+  true
+}
+
+///|
 fn is_true_word(s : String) -> Bool {
-  upper_string(s) == "TRUE"
+  word_eq_ci(s, "TRUE")
 }
 
 ///|
 fn is_false_word(s : String) -> Bool {
-  upper_string(s) == "FALSE"
+  word_eq_ci(s, "FALSE")
 }
 
 ///|
 /// Minimal JSON string escaping. The protocol only carries ASCII cell
 /// references, formula text and error codes, but escaping keeps it honest.
-fn json_escape(s : String) -> String {
-  let sb = StringBuilder()
+fn write_json_string(sb : StringBuilder, s : String) -> Unit {
+  sb.write_char('"')
   for c in s {
     if c == '"' {
       sb.write_string("\\\"")
@@ -315,15 +364,13 @@ fn json_escape(s : String) -> String {
       sb.write_char(c)
     }
   }
-  sb.to_string()
+  sb.write_char('"')
 }
 
 ///|
 fn jquote(s : String) -> String {
-  let sb = StringBuilder()
-  sb.write_char('"')
-  sb.write_string(json_escape(s))
-  sb.write_char('"')
+  let sb = StringBuilder(capacity=s.length() + 2)
+  write_json_string(sb, s)
   sb.to_string()
 }
 

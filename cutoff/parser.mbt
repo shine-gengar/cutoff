@@ -283,7 +283,7 @@ fn parse_reference_tail(
 /// Parses the body of a formula. The leading `=` is optional so the same
 /// routine serves the editor, the corpus generator and the CLI.
 pub fn parse_formula(text : String) -> Result[Ast, ParseError] {
-  let body = if text.length() > 0 && ch_at(text, 0) == '=' {
+  let body = if text.length() > 0 && text[0] == '=' {
     text[1:].to_owned()
   } else {
     text

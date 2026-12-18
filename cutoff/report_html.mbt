@@ -155,9 +155,10 @@ pub fn trace_html(sheet : Sheet, report : RecalcReport) -> String {
     changed[node] = true
   }
   let stops = stoppers_with(edges, report, changed)
-  let rows : Array[(Int32, TraceWhy)] = []
-  for entry in report.trace {
-    rows.push((entry.cell, entry.why))
+  let rows : Array[(Int32, TraceWhy, Int32)] = []
+  for i in 0..<report.trace.length() {
+    let entry = report.trace[i]
+    rows.push((entry.cell, entry.why, i))
   }
   rows.sort_by((a, b) => a.0.compare(b.0))
   let out = StringBuilder(capacity=4096 + rows.length() * 180)
@@ -227,7 +228,6 @@ pub fn trace_html(sheet : Sheet, report : RecalcReport) -> String {
   out.write_string(
     "<thead><tr><th>单元格</th><th>why</th><th>值</th><th>文本</th><th>changed</th><th>停点</th></tr></thead>\n<tbody>\n",
   )
-  let no_stop = (-1, -1)
   let mut previous = -1
   for row in rows {
     let node = row.0
@@ -235,9 +235,9 @@ pub fn trace_html(sheet : Sheet, report : RecalcReport) -> String {
       continue
     }
     previous = node
-    let c = node % sheet.cols
     let r = node / sheet.cols
-    let stop = stops.get_or_default(node, no_stop)
+    let c = node - r * sheet.cols
+    let stop = stops[row.2]
     let changed_here = changed.get_or_default(node, false)
     let stop_name = if stop.0 >= 0 {
       cell_name(stop.1 % sheet.cols, stop.1 / sheet.cols)

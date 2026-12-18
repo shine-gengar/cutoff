@@ -152,6 +152,24 @@ pub fn to_text(v : Value) -> String {
 }
 
 ///|
+/// Appends `to_text(v)` to a builder without the intermediate String for
+/// numbers; CONCAT and the trace CSV call this once per cell.
+fn write_value_text(sb : StringBuilder, v : Value) -> Unit {
+  match v {
+    VBlank => ()
+    VNum(x) => write_fmt_num(sb, x)
+    VStr(s) => sb.write_string(s)
+    VBool(b) =>
+      if b {
+        sb.write_string("TRUE")
+      } else {
+        sb.write_string("FALSE")
+      }
+    VErr(e) => sb.write_string(err_code(e))
+  }
+}
+
+///|
 /// `println(value)` and string interpolation print the same text the grid
 /// shows (`to_text`), so a consumer does not have to unwrap `Value` by hand.
 pub impl Show for Value with fn output(self, logger) {
@@ -159,30 +177,49 @@ pub impl Show for Value with fn output(self, logger) {
 }
 
 ///|
-/// JSON has no literal for NaN or infinity, so non-finite numbers are emitted
-/// as null and the UI renders them as NaN.
-fn num_json(x : Double) -> String {
+fn write_num_json(sb : StringBuilder, x : Double) -> Unit {
   if x != x || x > 1.0e308 || x < -1.0e308 {
-    "null"
+    sb.write_string("null")
   } else {
-    fmt_num(x)
+    write_fmt_num(sb, x)
+  }
+}
+
+///|
+/// Appends `value_json(v)` to `sb` without building the per-field strings.
+fn write_value_json(sb : StringBuilder, v : Value) -> Unit {
+  match v {
+    VBlank => sb.write_string("{\"t\":\"blank\"}")
+    VNum(x) => {
+      sb.write_string("{\"t\":\"num\",\"v\":")
+      write_num_json(sb, x)
+      sb.write_char('}')
+    }
+    VStr(s) => {
+      sb.write_string("{\"t\":\"str\",\"s\":")
+      write_json_string(sb, s)
+      sb.write_char('}')
+    }
+    VBool(b) => {
+      sb.write_string("{\"t\":\"bool\",\"v\":")
+      sb.write_string(if b { "true" } else { "false" })
+      sb.write_char('}')
+    }
+    VErr(e) => {
+      sb.write_string("{\"t\":\"err\",\"code\":")
+      write_json_string(sb, err_code(e))
+      sb.write_string(",\"name\":")
+      write_json_string(sb, err_name(e))
+      sb.write_char('}')
+    }
   }
 }
 
 ///|
 fn value_json(v : Value) -> String {
-  match v {
-    VBlank => jobj([jpair("t", jstr("blank"))])
-    VNum(x) => jobj([jpair("t", jstr("num")), jpair("v", num_json(x))])
-    VStr(s) => jobj([jpair("t", jstr("str")), jpair("s", jstr(s))])
-    VBool(b) => jobj([jpair("t", jstr("bool")), jpair("v", jbool(b))])
-    VErr(e) =>
-      jobj([
-        jpair("t", jstr("err")),
-        jpair("code", jstr(err_code(e))),
-        jpair("name", jstr(err_name(e))),
-      ])
-  }
+  let sb = StringBuilder(capacity=48)
+  write_value_json(sb, v)
+  sb.to_string()
 }
 
 ///|

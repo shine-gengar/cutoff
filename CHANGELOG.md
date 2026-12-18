@@ -4,7 +4,30 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.42` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.43` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.43] - 2026-12
+
+**改了什么**
+
+- **判据与聚合快路径**：`eval_criteria_fn` 两参数且判据为数值时，把 `op`/`num` 提到循环外、用 `x - target` 与 0 比较（保持 NaN 时「既不小于也不大于」的旧 `order_of` 规则）并同轮累加 `hits/sum/numeric`；三参数且和区间在表内时预算行基址，去掉逐格边界检查与行乘法。`eval_criteria_multi` 所有区间都在表内时预算每个区间左上索引，消除逐格边界检查与乘法，并给单判据专用快路径。`eval_median` 对非 NaN 数据用三路 quickselect（`select_kth`），有 NaN 时回退旧 `sort_by`。`sum_range_sheet` 单列大范围按页边界跟踪（跨页才做一次除法），小矩形单列改平铺步长循环。
+- **字符串/数字格式化**：`upper_of`/`lower_of` 改用 `Char::to_ascii_upper/lowercase`，`letter_value`/`digit_value` 改码点算术；`upper_string` 已是全大写时原样返回；`is_true_word`/`is_false_word` 不分配字符串；`parse_num` 单次取字符，`parse_cell_text` 先试数字再判 TRUE/FALSE；`fmt_num` 拆出 `write_fmt_num`/`write_fmt_exp` 直写 `StringBuilder`（整数部分不再分配 `Array[Int32]`，除数从 1 起步），`write_value_text` 供 `CONCAT` 与 `trace_csv` 直接写数值；`lexer` 循环单次取字符、解析公式首字符直比较。
+- **求值与 sweep**：`eval_ast` 的 `ABinary` 对 `(VNum, VNum)` 直接匹配 11 个运算符（NaN 语义同旧 `cmp_num`/`arith`），`AUnary` 数值直通；`eval_call` 先处理 `SUM` 走 `sum_args`，`eval_formula` 直接调 `eval_call`；sweep 数值不等比较不调 `value_eq`。
+- **trace 与 JSON 协议**：`stoppers_with` 改为返回与 `report.trace` 对齐的 `Array[(Int32, Int32)]`（整表重算全 `(-1, -1)`），`trace_csv`/`trace_html` 行携带 trace 下标，`trace_csv` 小 `changed_cells` 用线性查；`report_json`/`cells_json`/`demo_json`/`bulk_json` 与 `cells` 命令改为单个 `StringBuilder` 直接写 JSON（新增私有 `write_json_string`/`write_value_json`/`write_report_json`/`write_cells_json`），不再为每个字段分配 `jobj`/`jpair`/`jstr` 中间串。
+- **导出、搜索与体检**：`used_box`/`csv_from_sheet` 扁平扫描 `texts`；`find_all` 直接扫 `texts`/`values`、命中文本后跳过显示值、空值跳过；`slice_cells` 用 `Map` 代替 n 格 `Bool` 数组；`lint_sheet` 扫 `texts` 只处理公式格，`rect_numbers` 直读 `values`；`cutoff_reason` 在向上 BFS 前一次建 `trace_why` Map，`changed_cells` 大于 32 才建集合。
+- 基准（本机交替探针，对 0.3.42 取两次最好）：`change a literal cell under SUM(A1:A1000)` **4.91 → 2.96 µs（60%）**、`SUMIF over A1:A1000` **10.22 → 6.89 µs（67%）**、`SUMIFS over A1:B1000` **23.60 → 10.06 µs（43%）**、`COUNTIFS over A1:A1000` **18.40 → 6.87 µs（37%）**、`export a 512-row trace_csv` **337.6 → 260.5 µs（77%）**、`MEDIAN over A1:A1000` **15.74 → 13.78 µs（88%）**、`SUM over 1000 mostly blank cells` **1.32 → 1.07 µs（81%）**；`edit a literal cell` 100%、`evaluate a 200-cell chain directly (no sweep)`（未改动对照）103%；`full recalc 2000` 在 PR/CI bench-gate 97% 与 93%（噪声内无退化）。早期把 `crit_match` 内联成两级 match 的版本被 bench-gate 抓到 SUMIF/COUNTIF 130%，回退 helper 加数值判据循环后为 67–70%。
+- 文档：`docs/validation.md` 第 43 条、`docs/performance.md` 0.3.43 节、`docs/adr/0008` 两条、`docs/scope.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 数值判据与在界内区间是 `SUMIF`/`SUMIFS`/`COUNTIFS` 每次重算的主体：逐格函数调用、重复边界检查与行列乘法在 1000 格上各占一截；单列 `SUM` 每行做一次页除法；`MEDIAN` 对 1000 个几乎相同的数做整排排序；trace/JSON 导出在 512 行上反复建字段串与小 Map。一次把所有还能量到的调用与分配收掉。
+
+**代价 / 边界**
+
+- 公开 API 无变化；新增的函数均为私有/包内，`.mbti` 不变。
+- 数值判据快路径只覆盖 `crit.is_num` 的两参数形式；其它判据/参数形状仍走 `crit_match`，语义与旧路径一致（`x - target` 对 NaN/inf 与旧 `order_of` 同为「既不小于也不大于」）；`MEDIAN` 只在无 NaN 时走 quickselect，含 NaN 保持旧排序结果。
+- `stoppers_with` 是包内函数，输出对齐 `report.trace`；`trace_csv`/`trace_html` 的精确输出测试守住，`report_json` 字段名与顺序不变。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟不变；bundle 重新打包。
 
 ## [0.3.42] - 2026-12
 

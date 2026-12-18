@@ -64,24 +64,60 @@ fn err_json(msg : String) -> String {
 }
 
 ///|
-fn cell_json(sheet : Sheet, idx : Int32) -> String {
-  jobj([
-    jpair("cell", jstr(cell_name(idx % sheet.cols, idx / sheet.cols))),
-    jpair("v", value_json(sheet.values[idx])),
-  ])
-}
-
-///|
-/// Serialises one recalculation. `values` carries only cells whose value changed,
-/// `nodes` carries the sweep's own trace (so the dependency view is drawn from
-/// engine output rather than from guesses), and `edges` is restricted to cells
-/// present in the trace to keep the payload small on big sheets.
-fn report_json(sheet : Sheet, report : RecalcReport) -> String {
-  let values : Array[String] = []
-  for i in 0..<report.changed_cells.length() {
-    values.push(cell_json(sheet, report.changed_cells[i]))
+/// Appends one recalculation report straight into `sb`. `values` carries only
+/// cells whose value changed, `nodes` carries the sweep's own trace (so the
+/// dependency view is drawn from engine output rather than guesses), and
+/// `edges` is restricted to cells present in the trace to keep the payload
+/// small on big sheets. Writing into the caller's builder avoids the
+/// per-field string allocations the nested `jobj`/`jpair` helpers paid on a
+/// 6016-cell full recompute.
+fn write_report_json(
+  sb : StringBuilder,
+  sheet : Sheet,
+  report : RecalcReport,
+) -> Unit {
+  let cols = sheet.cols
+  sb.write_string("{\"kind\":\"report\",\"visited\":")
+  sb.write_object(report.visited)
+  sb.write_string(",\"recomputed\":")
+  sb.write_object(report.recomputed)
+  sb.write_string(",\"skipped\":")
+  sb.write_object(report.skipped)
+  sb.write_string(",\"changed\":")
+  sb.write_object(report.changed)
+  sb.write_string(",\"cycles\":")
+  sb.write_object(report.cycles)
+  sb.write_string(",\"gen\":")
+  sb.write_object(report.gen)
+  sb.write_string(",\"full\":")
+  sb.write_string(if report.full { "true" } else { "false" })
+  sb.write_string(",\"total_recomputes\":")
+  sb.write_object(sheet.total_recomputes)
+  sb.write_string(",\"parse\":")
+  if report.parse_msg.length() > 0 {
+    sb.write_string("{\"msg\":")
+    write_json_string(sb, report.parse_msg)
+    sb.write_string(",\"pos\":")
+    sb.write_object(report.parse_pos)
+    sb.write_char('}')
+  } else {
+    sb.write_string("null")
   }
-  let nodes : Array[String] = []
+  sb.write_string(",\"values\":[")
+  let values = sheet.values
+  for i in 0..<report.changed_cells.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let idx = report.changed_cells[i]
+    let r = idx / cols
+    let c = idx - r * cols
+    sb.write_string("{\"cell\":\"")
+    write_cell_name(sb, c, r)
+    sb.write_string("\",\"v\":")
+    write_value_json(sb, values[idx])
+    sb.write_char('}')
+  }
   // The sweep's edges, computed once: `stopped_by` needs them and the graph needs
   // them. Two `trace_edges` calls used to mean two `precedent_list` walks per
   // traced cell, which is the most expensive part of a report.
@@ -91,72 +127,84 @@ fn report_json(sheet : Sheet, report : RecalcReport) -> String {
     changed[cell] = true
   }
   let stops = stoppers_with(sweep_edges, report, changed)
+  sb.write_string("],\"nodes\":[")
   for i in 0..<report.trace.length() {
-    let e = report.trace[i]
-    let stopped = match stops.get(e.cell) {
-      Some((_, stop)) => cell_name(stop % sheet.cols, stop / sheet.cols)
-      None => ""
+    if i > 0 {
+      sb.write_char(',')
     }
-    nodes.push(
-      jobj([
-        jpair("cell", jstr(cell_name(e.cell % sheet.cols, e.cell / sheet.cols))),
-        jpair("why", jstr(trace_why_name(e.why))),
-        jpair("stopped_by", jstr(stopped)),
-      ]),
-    )
+    let e = report.trace[i]
+    let r = e.cell / cols
+    let c = e.cell - r * cols
+    sb.write_string("{\"cell\":\"")
+    write_cell_name(sb, c, r)
+    sb.write_string("\",\"why\":\"")
+    sb.write_string(trace_why_name(e.why))
+    sb.write_string("\",\"stopped_by\":\"")
+    let stop = stops[i]
+    if stop.0 >= 0 {
+      let sr = stop.1 / cols
+      write_cell_name(sb, stop.1 - sr * cols, sr)
+    }
+    sb.write_string("\"}")
   }
   // The same edges the stop walk used, serialised for the graph.
-  let edges : Array[String] = []
-  for edge in sweep_edges {
-    edges.push(
-      jarr([
-        jstr(cell_name(edge.0 % sheet.cols, edge.0 / sheet.cols)),
-        jstr(cell_name(edge.1 % sheet.cols, edge.1 / sheet.cols)),
-      ]),
-    )
+  sb.write_string("],\"edges\":[")
+  for i in 0..<sweep_edges.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let edge = sweep_edges[i]
+    let r0 = edge.0 / cols
+    let r1 = edge.1 / cols
+    sb.write_string("[\"")
+    write_cell_name(sb, edge.0 - r0 * cols, r0)
+    sb.write_string("\",\"")
+    write_cell_name(sb, edge.1 - r1 * cols, r1)
+    sb.write_string("\"]")
   }
-  let parse = if report.parse_msg.length() > 0 {
-    jobj([
-      jpair("msg", jstr(report.parse_msg)),
-      jpair("pos", jint(report.parse_pos)),
-    ])
-  } else {
-    "null"
-  }
-  jobj([
-    jpair("kind", jstr("report")),
-    jpair("visited", jint(report.visited)),
-    jpair("recomputed", jint(report.recomputed)),
-    jpair("skipped", jint(report.skipped)),
-    jpair("changed", jint(report.changed)),
-    jpair("cycles", jint(report.cycles)),
-    jpair("gen", jint(report.gen)),
-    jpair("full", jbool(report.full)),
-    jpair("total_recomputes", jint(sheet.total_recomputes)),
-    jpair("parse", parse),
-    jpair("values", jarr(values)),
-    jpair("nodes", jarr(nodes)),
-    jpair("edges", jarr(edges)),
-  ])
+  sb.write_string("]}")
 }
 
 ///|
-fn cells_json(sheet : Sheet, limit : Int32) -> String {
-  let out : Array[String] = []
+fn report_json(sheet : Sheet, report : RecalcReport) -> String {
+  let sb = StringBuilder(
+    capacity=512 +
+      report.changed_cells.length() * 40 +
+      report.trace.length() * 64,
+  )
+  write_report_json(sb, sheet, report)
+  sb.to_string()
+}
+
+///|
+/// Appends the used cells as a JSON array `[{"cell","text","v"}, ...]`.
+fn write_cells_json(sb : StringBuilder, sheet : Sheet, limit : Int32) -> Unit {
+  let cols = sheet.cols
+  let texts = sheet.texts
+  let values = sheet.values
+  sb.write_char('[')
   let mut i = 0
-  while i < sheet.n && out.length() < limit {
-    if sheet.texts[i].length() > 0 {
-      out.push(
-        jobj([
-          jpair("cell", jstr(cell_name(i % sheet.cols, i / sheet.cols))),
-          jpair("text", jstr(sheet.texts[i])),
-          jpair("v", value_json(sheet.values[i])),
-        ]),
-      )
+  let mut count = 0
+  while i < sheet.n && count < limit {
+    let text = texts[i]
+    if text.length() > 0 {
+      if count > 0 {
+        sb.write_char(',')
+      }
+      count = count + 1
+      let r = i / cols
+      let c = i - r * cols
+      sb.write_string("{\"cell\":\"")
+      write_cell_name(sb, c, r)
+      sb.write_string("\",\"text\":")
+      write_json_string(sb, text)
+      sb.write_string(",\"v\":")
+      write_value_json(sb, values[i])
+      sb.write_char('}')
     }
     i = i + 1
   }
-  jarr(out)
+  sb.write_char(']')
 }
 
 ///|
@@ -169,13 +217,21 @@ fn demo_json(name : String) -> String {
   let report = recompute_all(sheet)
   state_cell[0] = sheet
   state_report[0] = report
-  jobj([
-    jpair("kind", jstr("demo")),
-    jpair("cols", jint(cols)),
-    jpair("rows", jint(rows)),
-    jpair("cells", cells_json(sheet, 20000)),
-    jpair("report", report_json(sheet, report)),
-  ])
+  let sb = StringBuilder(
+    capacity=1024 +
+      report.changed_cells.length() * 40 +
+      report.trace.length() * 64,
+  )
+  sb.write_string("{\"kind\":\"demo\",\"cols\":")
+  sb.write_object(cols)
+  sb.write_string(",\"rows\":")
+  sb.write_object(rows)
+  sb.write_string(",\"cells\":")
+  write_cells_json(sb, sheet, 20000)
+  sb.write_string(",\"report\":")
+  write_report_json(sb, sheet, report)
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -206,14 +262,23 @@ fn bulk_json(fields : Array[String]) -> String {
   let report = recompute_all(sheet)
   state_cell[0] = sheet
   state_report[0] = report
-  jobj([
-    jpair("kind", jstr("bulk")),
-    jpair("cols", jint(cols)),
-    jpair("rows", jint(rows)),
-    jpair("loaded", jint(pairs.length())),
-    jpair("cells", cells_json(sheet, 20000)),
-    jpair("report", report_json(sheet, report)),
-  ])
+  let sb = StringBuilder(
+    capacity=1024 +
+      report.changed_cells.length() * 40 +
+      report.trace.length() * 64,
+  )
+  sb.write_string("{\"kind\":\"bulk\",\"cols\":")
+  sb.write_object(cols)
+  sb.write_string(",\"rows\":")
+  sb.write_object(rows)
+  sb.write_string(",\"loaded\":")
+  sb.write_object(pairs.length())
+  sb.write_string(",\"cells\":")
+  write_cells_json(sb, sheet, 20000)
+  sb.write_string(",\"report\":")
+  write_report_json(sb, sheet, report)
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -404,12 +469,15 @@ fn handle(fields : Array[String]) -> String {
     report_json(sheet, report)
   } else if cmd == "cells" {
     let sheet = current()
-    jobj([
-      jpair("kind", jstr("cells")),
-      jpair("cols", jint(sheet.cols)),
-      jpair("rows", jint(sheet.rows)),
-      jpair("cells", cells_json(sheet, 20000)),
-    ])
+    let sb = StringBuilder(capacity=1024)
+    sb.write_string("{\"kind\":\"cells\",\"cols\":")
+    sb.write_object(sheet.cols)
+    sb.write_string(",\"rows\":")
+    sb.write_object(sheet.rows)
+    sb.write_string(",\"cells\":")
+    write_cells_json(sb, sheet, 20000)
+    sb.write_char('}')
+    sb.to_string()
   } else if cmd == "prov" {
     let sheet = current()
     provenance_json(sheet, field_int(fields, 1, 0), field_int(fields, 2, 0))
@@ -501,7 +569,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.42"
+  "0.3.43"
 }
 
 ///|

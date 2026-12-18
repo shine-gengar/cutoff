@@ -34,21 +34,25 @@ fn csv_field(s : String) -> String {
 fn used_box(sheet : Sheet) -> (Int32, Int32) {
   let mut max_c = 11
   let mut max_r = 13
-  for r in 0..<sheet.rows {
-    for c in 0..<sheet.cols {
-      if text_at(sheet, c, r).length() > 0 {
-        if c > max_c {
-          max_c = c
-        }
-        if r > max_r {
-          max_r = r
-        }
+  let texts = sheet.texts
+  let cols = sheet.cols
+  // A single flat scan of the dense text column; coordinates are only
+  // computed for cells that are actually non-empty.
+  for i in 0..<sheet.n {
+    if texts[i].length() > 0 {
+      let r = i / cols
+      let c = i - r * cols
+      if c > max_c {
+        max_c = c
+      }
+      if r > max_r {
+        max_r = r
       }
     }
   }
-  let cols = if max_c + 1 > sheet.cols { sheet.cols } else { max_c + 1 }
-  let rows = if max_r + 1 > sheet.rows { sheet.rows } else { max_r + 1 }
-  (cols, rows)
+  let out_cols = if max_c + 1 > sheet.cols { sheet.cols } else { max_c + 1 }
+  let out_rows = if max_r + 1 > sheet.rows { sheet.rows } else { max_r + 1 }
+  (out_cols, out_rows)
 }
 
 ///|
@@ -56,13 +60,16 @@ fn used_box(sheet : Sheet) -> (Int32, Int32) {
 /// quotes inside them, CRLF between rows.
 pub fn csv_from_sheet(sheet : Sheet) -> String {
   let box = used_box(sheet)
+  let texts = sheet.texts
+  let cols = sheet.cols
   let sb = StringBuilder()
   for r in 0..<box.1 {
+    let base = r * cols
     for c in 0..<box.0 {
       if c > 0 {
         sb.write_char(',')
       }
-      sb.write_string(csv_field(text_at(sheet, c, r)))
+      sb.write_string(csv_field(texts[base + c]))
     }
     sb.write_string("\r\n")
   }

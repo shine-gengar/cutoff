@@ -374,3 +374,24 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 | `evaluate a 200-cell chain directly (no sweep)`（未改动对照） | 3.18 µs | 3.17 µs | 100% |
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`trace_report` 的精确 CSV、`report_html`、`reason` 的 tie 用例都通过。
+
+## 0.3.43：判据/聚合快路径、trace stops 对齐与 JSON 直写
+
+- **判据与聚合**：`eval_criteria_fn` 两参数数值判据把 `op`/`num` 提出循环、用 `x - target` 直接比较并同轮累加 `hits/sum/numeric`；三参数同形且在界内时预算行基址。`eval_criteria_multi` 在界内预算各区间左上索引，单判据走专用快路径。`MEDIAN` 非 NaN 走三路 quickselect，含 NaN 回退旧 `sort_by`。`sum_range_sheet` 单列大范围按页边界跟踪，小矩形单列平铺步长。
+- **trace 与 JSON**：`stoppers_with` 返回与 `report.trace` 对齐的 `Array[(Int32, Int32)]`；`trace_csv`/`trace_html` 行带 trace 下标；`report_json`/`cells_json`/`demo_json`/`bulk_json` 与 `cells` 命令用单个 `StringBuilder` 直写 JSON。
+- **字符串/数字与扫描**：`upper_of`/`lower_of` 走 `Char::to_ascii_*`，`letter_value`/`digit_value` 码点算术；`upper_string` 全大写原样返回，`is_true_word`/`is_false_word` 不分配；`parse_num` 单次取字符、`parse_cell_text` 先试数字；`fmt_num` 拆出 `write_fmt_num` 直写 builder（无 `Array[Int32]`），`write_value_text` 用于 CONCAT/trace CSV；`used_box`/`find_all`/`lint_sheet`/`slice_cells` 扁平扫描与 Map seen；`cutoff_reason` 一次建 trace-why Map。
+
+| 基准（本机交替探针，两次取最好） | 0.3.42 | 0.3.43 | 比值 |
+|---|---:|---:|---:|
+| `change a literal cell under SUM(A1:A1000)` | 4.91 µs | **2.96 µs** | **60%** |
+| `change a literal cell under SUMIF over A1:A1000` | 10.22 µs | **6.89 µs** | **67%** |
+| `change a literal cell under SUMIFS over A1:B1000` | 23.60 µs | **10.06 µs** | **43%** |
+| `change a literal cell under COUNTIFS over A1:A1000` | 18.40 µs | **6.87 µs** | **37%** |
+| `export a 512-row trace_csv` | 337.6 µs | **260.5 µs** | **77%** |
+| `change a literal cell under MEDIAN over A1:A1000` | 15.74 µs | **13.78 µs** | **88%** |
+| `SUM over 1000 mostly blank cells under a changed literal` | 1.32 µs | **1.07 µs** | **81%** |
+| `edit a literal cell on a 400 x 250 sheet` | 91.0 ns | 90.7 ns | 100% |
+| `evaluate a 200-cell chain directly (no sweep)`（未改动对照） | 5.23 µs | 5.37 µs | 103%（噪声） |
+
+- 过程中被 bench-gate 抓到的回退：把 `crit_match` 的两级判断内联进循环让 SUMIF/COUNTIF 变为 130–136%（短 helper 被编译器处理得更好），已回退 helper 布局并改为在数值判据循环外提 `op`/`target`；`full recalc 2000` 两次 bench-gate 分别为 97% 与 93%。
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`trace_report` / `report_html` / `reason` 的精确输出与 API roundtrip 全通过。

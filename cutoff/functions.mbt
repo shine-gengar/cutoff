@@ -20,16 +20,7 @@
 ///|
 /// Lowercase equivalent, ASCII only, mirroring `upper_of` in util.mbt.
 fn lower_of(c : Char) -> Char {
-  let lower = "abcdefghijklmnopqrstuvwxyz"
-  let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-  let mut i = 0
-  while i < 26 {
-    if ch_at(upper, i) == c {
-      return ch_at(lower, i)
-    }
-    i = i + 1
-  }
-  c
+  c.to_ascii_lowercase()
 }
 
 ///|
@@ -322,25 +313,81 @@ fn eval_criteria_fn(
         let mut hits = 0
         let mut numeric = 0
         let mut sum = 0.0
-        let mut r = r_lo
-        while r <= r_hi {
-          let base = r * cols
-          let mut c = c_lo
-          while c <= c_hi {
-            let v = values[base + c]
-            if crit_match(crit, v) {
-              hits = hits + 1
-              match v {
+        if crit.is_num {
+          // Numeric criterion: hoist the operator and operand out of the
+          // rectangle walk and compare numbers directly. `x - target` keeps
+          // the old order rule for NaN too: neither side compares so the
+          // difference is neither < nor > zero.
+          let op = crit.op
+          let target = crit.num
+          let mut r = r_lo
+          while r <= r_hi {
+            let base = r * cols
+            let mut c = c_lo
+            while c <= c_hi {
+              match values[base + c] {
                 VNum(x) => {
-                  sum = sum + x
-                  numeric = numeric + 1
+                  let d = x - target
+                  let hit = match op {
+                    COpEq => !(d < 0.0) && !(d > 0.0)
+                    COpNe => d < 0.0 || d > 0.0
+                    COpLt => d < 0.0
+                    COpLe => !(d > 0.0)
+                    COpGt => d > 0.0
+                    COpGe => !(d < 0.0)
+                  }
+                  if hit {
+                    hits = hits + 1
+                    sum = sum + x
+                    numeric = numeric + 1
+                  }
                 }
-                _ => ()
+                VBlank => ()
+                VErr(_) => ()
+                other =>
+                  match parse_num(to_text(other)) {
+                    Some(x) => {
+                      let d = x - target
+                      let hit = match op {
+                        COpEq => !(d < 0.0) && !(d > 0.0)
+                        COpNe => d < 0.0 || d > 0.0
+                        COpLt => d < 0.0
+                        COpLe => !(d > 0.0)
+                        COpGt => d > 0.0
+                        COpGe => !(d < 0.0)
+                      }
+                      if hit {
+                        hits = hits + 1
+                      }
+                    }
+                    None => if op is COpNe { hits = hits + 1 }
+                  }
               }
+              c = c + 1
             }
-            c = c + 1
+            r = r + 1
           }
-          r = r + 1
+        } else {
+          let mut r = r_lo
+          while r <= r_hi {
+            let base = r * cols
+            let mut c = c_lo
+            while c <= c_hi {
+              let v = values[base + c]
+              if crit_match(crit, v) {
+                hits = hits + 1
+                match v {
+                  VNum(x) => {
+                    sum = sum + x
+                    numeric = numeric + 1
+                  }
+                  _ => ()
+                }
+              }
+              c = c + 1
+            }
+            r = r + 1
+          }
         }
         return finish_criteria(name, hits, numeric, sum)
       }
@@ -355,6 +402,45 @@ fn eval_criteria_fn(
               let mut hits = 0
               let mut numeric = 0
               let mut sum = 0.0
+              let tr_lo = tlo_r + (r_lo - lo_r)
+              let tr_hi = tlo_r + (r_hi - lo_r)
+              let tc_lo = tlo_c + (c_lo - lo_c)
+              let tc_hi = tlo_c + (c_hi - lo_c)
+              if r_lo <= r_hi &&
+                c_lo <= c_hi &&
+                tr_lo >= 0 &&
+                tr_hi < rows &&
+                tc_lo >= 0 &&
+                tc_hi < cols {
+                // The sum rectangle stays inside the sheet for the whole walk:
+                // no per-cell bounds check or row multiply, just a flat offset.
+                let tc_off = tlo_c - lo_c
+                let mut r = r_lo
+                let mut tr = tr_lo
+                while r <= r_hi {
+                  let base = r * cols
+                  let tbase = tr * cols + tc_off
+                  let mut c = c_lo
+                  while c <= c_hi {
+                    let v = values[base + c]
+                    if crit_match(crit, v) {
+                      hits = hits + 1
+                      match values[tbase + c] {
+                        VNum(x) => {
+                          sum = sum + x
+                          numeric = numeric + 1
+                        }
+                        VErr(e) => return VErr(e)
+                        _ => ()
+                      }
+                    }
+                    c = c + 1
+                  }
+                  r = r + 1
+                  tr = tr + 1
+                }
+                return finish_criteria(name, hits, numeric, sum)
+              }
               let mut r = r_lo
               while r <= r_hi {
                 let base = r * cols
@@ -685,6 +771,7 @@ fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value 
     }
   }
   let nums : Array[Double] = []
+  let mut has_nan = false
   let rows = rows_of(values, cols)
   for i in 0..<args.length() {
     match args[i] {
@@ -703,7 +790,12 @@ fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value 
           while c <= hi_c {
             match values[base + c] {
               VErr(e) => return VErr(e)
-              VNum(x) => nums.push(x)
+              VNum(x) => {
+                nums.push(x)
+                if x != x {
+                  has_nan = true
+                }
+              }
               _ => ()
             }
             c = c + 1
@@ -714,7 +806,12 @@ fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value 
       other =>
         match eval_ast(other, values, cols) {
           VErr(e) => return VErr(e)
-          VNum(x) => nums.push(x)
+          VNum(x) => {
+            nums.push(x)
+            if x != x {
+              has_nan = true
+            }
+          }
           _ => ()
         }
     }
@@ -723,12 +820,63 @@ fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value 
   if n == 0 {
     return VErr(EDiv0)
   }
-  nums.sort_by((a, b) => if a < b { -1 } else if a > b { 1 } else { 0 })
-  if n % 2 == 1 {
-    VNum(nums[n / 2])
+  if has_nan {
+    // Keep the old comparator-based sort order when a NaN is present: its
+    // "neither < nor >" rule makes every comparison with NaN equal.
+    nums.sort_by((a, b) => if a < b { -1 } else if a > b { 1 } else { 0 })
+    if n % 2 == 1 {
+      VNum(nums[n / 2])
+    } else {
+      VNum((nums[n / 2 - 1] + nums[n / 2]) / 2.0)
+    }
+  } else if n % 2 == 1 {
+    VNum(select_kth(nums, n / 2))
   } else {
-    VNum((nums[n / 2 - 1] + nums[n / 2]) / 2.0)
+    VNum((select_kth(nums, n / 2 - 1) + select_kth(nums, n / 2)) / 2.0)
   }
+}
+
+///|
+/// The k-th smallest value (0-based) by three-way quickselect. The three-way
+/// partition keeps a sheet of mostly-identical numbers (the common shape for a
+/// copied column) linear instead of quadratic; the mean of the two middles for
+/// an even count calls this twice on the same array, which is fine because
+/// selection does not depend on order.
+fn select_kth(a : Array[Double], k : Int32) -> Double {
+  let mut lo = 0
+  let mut hi = a.length() - 1
+  while lo <= hi {
+    if lo == hi {
+      return a[lo]
+    }
+    let pivot = a[(lo + hi) / 2]
+    let mut lt = lo
+    let mut i = lo
+    let mut gt = hi
+    while i <= gt {
+      let x = a[i]
+      if x < pivot {
+        a[i] = a[lt]
+        a[lt] = x
+        lt = lt + 1
+        i = i + 1
+      } else if x > pivot {
+        a[i] = a[gt]
+        a[gt] = x
+        gt = gt - 1
+      } else {
+        i = i + 1
+      }
+    }
+    if k < lt {
+      hi = lt - 1
+    } else if k > gt {
+      lo = gt + 1
+    } else {
+      return pivot
+    }
+  }
+  0.0
 }
 
 ///|
@@ -801,6 +949,142 @@ fn eval_criteria_multi(
     let rows = rows_of(values, cols)
     let mut hits = 0
     let mut sum = 0.0
+    // When every range lies inside the sheet, each range contributes only its
+    // top-left index: a cell offset is `row * cols + col` added to that, with
+    // no per-cell bounds check or rectangle lookup.
+    let mut bounded = true
+    let starts : Array[Int32] = []
+    for ri in 0..<ranges.length() {
+      let rg = ranges[ri]
+      if rg.0 < 0 || rg.1 < 0 || rg.2 >= cols || rg.3 >= rows {
+        bounded = false
+      }
+      starts.push(rg.1 * cols + rg.0)
+    }
+    if bounded {
+      if crits.length() == 1 {
+        let c0 = crits[0]
+        let s0 = starts[off]
+        if c0.is_num {
+          let op = c0.op
+          let target = c0.num
+          let mut dr = 0
+          while dr < h0 {
+            let row_off = dr * cols
+            let mut dc = 0
+            while dc < w0 {
+              let pos = row_off + dc
+              let v = values[s0 + pos]
+              let hit = match v {
+                VNum(x) => {
+                  let d = x - target
+                  match op {
+                    COpEq => !(d < 0.0) && !(d > 0.0)
+                    COpNe => d < 0.0 || d > 0.0
+                    COpLt => d < 0.0
+                    COpLe => !(d > 0.0)
+                    COpGt => d > 0.0
+                    COpGe => !(d < 0.0)
+                  }
+                }
+                VBlank => false
+                VErr(_) => false
+                other =>
+                  match parse_num(to_text(other)) {
+                    Some(x) => {
+                      let d = x - target
+                      match op {
+                        COpEq => !(d < 0.0) && !(d > 0.0)
+                        COpNe => d < 0.0 || d > 0.0
+                        COpLt => d < 0.0
+                        COpLe => !(d > 0.0)
+                        COpGt => d > 0.0
+                        COpGe => !(d < 0.0)
+                      }
+                    }
+                    None => op is COpNe
+                  }
+              }
+              if hit {
+                hits = hits + 1
+                if is_sum {
+                  match values[starts[0] + pos] {
+                    VNum(x) => sum = sum + x
+                    VErr(e) => return VErr(e)
+                    _ => ()
+                  }
+                }
+              }
+              dc = dc + 1
+            }
+            dr = dr + 1
+          }
+          if is_sum {
+            return VNum(sum)
+          } else {
+            return VNum(hits.to_double())
+          }
+        }
+        let mut dr = 0
+        while dr < h0 {
+          let row_off = dr * cols
+          let mut dc = 0
+          while dc < w0 {
+            let pos = row_off + dc
+            if crit_match(c0, values[s0 + pos]) {
+              hits = hits + 1
+              if is_sum {
+                match values[starts[0] + pos] {
+                  VNum(x) => sum = sum + x
+                  VErr(e) => return VErr(e)
+                  _ => ()
+                }
+              }
+            }
+            dc = dc + 1
+          }
+          dr = dr + 1
+        }
+        if is_sum {
+          return VNum(sum)
+        } else {
+          return VNum(hits.to_double())
+        }
+      }
+      let mut dr = 0
+      while dr < h0 {
+        let row_off = dr * cols
+        let mut dc = 0
+        while dc < w0 {
+          let pos = row_off + dc
+          let mut ok = true
+          let mut jj = 0
+          while jj < crits.length() {
+            if !crit_match(crits[jj], values[starts[off + jj] + pos]) {
+              ok = false
+            }
+            jj = jj + 1
+          }
+          if ok {
+            hits = hits + 1
+            if is_sum {
+              match values[starts[0] + pos] {
+                VNum(x) => sum = sum + x
+                VErr(e) => return VErr(e)
+                _ => ()
+              }
+            }
+          }
+          dc = dc + 1
+        }
+        dr = dr + 1
+      }
+      if is_sum {
+        return VNum(sum)
+      } else {
+        return VNum(hits.to_double())
+      }
+    }
     let mut dr = 0
     while dr < h0 {
       let mut dc = 0
