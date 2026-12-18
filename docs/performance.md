@@ -334,3 +334,26 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`evaluate direct` 不改动代码作为对照保持 100%，说明本机这一轮读数没有整体漂移。
 - CI bench-gate（PR #52）首跑除 `full recalculation of 2000 formulas` 报 125%（本地交替探针是 103%，重跑后 7/7 全绿，其余 32 项首跑即 ok，改动项 64–80%）外全部通过；该条记为 runner 噪声。
+
+## 0.3.41：同文本重装跳过、小矩形 SUM 快路径与 sweep 局部计数
+
+重复把同一个值 / 同一条公式写回同一格是最常见的操作：文本没有变，AST 和依赖边也不会变，但 `install_cell_idx` 每次都 `clear_deps`、解析（memo 命中仍要哈希）、`collect_refs`，再把矩形从列/行两级区间树删掉再插回；`a sheet holding 10000 rectangles` 每次重写 1 万条相同 `=SUM(A1:A2)` 都在付这笔钱。
+
+- **同文本重装跳过**：`install_cell_idx(..., force)` 在 `texts[idx] == text` 且已有非 `#PARSE!` AST 时直接返回 `""`；`set_cell` / `set_cells` 传 `force = false`，名称重装（`reinstall_name_users` → `install_cell_cached`）传 `force = true`。sweep 不变，所以 `visited / recomputed / skipped / changed` 与 trace 与原行为一致。
+- **小矩形 SUM**：`sum_range_sheet` 面积 ≤16 时直接逐格累加，不为 `=SUM(B1:B2)` 这类形状付页索引与跨页除法；`SUM(A1:A1000)` 等大范围仍走空页跳过。
+- **sweep 局部计数**：`report` 的四个计数与 `sheet.total_recomputes` 在循环里累积到局部变量，结束时一次写回；`trace_cap` 提前计算。
+
+| 基准（本机，0.3.40 vs 0.3.41 同轮交替两次取最好） | 0.3.40 | 0.3.41 | 比值 |
+|---|---:|---:|---:|
+| `edit a cell that owns a rectangle` | 562.0 ns | **229.3 ns** | **41%** |
+| `install 2000 rectangle formulas` | 789.2 µs | **482.7 µs** | **61%** |
+| `a sheet holding 10000 rectangles` | 2.54 ms | **1.56 ms** | **61%** |
+| `edit a literal cell on a 400 x 250 sheet` | 117.8 ns | 112.8 ns | 96% |
+| `same-value edit under SUM(A1:A1000)` | 325.1 ns | 306.8 ns | 94% |
+| `full recalculation of 2000 formulas` | 238.6 µs | 242.4 µs | 102%（噪声） |
+| `edit one input with 5000 consumers` | 353.3 µs | 361.1 µs | 102%（噪声） |
+| `export a 512-row trace_csv` | 276.9 µs | 271.1 µs | 98% |
+| `rewrite one rectangle on a sheet holding 10000 of them` | 568.6 ns | 597.0 ns | 105%（噪声） |
+| `evaluate a 200-cell chain directly (no sweep)`（未改动对照） | 3.62 µs | 3.73 µs | 103%（噪声） |
+
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；名字重装/解析错误/环等差分与收敛测试全部通过。

@@ -4,7 +4,27 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.40` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.41` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.41] - 2026-12
+
+**改了什么**
+
+- **同文本重装跳过**：`set_cell` / `set_cells` 的 `install_cell_idx` 在 `texts[idx] == text` 且已有可用 AST（非 `#PARSE!`）时直接返回 `""`，保留 AST 与依赖边，不再 `clear_deps`、解析、`collect_refs`、从矩形索引删除再插回；同文本的 `set_cell` 仍照常跑 sweep，计数器与 trace 不变。解析错误文本仍然重解析以返回错误消息；名称编辑的 `reinstall_name_users` 走 `install_cell` / `install_cell_cached` 的 `force = true` 路径。
+- **小矩形 SUM 快路径**：`sum_range_sheet` 对面积 ≤16 的矩形直接逐格行走，不再为小范围付页索引与跨页除法；大范围仍用 `value_page_nonblank` 跳空页。
+- **sweep 局部计数**：`report.recomputed/skipped/changed/cycles` 与 `sheet.total_recomputes` 在循环内用局部变量累计，结束时写回；`trace_cap` 提前算好。
+- 基准（本机同轮，与 0.3.40 交替取两次中最好）：`edit a cell that owns a rectangle` **562.0 → 229.3 ns**（41%）、`install 2000 rectangle formulas` **789.2 → 482.7 µs**（61%）、`a sheet holding 10000 rectangles` **2.54 → 1.56 ms**（61%）、`edit a literal cell on a 400 x 250 sheet` 117.8 → 112.8 ns（96%）、`same-value edit under SUM(A1:A1000)` 325.1 → 306.8 ns（94%）；未改动对照 `evaluate a 200-cell chain directly (no sweep)` 103%，其余 `full recalculation of 2000 formulas` 102%、`5000 consumers` 102%、`trace_csv` 98%、`rewrite one rectangle` 105%（噪声内）。
+- 文档：`docs/validation.md` 第 41 条、`docs/performance.md` 0.3.41 节、`docs/adr/0008` 同文本重装行、`docs/scope.md`、`docs/publishing.md` 历史。
+
+**为什么**
+
+- 重复把同一个值或同一条公式写回同一格是常见操作（同值写回、重复粘贴、同一公式的批量安装）：文本没变时 AST 与依赖边也不会变，但原路径每次都拆掉矩形再从区间树插回，`a sheet holding 10000 rectangles` 每次重写 1 万条相同 `=SUM(A1:A2)` 都在付这笔钱。
+
+**代价 / 边界**
+
+- 同文本跳过只发生在 `set_cell` / `set_cells` 且 AST 可用时；`#PARSE!` 文本仍重新解析；名字区间变化走 `reinstall_name_users` 的强制重装。
+- 小矩形阈值 16 是经验值；大范围仍按页跳空页，`SUM over 1000 mostly blank cells` 等不经过小矩形分支。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数与 70 项冒烟不变；bundle 重新打包。
 
 ## [0.3.40] - 2026-12
 
