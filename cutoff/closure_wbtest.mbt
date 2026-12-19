@@ -20,7 +20,7 @@ fn closure_size(sheet : Sheet, roots : Array[Int32]) -> Int32 {
   while grew {
     grew = false
     for i in 0..<sheet.n {
-      if inside.get(i) is None && sheet.texts[i].length() > 0 {
+      if inside.get(i) is None && text_at_index(sheet, i).length() > 0 {
         for p in precedent_list(sheet, i) {
           if inside.get(p) is Some(true) {
             inside[i] = true

@@ -284,9 +284,12 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     cols: c,
     rows: r,
     n,
-    values: Array::make(n, VBlank),
-    formulas: Array::make(n, None),
-    texts: Array::make(n, ""),
+    // Per-cell columns grow lazily to the high-water row that is actually
+    // installed or referenced (`ensure_hw_row`); untouched trailing rows are
+    // never allocated. Lengths stay whole rows so `rows_of` keeps working.
+    values: [],
+    formulas: [],
+    texts: [],
     names: Map([]),
     fwd,
     bwd,
@@ -315,15 +318,15 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     install_rects_scratch: [],
     installed_cells: [],
     value_page_nonblank: Array::make((n + PAGED_PAGE - 1) / PAGED_PAGE, 0),
-    seen: Array::make(n, 0),
+    seen: [],
     changed_col_stamp: Array::make(c, 0),
     changed_row_min: Array::make(c, 0),
     changed_row_max: Array::make(c, -1),
     aff_col_stamp: Array::make(c, 0),
     aff_row_min: Array::make(c, 0),
     aff_row_max: Array::make(c, -1),
-    in_cycle: Array::make(n, false),
-    root_gen: Array::make(n, 0),
+    in_cycle: [],
+    root_gen: [],
     gen: 0,
     total_recomputes: 0,
     cycle_count: 0,
@@ -331,6 +334,99 @@ pub fn new_sheet(cols : Int32, rows : Int32) -> Sheet {
     parse_asts: Array::make(PARSE_CACHE_SLOTS, None),
     parse_last_text: "",
     parse_last_ast: None,
+  }
+}
+
+///|
+/// Grow a dense column to `need` entries, reserving capacity geometrically so a
+/// sequence of row-by-row installs stays amortized linear.
+fn[T] grow_col(arr : Array[T], need : Int32, default : T) -> Unit {
+  let have = arr.length()
+  if need > have {
+    if need > arr.capacity() {
+      let mut next = if arr.capacity() > 0 { arr.capacity() } else { 16 }
+      while next < need {
+        next = next * 2
+      }
+      arr.reserve_capacity(next)
+    }
+    arr.resize(need, default)
+  }
+}
+
+///|
+/// Grow the six per-cell columns so row `row` (inclusive) exists. The lengths
+/// stay a whole number of rows, so `values.length() / cols` is the materialized
+/// row count the evaluator sees in `rows_of`, while untouched trailing rows are
+/// never allocated.
+fn ensure_hw_row(sheet : Sheet, row : Int32) -> Unit {
+  if row < 0 {
+    return
+  }
+  let r = if row >= sheet.rows { sheet.rows - 1 } else { row }
+  let need = (r + 1) * sheet.cols
+  if need <= sheet.values.length() {
+    return
+  }
+  grow_col(sheet.values, need, VBlank)
+  grow_col(sheet.formulas, need, None)
+  grow_col(sheet.texts, need, "")
+  grow_col(sheet.seen, need, 0)
+  grow_col(sheet.root_gen, need, 0)
+  grow_col(sheet.in_cycle, need, false)
+}
+
+///|
+/// Largest in-sheet row referenced by a formula's direct refs and rectangles
+/// (clamped to the sheet; out-of-sheet refs never index the value columns).
+fn refs_max_row(
+  sheet : Sheet,
+  cells : Array[(Int32, Int32)],
+  rects : Array[(Int32, Int32, Int32, Int32)],
+) -> Int32 {
+  let cols = sheet.cols
+  let rows = sheet.rows
+  let mut max_row = -1
+  for k in 0..<cells.length() {
+    let c = cells[k].0
+    let r = cells[k].1
+    if c >= 0 && c < cols && r >= 0 && r < rows && r > max_row {
+      max_row = r
+    }
+  }
+  for k in 0..<rects.length() {
+    let raw = rects[k]
+    let lo_c = if raw.0 < raw.2 { raw.0 } else { raw.2 }
+    let hi_c = if raw.0 < raw.2 { raw.2 } else { raw.0 }
+    let lo_r = if raw.1 < raw.3 { raw.1 } else { raw.3 }
+    let hi_r = if raw.1 < raw.3 { raw.3 } else { raw.1 }
+    if lo_c < cols && hi_c >= 0 && lo_r < rows && hi_r >= 0 {
+      let r = if hi_r >= rows { rows - 1 } else { hi_r }
+      if r > max_row {
+        max_row = r
+      }
+    }
+  }
+  max_row
+}
+
+///|
+/// Value of cell index `i` when the high-water columns may not have reached it:
+/// an absent trailing cell is blank (or empty text).
+fn value_at_index(sheet : Sheet, i : Int32) -> Value {
+  if i >= 0 && i < sheet.values.length() {
+    sheet.values[i]
+  } else {
+    VBlank
+  }
+}
+
+///|
+fn text_at_index(sheet : Sheet, i : Int32) -> String {
+  if i >= 0 && i < sheet.texts.length() {
+    sheet.texts[i]
+  } else {
+    ""
   }
 }
 
@@ -343,7 +439,7 @@ fn idx_of(sheet : Sheet, col : Int32, row : Int32) -> Int32? {
 /// The computed value of a cell; blank for an empty one.
 pub fn value_at(sheet : Sheet, col : Int32, row : Int32) -> Value {
   match idx_of(sheet, col, row) {
-    Some(i) => sheet.values[i]
+    Some(i) => value_at_index(sheet, i)
     None => VErr(ERef)
   }
 }
@@ -352,7 +448,7 @@ pub fn value_at(sheet : Sheet, col : Int32, row : Int32) -> Value {
 /// The source text of a cell: a formula (starting with `=`) or a literal.
 pub fn text_at(sheet : Sheet, col : Int32, row : Int32) -> String {
   match idx_of(sheet, col, row) {
-    Some(i) => sheet.texts[i]
+    Some(i) => text_at_index(sheet, i)
     None => ""
   }
 }
@@ -1112,12 +1208,15 @@ fn install_cell_idx(
   // in the graph changes, so tearing down and re-adding the edges is pure work.
   // Parse errors are re-parsed so the caller still gets the error message;
   // name edits pass `force = true` (reinstall_name_users).
-  if !force && sheet.texts[idx] == text {
+  if idx < sheet.texts.length() && !force && sheet.texts[idx] == text {
     match sheet.formulas[idx] {
       Some(ALit(VErr(EParse))) => ()
       Some(_) => return ""
       None => ()
     }
+  }
+  if idx >= sheet.values.length() {
+    ensure_hw_row(sheet, idx / sheet.cols)
   }
   clear_deps(sheet, idx)
   if sheet.formulas[idx] is None {
@@ -1150,6 +1249,10 @@ fn install_cell_idx(
           cells.clear()
           rects.clear()
           collect_refs(ast, cells, rects)
+          let max_row = refs_max_row(sheet, cells, rects)
+          if max_row >= 0 {
+            ensure_hw_row(sheet, max_row)
+          }
           for k in 0..<cells.length() {
             let target = match idx_of(sheet, cells[k].0, cells[k].1) {
               Some(i) => i
@@ -2239,7 +2342,7 @@ pub fn cycle_path(
     Some(i) => i
     None => return out
   }
-  if !sheet.in_cycle[start] {
+  if start >= sheet.in_cycle.length() || !sheet.in_cycle[start] {
     return out
   }
   let stack : Array[Int32] = [start]
@@ -2258,7 +2361,9 @@ pub fn cycle_path(
       if p == start {
         // The path from the start back to the node plus this edge is the ring.
         found = true
-      } else if sheet.in_cycle[p] && !on_path(stack, p) {
+      } else if p < sheet.in_cycle.length() &&
+        sheet.in_cycle[p] &&
+        !on_path(stack, p) {
         stack.push(p)
         cursor.push(0)
         precs.push(precedent_list(sheet, p))
@@ -2554,7 +2659,7 @@ pub fn find_all(
   let texts = sheet.texts
   let values = sheet.values
   let mut i = 0
-  while i < sheet.n && out.length() < limit.to_int() {
+  while i < texts.length() && out.length() < limit.to_int() {
     let text = texts[i]
     if text.length() > 0 {
       let mut hit = map_case(text, false).contains(wanted)

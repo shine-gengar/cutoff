@@ -228,7 +228,8 @@ fn clamp_rect(
 /// lookup stays out of the evaluation path entirely.
 fn reinstall_name_users(sheet : Sheet, key : String) -> RecalcReport {
   let roots : Array[Int32] = []
-  for i in 0..<sheet.n {
+  let limit = sheet.texts.length()
+  for i in 0..<limit {
     let text = sheet.texts[i]
     if text.length() > 0 && mentions_name(text, key) {
       let col = i % sheet.cols

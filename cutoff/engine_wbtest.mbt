@@ -145,4 +145,22 @@ test "new_sheet clamps the cell budget" {
   let zero = new_sheet(0, 0)
   assert_eq(zero.cols, 1)
   assert_eq(zero.rows, 1)
+  // Per-cell columns start empty and grow by row to installed/used cells only.
+  let probe = new_sheet(4, 10)
+  assert_eq(probe.values.length(), 0)
+  assert_eq(probe.formulas.length(), 0)
+  assert_eq(probe.texts.length(), 0)
+  assert_true(value_eq(value_at(probe, 3, 9), VBlank))
+  assert_eq(text_at(probe, 3, 9), "")
+  ignore(set_cell(probe, 3, 9, "7"))
+  assert_eq(probe.values.length(), 40)
+  assert_eq(probe.formulas.length(), 40)
+  assert_eq(probe.texts.length(), 40)
+  assert_true(value_eq(value_at(probe, 0, 0), VBlank))
+  // A formula's referenced rows also materialize, so evaluation reads direct
+  // indices; an empty trailing row stays absent until referenced.
+  let probe2 = new_sheet(4, 10)
+  ignore(set_cell(probe2, 0, 0, "=SUM(B1:B3)"))
+  assert_eq(probe2.values.length(), 12)
+  assert_true(value_eq(value_at(probe2, 0, 0), VNum(0.0)))
 }

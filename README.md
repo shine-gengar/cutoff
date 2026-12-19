@@ -19,7 +19,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 | **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行 `cmd/cutoff` 与 MoonBit 示例 `examples/recalc` 都是 MoonBit（`scripts/` 下的构建/验证脚本是 Node/Python）；`moon test --target wasm-gc cutoff` 127 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
 | **仓库公开** | 本仓库（Apache-2.0），提交自 2026-11-28 连续；每个改动走 Issue → 分支 → PR → 自审合并（如 Issue #15 / PR #16），CI 记录在 Actions。 |
 | **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.43，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
-| **工作有效（本期实质新增）** | 0.1.0 → 0.3.43 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 43 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
+| **工作有效（本期实质新增）** | 0.1.0 → 0.3.43 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 44 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
 | **开源合规** | Apache-2.0（[`LICENSE`](LICENSE)）；打包产物内含 MoonBit core，随附 [`NOTICE`](NOTICE) 与 `web/NOTICE.txt`、`web/LICENSE.txt`；未移植第三方代码，early cutoff / DFS 染色的参考思想注明在源文件与 [`docs/adr/`](docs/adr/)。 |
 | **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
 
@@ -27,7 +27,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）。**只当库用的话不需要 Node**——Node 只有跑仓库里的页面（`node scripts/build-web.mjs`）与脚本（冒烟、对拍、基准）时才要。
 
-作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 **188 / 319 / 448 秒**（同一台机器三次，约 3–8 分钟，纯看网络；包本身只有 709 KB），这几分钟里一行输出都没有——不要以为卡死了按 Ctrl+C。
+作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 **几十秒到七分钟**（六次样本 29–448 秒，取决于到 GitHub 的链路；包本身只有 709 KB），全程一行输出都没有——不要以为卡死了按 Ctrl+C。
 
 **升级**用 `moon add --upgrade shine-gengar/cutoff`。`moon update` 只刷新索引并重解析，**不会**改动 `moon.mod` 里写死的版本；再跑一次不带参数的 `moon add` 会被拒绕（`already exists, will not update it`）——两种看起来都像升级，实际都不升。
 

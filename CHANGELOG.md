@@ -4,7 +4,27 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.43` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.44` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.44] - 2026-12
+
+**改了什么**
+
+- **行高水位列**：`new_sheet` 的六条 per-cell 稠密列（`values` / `formulas` / `texts` / `seen` / `root_gen` / `in_cycle`）初始为空；`install_cell_idx` 按安装格所在行、以及公式直接引用/矩形在表内覆盖到的最大行（`refs_max_row`）调用 `ensure_hw_row`，六条列一起扩到整行（`grow_col` 几何预留容量 + `resize`，未写的尾部行不分配）。`value_at` / `text_at` / `err_at` / `cycle_path` / `lint_cell` / `find_all` / `csv` / `api cells` / `names` 等读路径按高水位安全读取（表尺寸内未物化尾部当空白/空串）。`open a 400 x 250 sheet` **1.60 ms → 4.2–6.9 µs**，`open ÷ Array::make(100000 Int32)` 比值 ~7.3 → **0.02–0.03**。
+- **机器无关开表门禁与拆分基准**：新增 `allocate 100000 Int32/Bool/Value/Ast option/String` 五条基准作为机器速度尺；`scripts/bench-gate.mjs` 对 `open a 400 x 250 sheet ÷ allocate 100000 Int32` 做绝对比值门禁（≤ 1.0；base 缺基准时打印 n/a 仍照常判 head），并把基准尺从 15% 相对门禁中排除；`docs/performance.md` 写清六条列逐条成本、为什么开表以前随格子数线性、为什么 0.3.27 分页在热循环更贵、为什么外部机器慢 5.7 倍时比值不变。
+- **基准口径**：原 `edit a literal cell on a 400 x 250 sheet` 实际每次写同一个 `"1"`（同文本跳过），拆为 `write the same literal value on a 400 x 250 sheet`（~97–105 ns）与新增 `alternate a literal cell on a 400 x 250 sheet`（交替 `"1"`/`"2"` 真编辑，~134–135 ns）；README / `docs/publishing.md` / `docs/adoption.md` 的冷启动说明改为「几十秒到七分钟（六次 29–448 秒），取决于到 GitHub 的链路；全程静默，别 Ctrl+C」。
+- 文档：`docs/validation.md` 第 44 条、`docs/performance.md` 0.3.44 节与门禁说明、`docs/adr/0008` 行高水位行、`docs/scope.md`、`docs/design.md`、`cutoff/README.mbt.md`、`docs/publishing.md` 历史；基准场景 33 → 39。
+
+**为什么**
+
+- 审查指出开表成本不能换机器比较，要求把它拆成 `Array::make(10 万 Int32)` 的单价；拆分结果六条稠密列逐条相加 1.67 ms 与当时 `open` 1.60 ms 吻合，外部慢机器的 6 ms 只是同一比值放大。高水位保留一维下标热路径，不再像 0.3.27 分页那样在热循环查页表。
+- `edit a literal cell` 写同值会走同文本跳过，标成字面量编辑会误导；冷启动六次样本波动 15 倍，写区间不如写现象与建议。
+
+**代价 / 边界**
+
+- 公开 API 签名无变化；`Sheet.values` / `formulas` / `texts` / `seen` / `root_gen` / `in_cycle` 的 `length()` 现在是已物化整行数 × `cols`（≤ n），不再恒为 n；公开读取函数（`value_at` / `text_at` / `csv_from_sheet` / `find_all` / `lint_sheet` / `api cells` 等）对未物化尾部返回空白/空串；直接按 `0..<n` 下标读字段的调用方需改用公开读取函数或先判长度。
+- 公式引用的范围会把列扩到该范围在表内最大行（热循环因此无逐格边界分支）；全空表开表不随格子数分配。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟不变；bundle 重新打包；本地 `bench-gate` `GATE: ok`（open/alloc ratio 0.028）。
 
 ## [0.3.43] - 2026-12
 

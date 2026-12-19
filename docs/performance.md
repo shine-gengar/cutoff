@@ -120,7 +120,7 @@ ADR-0008 写着「区间索引是两级桶，上万条矩形要换区间树」�
 `scripts/bench.mjs` 打出来的东西分两类：
 
 - **计数**（`invoice` 40 个公式、`chain` visited 12 / recomputed 2 / skipped 10、`grid` 6016 个公式而单次编辑只重算 7、两条 5000 格压力线）——它们是确定的，写进脚本里当记录值，CI 跑 `node scripts/bench.mjs --check` 逐条比对，动一个就红。这守的是「增量只碰该碰的」，不是速度。
-- **时间**（µs / ms / ratio）——它们随机器、负载和这一天的运气变，**不做门禁**。上面那段「同一段代码能差 50%」就是理由；把它们钉死只会制造假红。
+- **时间**（µs / ms / ratio）——它们随机器、负载和这一天的运气变，**不做门禁**。上面那段「同一段代码能差 50%」就是理由；把它们钉死只会制造假红。**唯一的时间类门禁是一个无量纲比率**：`open a 400 x 250 sheet ÷ allocate 100000 Int32` ≤ 1.0（`scripts/bench-gate.mjs` 对 head 绝对检查，机器快慢在分子分母约掉；见 0.3.44 节）。
 
 为什么计数值得门禁：一个把受影响集合改宽的重构**不会改变任何一次求值的答案**，值类测试全绿，只有这类断言会叫。0.3.13 的 `closure_wbtest.mbt` 在小表上守同一件事，这里是 10 万格与 5000 深链上的版本。
 
@@ -395,3 +395,46 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 
 - 过程中被 bench-gate 抓到的回退：把 `crit_match` 的两级判断内联进循环让 SUMIF/COUNTIF 变为 130–136%（短 helper 被编译器处理得更好），已回退 helper 布局并改为在数值判据循环外提 `op`/`target`；`full recalc 2000` 两次 bench-gate 分别为 97% 与 93%。
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`trace_report` / `report_html` / `reason` 的精确输出与 API roundtrip 全通过。
+
+## 0.3.44：把开表拆成机器无关的比率，并把六条稠密列改成行高水位
+
+审查提了四件事：开表数字换机器就不可比；要公开 `Array::make(10 万)` 的单价；如果真想让开表便宜就按已安装格子的高水位增长；`edit a literal cell` 其实一直在写同一个 `"1"`。
+
+### 建表成本拆开：六条稠密列 = 六个 `Array::make`
+
+0.3.43 及以前，`new_sheet(400, 250)`（10 万格）在 `new_sheet` 里一次分配六条 n 格稠密列：`values` / `formulas` / `texts` / `seen` / `root_gen` / `in_cycle`。同一轮 `moon bench cutoff`（wasm-gc）把它们逐条量出来：
+
+| 量什么 | 单次耗时 |
+|---|---:|
+| `open a 400 x 250 sheet`（0.3.43） | 1.60 ms |
+| `Array::make(100000, VBlank)`（values） | 387 µs |
+| `Array::make(100000, None)`（formulas） | 376 µs |
+| `Array::make(100000, "")`（texts） | 371 µs |
+| `Array::make(100000, 0)`（seen / root_gen 各一条） | 219 µs × 2 |
+| `Array::make(100000, false)`（in_cycle） | 97 µs |
+| 六条相加 | 1.67 ms（与 1.60 ms 的实测吻合） |
+
+所以以前的开表时间是 O(格子数) 的纯分配：每条 `Array::make(10 万)` 在这台机器上约 0.1–0.4 ms，六条约 1.6 ms。外部机器报 6 ms 并不是引擎哪里退化了——同一份代码在那台机器上把每条分配都放慢约 5.7 倍，`open ÷ Array::make(10 万 Int32)` 的比值仍在 **7–9** 左右。这个比值与机器无关，`scripts/bench-gate.mjs` 现在把它作为独立的开表门禁：**`open a 400 x 250 sheet` ÷ `allocate 100000 Int32` ≤ 1.0**，不依赖 base commit 的绝对时间，也不随 runner 快慢变化。
+
+### 为什么 0.3.27 的分页反而更贵，而高水位不会
+
+0.3.27 曾把 `formulas`/`texts` 改成 256 格一页的 `Paged`：建表省了，但每次读写都要多一次页表索引与分支；0.3.28 实测全量重算 2000 从 384.7 → 675.0 µs（175%），于是回退到稠密数组。0.3.44 改成**按行高水位增长**：`values` / `formulas` / `texts` / `seen` / `root_gen` / `in_cycle` 初始为空，安装格子和安装公式时把六条列一起扩到「已安装格或公式引用到的最大行 + 1」整行（未写的尾部行不分配，容量按几何增长），因此：
+
+- 热循环仍是 `values[i]` 这样的一维下标，没有页表查表；
+- 行对齐的长度让 `values.length() / cols` 继续等于物化行数，求值器 `rows_of` 不用改；
+- 空表开表不再分配任何 n 格列，只剩页表与元数据。
+
+| 基准（本机，wasm-gc） | 0.3.43 | 0.3.44 |
+|---|---:|---:|
+| `open a 400 x 250 sheet` | 1.60 ms | **4.2–6.9 µs** |
+| `open ÷ allocate 100000 Int32`（机器无关比值） | ~7.3 | **0.02–0.03**（门禁上限 1.0） |
+| `Array::make(100000, 0)`（机器速度尺） | 219 µs | 181–244 µs（随机器波动） |
+
+代价 / 边界：`Sheet.values` / `formulas` / `texts`（以及 `seen` / `root_gen` / `in_cycle`）的 `length()` 现在是已物化整行数 × `cols`，可能小于 `n`；`value_at` / `text_at` 与所有公开读取函数仍按表尺寸回答（未物化尾部当空白 / 空串），直接按 `0..<n` 下标读这些字段的调用方需要改用公开函数或先判长度。含大范围的公式会把列扩到该范围在表内的最大行（因此读范围时没有逐格边界分支），只有全空表的开表才完全不随格子数走。
+
+### 基准口径两处修正
+
+- `edit a literal cell on a 400 x 250 sheet` 原来每次都写同一个 `"1"`（同文本跳过路径），已拆成两条：`write the same literal value on a 400 x 250 sheet`（同值写回，约 97–105 ns）与 `alternate a literal cell on a 400 x 250 sheet`（真交替编辑，约 134–135 ns，差约 40 ns）；旧名字移除，bench-gate 不会把两条不同口径混成一条。
+- `moon add` 冷启动的样本从 3 次扩到 6 次（29–448 秒，波动 15 倍，纯看网络与 registry 索引克隆）：README / publishing 的说明改成「几十秒到七分钟，取决于到 GitHub 的链路；全程静默，别 Ctrl+C」，不再写一个看起来像 SLO 的区间。
+
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；本地 `bench-gate --base 339c62d --rounds 2` 无退化且 open/alloc ratio 0.028 ≤ 1.0。

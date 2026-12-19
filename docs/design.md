@@ -70,7 +70,7 @@
 | `cutoff/csv.mbt` | CSV 导入导出（不依赖 DOM，所以留在引擎侧） |
 | `cutoff/oracle.mbt` | 朴素全量实现，只用于对拍 |
 | `cutoff/api.mbt` | 字符串协议（`set` / `bulk` / `full` / `trace` …），给基准脚本和第三方用 |
-| `cutoff/bench_engine_wbtest.mbt` | `moon bench cutoff` 的 33 个场景，不需要 Node |
+| `cutoff/bench_engine_wbtest.mbt` | `moon bench cutoff` 的 39 个场景，不需要 Node |
 | `webui/*.mbt` | 页面：DOM 绑定、渲染、事件、状态 |
 | `examples/recalc/` | 最小可运行示例 |
 | `scripts/*.mjs` | 构建、静态服务、基准、冒烟、GIF 生成 |

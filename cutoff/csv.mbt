@@ -38,7 +38,7 @@ fn used_box(sheet : Sheet) -> (Int32, Int32) {
   let cols = sheet.cols
   // A single flat scan of the dense text column; coordinates are only
   // computed for cells that are actually non-empty.
-  for i in 0..<sheet.n {
+  for i in 0..<texts.length() {
     if texts[i].length() > 0 {
       let r = i / cols
       let c = i - r * cols
@@ -69,7 +69,10 @@ pub fn csv_from_sheet(sheet : Sheet) -> String {
       if c > 0 {
         sb.write_char(',')
       }
-      sb.write_string(csv_field(texts[base + c]))
+      let idx = base + c
+      if idx < texts.length() {
+        sb.write_string(csv_field(texts[idx]))
+      }
     }
     sb.write_string("\r\n")
   }
