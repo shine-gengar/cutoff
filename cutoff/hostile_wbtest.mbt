@@ -58,7 +58,7 @@ test "hostile edits never panic and stay oracle-equal" {
   }
   let expected = oracle_of_texts(cols, rows, texts)
   for i in 0..<texts.length() {
-    if !value_eq(sheet.values[i], expected[i]) {
+    if !value_eq(value_at_index(sheet, i), expected[i]) {
       let c = i % cols
       let r = i / cols
       fail(

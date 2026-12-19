@@ -71,8 +71,14 @@ fn rect_numbers(sheet : Sheet, rect : (Int32, Int32, Int32, Int32)) -> Int32 {
   let mut n = 0
   let values = sheet.values
   let cols = sheet.cols
+  let last_row = if values.length() == 0 {
+    -1
+  } else {
+    (values.length() - 1) / cols
+  }
+  let last = if r2 > last_row { last_row } else { r2 }
   let mut r = r1
-  while r <= r2 {
+  while r <= last {
     let base = r * cols
     let mut c = c1
     while c <= c2 {
@@ -162,7 +168,7 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
   let out : Array[LintFinding] = []
   let texts = sheet.texts
   let cols = sheet.cols
-  for i in 0..<sheet.n {
+  for i in 0..<texts.length() {
     let text = texts[i]
     if text.length() > 0 && text[0] == '=' {
       if out.length() >= LINT_CAP.to_int() {
@@ -177,7 +183,7 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
   // rectangle's top-left, which is the cell to delete or start using.
   if sheet.names.length() > 0 {
     let used : Map[String, Bool] = Map([])
-    for i in 0..<sheet.n {
+    for i in 0..<texts.length() {
       let text = texts[i]
       if text.length() > 0 && text[0] == '=' {
         for key, _ in sheet.names {
@@ -209,7 +215,7 @@ pub fn lint_cell(sheet : Sheet, col : Int32, row : Int32) -> Array[LintFinding] 
   if col < 0 || row < 0 || col >= sheet.cols || row >= sheet.rows {
     return out
   }
-  let text = sheet.texts[row * sheet.cols + col]
+  let text = text_at_index(sheet, row * sheet.cols + col)
   if text.length() > 0 && text[0] == '=' {
     lint_one(sheet, col, row, text, out)
   }

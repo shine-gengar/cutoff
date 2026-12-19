@@ -185,7 +185,7 @@ fn write_cells_json(sb : StringBuilder, sheet : Sheet, limit : Int32) -> Unit {
   sb.write_char('[')
   let mut i = 0
   let mut count = 0
-  while i < sheet.n && count < limit {
+  while i < texts.length() && count < limit {
     let text = texts[i]
     if text.length() > 0 {
       if count > 0 {
@@ -569,7 +569,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.43"
+  "0.3.44"
 }
 
 ///|

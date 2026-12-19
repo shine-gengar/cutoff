@@ -7,9 +7,23 @@
 // cannot change what they measure.
 
 ///|
-test "bench: edit a literal cell on a 400 x 250 sheet" (b : @bench.T) {
+test "bench: write the same literal value on a 400 x 250 sheet" (b : @bench.T) {
+  // Same text repeated (the install fast path skips reparsing); kept separate
+  // from the alternating edit below so neither is read as the other.
   let sheet = new_sheet(400, 250)
   b.bench(fn() { ignore(set_cell(sheet, 199, 199, "1")) })
+}
+
+///|
+test "bench: alternate a literal cell on a 400 x 250 sheet" (b : @bench.T) {
+  // A real literal edit: the text really changes every time so the same-text
+  // skip does not apply.
+  let sheet = new_sheet(400, 250)
+  let mut writes = 0
+  b.bench(fn() {
+    writes = writes + 1
+    ignore(set_cell(sheet, 199, 199, if writes % 2 == 0 { "1" } else { "2" }))
+  })
 }
 
 ///|
@@ -47,11 +61,62 @@ test "bench: install 2000 rectangle formulas" (b : @bench.T) {
 
 ///|
 test "bench: open a 400 x 250 sheet" (b : @bench.T) {
-  // `new_sheet` allocates six dense n-cell columns (values, formulas, texts,
-  // seen, in_cycle, root_gen) plus page tables for the sparse dependency
-  // indexes: this is what a 100k-cell workbook pays before anything is edited,
-  // and what the paste bench used to hide inside its closure.
+  // `new_sheet` allocates the sparse page tables and metadata; the six per-cell
+  // columns grow lazily to the high-water row that is actually used (0.3.44).
+  // This is what a 100k-cell workbook pays before anything is edited.
   b.bench(fn() { ignore(new_sheet(400, 250)) })
+}
+
+///|
+test "bench: allocate 100000 Int32" (b : @bench.T) {
+  // Machine-speed ruler: one dense 100k Int32 array (the old per-cell stamp
+  // columns allocated at new_sheet time). The `open / alloc` ratio is portable
+  // across machines.
+  let sink : Array[Int32] = [0]
+  let mut round = 0
+  b.bench(fn() {
+    round = round + 1
+    let a : Array[Int32] = Array::make(100000, round)
+    sink[0] = a[0]
+  })
+}
+
+///|
+test "bench: allocate 100000 Bool" (b : @bench.T) {
+  let sink : Array[Int32] = [0]
+  let mut round = 0
+  b.bench(fn() {
+    round = round + 1
+    let a : Array[Bool] = Array::make(100000, round % 2 == 0)
+    sink[0] = if a[0] { 1 } else { 0 }
+  })
+}
+
+///|
+test "bench: allocate 100000 Value" (b : @bench.T) {
+  let sink : Array[Value] = [VBlank]
+  b.bench(fn() {
+    let a : Array[Value] = Array::make(100000, VBlank)
+    sink[0] = a[0]
+  })
+}
+
+///|
+test "bench: allocate 100000 Ast option" (b : @bench.T) {
+  let sink : Array[Ast?] = [None]
+  b.bench(fn() {
+    let a : Array[Ast?] = Array::make(100000, None)
+    sink[0] = a[0]
+  })
+}
+
+///|
+test "bench: allocate 100000 String" (b : @bench.T) {
+  let sink : Array[String] = [""]
+  b.bench(fn() {
+    let a : Array[String] = Array::make(100000, "")
+    sink[0] = a[0]
+  })
 }
 
 ///|

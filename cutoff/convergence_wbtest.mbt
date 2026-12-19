@@ -27,13 +27,13 @@ test "convergence: 10,000 deterministic edit sequences match a full recomputatio
     }
     let before : Array[Value] = Array::make(sheet.n, VBlank)
     for i in 0..<sheet.n {
-      before[i] = sheet.values[i]
+      before[i] = value_at_index(sheet, i)
     }
     ignore(recompute_all(sheet))
     for i in 0..<sheet.n {
-      if !value_eq(before[i], sheet.values[i]) {
+      if !value_eq(before[i], value_at_index(sheet, i)) {
         println(
-          "CONVERGENCE MISMATCH seed=\{seed} cell=\{cell_name(i % cols, i / cols)} incremental=\{value_json(before[i])} full=\{value_json(sheet.values[i])}",
+          "CONVERGENCE MISMATCH seed=\{seed} cell=\{cell_name(i % cols, i / cols)} incremental=\{value_json(before[i])} full=\{value_json(value_at_index(sheet, i))}",
         )
         mismatches = mismatches + 1
         break
@@ -64,7 +64,7 @@ test "counts: recomputed + skipped == visited and changed names every changed ce
     for op in ops {
       let before : Array[Value] = Array::make(sheet.n, VBlank)
       for i in 0..<sheet.n {
-        before[i] = sheet.values[i]
+        before[i] = value_at_index(sheet, i)
       }
       let rep = set_cell(sheet, op.0, op.1, op.2)
       assert_eq(rep.recomputed + rep.skipped, rep.visited)
@@ -72,7 +72,7 @@ test "counts: recomputed + skipped == visited and changed names every changed ce
       assert_eq(rep.changed, rep.changed_cells.length())
       let mut real = 0
       for i in 0..<sheet.n {
-        if !value_eq(before[i], sheet.values[i]) {
+        if !value_eq(before[i], value_at_index(sheet, i)) {
           real = real + 1
         }
       }
@@ -115,9 +115,9 @@ test "differential: 100,000 edits against the naive oracle" {
     ignore(set_cell(sheet, col, row, text))
     let expected = oracle_of_texts(cols, rows, sheet_texts(sheet))
     for i in 0..<(cols * rows) {
-      if !value_eq(sheet.values[i], expected[i]) {
+      if !value_eq(value_at_index(sheet, i), expected[i]) {
         println(
-          "DIFF MISMATCH round=\{round} cell=\{cell_name(i % cols, i / cols)} engine=\{value_json(sheet.values[i])} oracle=\{value_json(expected[i])}",
+          "DIFF MISMATCH round=\{round} cell=\{cell_name(i % cols, i / cols)} engine=\{value_json(value_at_index(sheet, i))} oracle=\{value_json(expected[i])}",
         )
         mismatches = mismatches + 1
         break
@@ -151,13 +151,13 @@ test "convergence: 50,000 deterministic edit sequences match a full recomputatio
     }
     let before : Array[Value] = Array::make(sheet.n, VBlank)
     for i in 0..<sheet.n {
-      before[i] = sheet.values[i]
+      before[i] = value_at_index(sheet, i)
     }
     ignore(recompute_all(sheet))
     for i in 0..<sheet.n {
-      if !value_eq(before[i], sheet.values[i]) {
+      if !value_eq(before[i], value_at_index(sheet, i)) {
         println(
-          "CONVERGENCE MISMATCH seed=\{seed} cell=\{cell_name(i % cols, i / cols)} incremental=\{value_json(before[i])} full=\{value_json(sheet.values[i])}",
+          "CONVERGENCE MISMATCH seed=\{seed} cell=\{cell_name(i % cols, i / cols)} incremental=\{value_json(before[i])} full=\{value_json(value_at_index(sheet, i))}",
         )
         mismatches = mismatches + 1
         break

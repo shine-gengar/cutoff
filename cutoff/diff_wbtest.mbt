@@ -9,7 +9,7 @@
 fn sheet_texts(sheet : Sheet) -> Array[String] {
   let out : Array[String] = []
   for i in 0..<sheet.n {
-    out.push(sheet.texts[i])
+    out.push(text_at_index(sheet, i))
   }
   out
 }
@@ -24,11 +24,11 @@ fn compare_sheet(
 ) -> Bool {
   let expected = oracle_of_texts(cols, rows, sheet_texts(sheet))
   for i in 0..<sheet.n {
-    if !value_eq(sheet.values[i], expected[i]) {
+    if !value_eq(value_at_index(sheet, i), expected[i]) {
       let col = i % cols
       let row = i / cols
       println(
-        "MISMATCH seed=\{seed} step=\{step} cell=\{cell_name(col, row)} text=[\{sheet.texts[i]}] engine=\{value_json(sheet.values[i])} oracle=\{value_json(expected[i])}",
+        "MISMATCH seed=\{seed} step=\{step} cell=\{cell_name(col, row)} text=[\{text_at_index(sheet, i)}] engine=\{value_json(value_at_index(sheet, i))} oracle=\{value_json(expected[i])}",
       )
       return false
     }

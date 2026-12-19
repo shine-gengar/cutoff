@@ -30,7 +30,7 @@ pub struct ErrorSource {
 
 ///|
 fn err_at(sheet : Sheet, node : Int32) -> ErrKind? {
-  match sheet.values[node] {
+  match value_at_index(sheet, node) {
     VErr(e) => Some(e)
     _ => None
   }
