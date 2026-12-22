@@ -72,6 +72,39 @@ fn upper_string(s : String) -> String {
 }
 
 ///|
+/// ASCII case-insensitive substring test without building a folded copy of
+/// `hay`. `needle` must already be lower-case (as `map_case(needle, false)`).
+fn contains_ci(hay : String, needle : String) -> Bool {
+  let n = hay.length()
+  let m = needle.length()
+  if m == 0 {
+    return true
+  }
+  if m > n {
+    return false
+  }
+  let last = n - m
+  let mut i = 0
+  while i <= last {
+    let mut k = 0
+    let mut ok = true
+    while k < m && ok {
+      let c = hay[i + k]
+      let folded = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+      if folded != needle[k] {
+        ok = false
+      }
+      k = k + 1
+    }
+    if ok {
+      return true
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn digit_value(c : Char) -> Int32 {
   let d = c.to_int() - '0'.to_int()
   if d >= 0 && d <= 9 {
@@ -349,85 +382,34 @@ fn is_false_word(s : String) -> Bool {
 /// references, formula text and error codes, but escaping keeps it honest.
 fn write_json_string(sb : StringBuilder, s : String) -> Unit {
   sb.write_char('"')
-  for c in s {
-    if c == '"' {
-      sb.write_string("\\\"")
-    } else if c == '\\' {
-      sb.write_string("\\\\")
-    } else if c == '\n' {
-      sb.write_string("\\n")
-    } else if c == '\r' {
-      sb.write_string("\\r")
-    } else if c == '\t' {
-      sb.write_string("\\t")
-    } else {
-      sb.write_char(c)
+  let n = s.length()
+  let mut start = 0
+  let mut i = 0
+  while i < n {
+    let u = s[i]
+    if u == '"' || u == '\\' || u == '\n' || u == '\r' || u == '\t' {
+      if i > start {
+        sb.write_substring(s, start, i - start)
+      }
+      if u == '"' {
+        sb.write_string("\\\"")
+      } else if u == '\\' {
+        sb.write_string("\\\\")
+      } else if u == '\n' {
+        sb.write_string("\\n")
+      } else if u == '\r' {
+        sb.write_string("\\r")
+      } else {
+        sb.write_string("\\t")
+      }
+      start = i + 1
     }
+    i = i + 1
+  }
+  if start < n {
+    sb.write_substring(s, start, n - start)
   }
   sb.write_char('"')
-}
-
-///|
-fn jquote(s : String) -> String {
-  let sb = StringBuilder(capacity=s.length() + 2)
-  write_json_string(sb, s)
-  sb.to_string()
-}
-
-///|
-fn jpair(key : String, value_json : String) -> String {
-  let sb = StringBuilder()
-  sb.write_string(jquote(key))
-  sb.write_char(':')
-  sb.write_string(value_json)
-  sb.to_string()
-}
-
-///|
-fn jobj(pairs : Array[String]) -> String {
-  let sb = StringBuilder()
-  sb.write_char('{')
-  for i in 0..<pairs.length() {
-    if i > 0 {
-      sb.write_char(',')
-    }
-    sb.write_string(pairs[i])
-  }
-  sb.write_char('}')
-  sb.to_string()
-}
-
-///|
-fn jarr(items : Array[String]) -> String {
-  let sb = StringBuilder()
-  sb.write_char('[')
-  for i in 0..<items.length() {
-    if i > 0 {
-      sb.write_char(',')
-    }
-    sb.write_string(items[i])
-  }
-  sb.write_char(']')
-  sb.to_string()
-}
-
-///|
-fn jstr(s : String) -> String {
-  jquote(s)
-}
-
-///|
-fn jint(n : Int32) -> String {
-  "\{n}"
-}
-
-///|
-fn jbool(b : Bool) -> String {
-  if b {
-    "true"
-  } else {
-    "false"
-  }
 }
 
 ///|
@@ -455,11 +437,12 @@ test "parse_num basics" {
 test "upper and json" {
   assert_eq(upper_string("Sum"), "SUM")
   assert_eq(upper_string("a1"), "A1")
-  assert_eq(jquote("a\"b"), "\"a\\\"b\"")
-  assert_eq(
-    jobj([jpair("t", jstr("num")), jpair("v", fmt_num(1.5))]),
-    "{\"t\":\"num\",\"v\":1.5}",
-  )
+  let sb = StringBuilder()
+  write_json_string(sb, "a\"b")
+  assert_eq(sb.to_string(), "\"a\\\"b\"")
+  let sb2 = StringBuilder()
+  write_json_string(sb2, "a\nb")
+  assert_eq(sb2.to_string(), "\"a\\nb\"")
 }
 
 ///|

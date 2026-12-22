@@ -393,7 +393,7 @@ fn sum_args(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
 /// an intermediate `Array[Value]`. A 1000-cell `SUM` used to allocate and fill
 /// a 1000-element array before the first addition; the feed order, the #REF!
 /// for out-of-sheet cells, and the text/blank/error rules are identical to
-/// what `collect_values` + `aggregate` did.
+/// what flattening the range and folding its values would do.
 fn aggregate_args(
   name : String,
   args : Array[Ast],

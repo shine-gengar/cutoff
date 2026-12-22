@@ -51,7 +51,6 @@ fn reason_at(sheet : Sheet, cell : Int32, steps : Int32) -> CutoffReason {
 fn stoppers_with(
   edges : Array[(Int32, Int32)],
   report : RecalcReport,
-  changed : Map[Int32, Bool],
 ) -> Array[(Int32, Int32)] {
   let trace = report.trace
   let n = trace.length()
@@ -62,21 +61,67 @@ fn stoppers_with(
     return Array::make(n, (-1, -1))
   }
   let why : Array[TraceWhy] = Array::make(n, TInput)
+  // Dense cell -> trace index table when the trace lives in a small coordinate
+  // range: one array lookup per edge and stop check instead of hashing every
+  // traced cell into a fresh Map on each export.
+  let mut max_cell = -1
+  for i in 0..<n {
+    let c = trace[i].cell
+    if c > max_cell {
+      max_cell = c
+    }
+  }
+  let dense = max_cell >= 0 && max_cell <= 8192 && max_cell <= n * 8
   let index : Map[Int32, Int32] = Map([])
+  let dense_index : Array[Int32] = if dense {
+    Array::make(max_cell + 1, -1)
+  } else {
+    []
+  }
   for i in 0..<n {
     why[i] = trace[i].why
-    index[trace[i].cell] = i
+    if dense {
+      dense_index[trace[i].cell] = i
+    } else {
+      index[trace[i].cell] = i
+    }
   }
   let head : Array[Int32] = Array::make(n, -1)
   let edge_to : Array[Int32] = []
   let edge_next : Array[Int32] = []
   for edge in edges {
-    let fi = index.get_or_default(edge.0, -1)
-    let ti = index.get_or_default(edge.1, -1)
+    let fi = if dense {
+      let c = edge.0
+      if c >= 0 && c <= max_cell {
+        dense_index[c]
+      } else {
+        -1
+      }
+    } else {
+      index.get_or_default(edge.0, -1)
+    }
+    let ti = if dense {
+      let c = edge.1
+      if c >= 0 && c <= max_cell {
+        dense_index[c]
+      } else {
+        -1
+      }
+    } else {
+      index.get_or_default(edge.1, -1)
+    }
     if fi >= 0 && ti >= 0 {
       edge_to.push(ti)
       edge_next.push(head[fi])
       head[fi] = edge_to.length() - 1
+    }
+  }
+  let changed_list = report.changed_cells
+  let changed_small = changed_list.length() <= 16
+  let changed : Map[Int32, Bool] = Map([])
+  if !changed_small {
+    for c in changed_list {
+      changed[c] = true
     }
   }
   let stops : Array[Int32] = []
@@ -87,8 +132,16 @@ fn stoppers_with(
       TInput | TRoot => true
       _ => false
     }
-    if is_stop && !changed.get_or_default(trace[i].cell, false) {
-      stops.push(i)
+    if is_stop {
+      let cell = trace[i].cell
+      let was_changed = if changed_small {
+        changed_list.contains(cell)
+      } else {
+        changed.get_or_default(cell, false)
+      }
+      if !was_changed {
+        stops.push(i)
+      }
     }
   }
   stops.sort_by((a, b) => trace[a].cell.compare(trace[b].cell))
@@ -188,9 +241,30 @@ pub fn cutoff_reason(
   // the forward walk would have assigned it, and the walk only touches the path
   // (a handful of cells) rather than the whole trace. Ties go to the smaller cell
   // index, which is what the forward walk's sorted stop queue did.
+  // Lookup of the trace's why per cell. When the sheet is small relative to
+  // the trace (one chain on a modest grid), a dense array replaces hashing
+  // the whole trace into a Map on every `why` call.
+  let trace_n = report.trace.length()
+  let dense = sheet.n <= 8192 && sheet.n <= trace_n * 8
   let trace_why : Map[Int32, TraceWhy] = Map([])
+  let dense_why : Array[Int32] = if dense {
+    Array::make(sheet.n, -1)
+  } else {
+    []
+  }
   for entry in report.trace {
-    trace_why[entry.cell] = entry.why
+    if dense {
+      if entry.cell >= 0 && entry.cell < sheet.n {
+        dense_why[entry.cell] = match entry.why {
+          TRoot => 0
+          TInput => 1
+          TCutoff => 2
+          TCycle => 3
+        }
+      }
+    } else {
+      trace_why[entry.cell] = entry.why
+    }
   }
   let changed_small = report.changed_cells.length() <= 32
   let changed_set : Map[Int32, Bool] = Map([])
@@ -212,23 +286,28 @@ pub fn cutoff_reason(
           continue
         }
         seen[p] = true
-        match trace_why.get(p) {
-          Some(w) =>
-            match w {
-              TInput | TRoot => {
-                let was_changed = if changed_small {
-                  report.changed_cells.contains(p)
-                } else {
-                  changed_set.get_or_default(p, false)
-                }
-                if !was_changed && (best < 0 || p < best) {
-                  best = p
-                }
-              }
-              TCutoff => next.push(p)
-              _ => ()
-            }
-          None => ()
+        let why_code = if dense {
+          dense_why[p]
+        } else {
+          match trace_why.get(p) {
+            Some(TRoot) => 0
+            Some(TInput) => 1
+            Some(TCutoff) => 2
+            Some(TCycle) => 3
+            None => -1
+          }
+        }
+        if why_code == 0 || why_code == 1 {
+          let was_changed = if changed_small {
+            report.changed_cells.contains(p)
+          } else {
+            changed_set.get_or_default(p, false)
+          }
+          if !was_changed && (best < 0 || p < best) {
+            best = p
+          }
+        } else if why_code == 2 {
+          next.push(p)
         }
       }
     }

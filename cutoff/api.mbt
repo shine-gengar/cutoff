@@ -60,7 +60,11 @@ fn field_text(fields : Array[String], i : Int32) -> String {
 
 ///|
 fn err_json(msg : String) -> String {
-  jobj([jpair("kind", jstr("error")), jpair("msg", jstr(msg))])
+  let sb = StringBuilder(capacity=32 + msg.length())
+  sb.write_string("{\"kind\":\"error\",\"msg\":")
+  write_json_string(sb, msg)
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -122,11 +126,7 @@ fn write_report_json(
   // them. Two `trace_edges` calls used to mean two `precedent_list` walks per
   // traced cell, which is the most expensive part of a report.
   let sweep_edges = trace_edges(sheet, report)
-  let changed : Map[Int32, Bool] = Map([])
-  for cell in report.changed_cells {
-    changed[cell] = true
-  }
-  let stops = stoppers_with(sweep_edges, report, changed)
+  let stops = stoppers_with(sweep_edges, report)
   sb.write_string("],\"nodes\":[")
   for i in 0..<report.trace.length() {
     if i > 0 {
@@ -284,26 +284,32 @@ fn bulk_json(fields : Array[String]) -> String {
 ///|
 fn provenance_json(sheet : Sheet, col : Int32, row : Int32) -> String {
   let chain = provenance(sheet, col, row, 6)
-  let items : Array[String] = []
+  let cols = sheet.cols
+  let sb = StringBuilder(capacity=160 + chain.length() * 48)
+  sb.write_string("{\"kind\":\"prov\",\"cell\":")
+  write_json_string(sb, cell_name(col, row))
+  sb.write_string(",\"v\":")
+  write_value_json(sb, value_at(sheet, col, row))
+  sb.write_string(",\"text\":")
+  write_json_string(sb, text_at(sheet, col, row))
+  sb.write_string(",\"chain\":[")
   for i in 0..<chain.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
     let from = chain[i].0
     let level = chain[i].1
     let to = chain[i].2
-    items.push(
-      jobj([
-        jpair("from", jstr(cell_name(from % sheet.cols, from / sheet.cols))),
-        jpair("to", jstr(cell_name(to % sheet.cols, to / sheet.cols))),
-        jpair("level", jint(level)),
-      ]),
-    )
+    sb.write_string("{\"from\":")
+    write_json_string(sb, cell_name(from % cols, from / cols))
+    sb.write_string(",\"to\":")
+    write_json_string(sb, cell_name(to % cols, to / cols))
+    sb.write_string(",\"level\":")
+    sb.write_object(level)
+    sb.write_char('}')
   }
-  jobj([
-    jpair("kind", jstr("prov")),
-    jpair("cell", jstr(cell_name(col, row))),
-    jpair("v", value_json(value_at(sheet, col, row))),
-    jpair("text", jstr(text_at(sheet, col, row))),
-    jpair("chain", jarr(items)),
-  ])
+  sb.write_string("]}")
+  sb.to_string()
 }
 
 ///|
@@ -315,31 +321,29 @@ fn why_json(
   col : Int32,
   row : Int32,
 ) -> String {
-  let cell = cell_name(col, row)
+  let sb = StringBuilder(capacity=192)
+  sb.write_string("{\"kind\":\"why\",\"cell\":")
+  write_json_string(sb, cell_name(col, row))
   match cutoff_reason(sheet, report, col, row) {
-    Some(reason) =>
-      jobj([
-        jpair("kind", jstr("why")),
-        jpair("cell", jstr(cell)),
-        jpair("stopped", jbool(true)),
-        jpair("stop", jstr(cell_name(reason.col, reason.row))),
-        jpair("text", jstr(reason.text)),
-        jpair("value", jstr(reason.value)),
-        jpair("steps", jint(reason.steps)),
-        jpair("trace_truncated", jbool(trace_truncated(report))),
-      ])
+    Some(reason) => {
+      sb.write_string(",\"stopped\":true,\"stop\":")
+      write_json_string(sb, cell_name(reason.col, reason.row))
+      sb.write_string(",\"text\":")
+      write_json_string(sb, reason.text)
+      sb.write_string(",\"value\":")
+      write_json_string(sb, reason.value)
+      sb.write_string(",\"steps\":")
+      sb.write_object(reason.steps)
+    }
     None =>
-      jobj([
-        jpair("kind", jstr("why")),
-        jpair("cell", jstr(cell)),
-        jpair("stopped", jbool(false)),
-        jpair("stop", jstr("")),
-        jpair("text", jstr("")),
-        jpair("value", jstr("")),
-        jpair("steps", jint(0)),
-        jpair("trace_truncated", jbool(trace_truncated(report))),
-      ])
+      sb.write_string(
+        ",\"stopped\":false,\"stop\":\"\",\"text\":\"\",\"value\":\"\",\"steps\":0",
+      )
   }
+  sb.write_string(",\"trace_truncated\":")
+  sb.write_string(if trace_truncated(report) { "true" } else { "false" })
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -347,31 +351,38 @@ fn why_json(
 /// of `why`: `why` explains a cell that was skipped, `cause` explains a cell that
 /// recomputed and holds an error.
 fn cause_json(sheet : Sheet, col : Int32, row : Int32) -> String {
-  let cell = cell_name(col, row)
+  let sb = StringBuilder(capacity=192)
+  sb.write_string("{\"kind\":\"cause\",\"cell\":")
+  write_json_string(sb, cell_name(col, row))
   match error_source(sheet, col, row) {
-    Some(src) =>
-      jobj([
-        jpair("kind", jstr("cause")),
-        jpair("cell", jstr(cell)),
-        jpair("error", jstr(src.code)),
-        jpair("source", jstr(cell_name(src.col, src.row))),
-        jpair("text", jstr(src.text)),
-        jpair("steps", jint(src.steps)),
-        jpair("cycle", jbool(src.cycle)),
-        jpair("ring", jarr(src.ring.map(p => jstr(cell_name(p.0, p.1))))),
-      ])
+    Some(src) => {
+      sb.write_string(",\"error\":")
+      write_json_string(sb, src.code)
+      sb.write_string(",\"source\":")
+      write_json_string(sb, cell_name(src.col, src.row))
+      sb.write_string(",\"text\":")
+      write_json_string(sb, src.text)
+      sb.write_string(",\"steps\":")
+      sb.write_object(src.steps)
+      sb.write_string(",\"cycle\":")
+      sb.write_string(if src.cycle { "true" } else { "false" })
+      sb.write_string(",\"ring\":[")
+      for i in 0..<src.ring.length() {
+        if i > 0 {
+          sb.write_char(',')
+        }
+        let p = src.ring[i]
+        write_json_string(sb, cell_name(p.0, p.1))
+      }
+      sb.write_char(']')
+    }
     None =>
-      jobj([
-        jpair("kind", jstr("cause")),
-        jpair("cell", jstr(cell)),
-        jpair("error", jstr("")),
-        jpair("source", jstr("")),
-        jpair("text", jstr("")),
-        jpair("steps", jint(0)),
-        jpair("cycle", jbool(false)),
-        jpair("ring", jarr([])),
-      ])
+      sb.write_string(
+        ",\"error\":\"\",\"source\":\"\",\"text\":\"\",\"steps\":0,\"cycle\":false,\"ring\":[]",
+      )
   }
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -379,23 +390,28 @@ fn cause_json(sheet : Sheet, col : Int32, row : Int32) -> String {
 /// value it produced. Same `explain_steps` the page calls, so the protocol and the
 /// panel cannot disagree about a formula — including about whether it was cut.
 fn explain_json(sheet : Sheet, col : Int32, row : Int32) -> String {
-  let steps : Array[String] = []
   let (list, cut) = explain_steps(sheet, col, row)
-  for step in list {
-    steps.push(
-      jobj([
-        jpair("text", jstr(step.text)),
-        jpair("value", jstr(step.value)),
-        jpair("depth", jint(step.depth)),
-      ]),
-    )
+  let sb = StringBuilder(capacity=192 + list.length() * 48)
+  sb.write_string("{\"kind\":\"explain\",\"cell\":")
+  write_json_string(sb, cell_name(col, row))
+  sb.write_string(",\"steps\":[")
+  for i in 0..<list.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let step = list[i]
+    sb.write_string("{\"text\":")
+    write_json_string(sb, step.text)
+    sb.write_string(",\"value\":")
+    write_json_string(sb, step.value)
+    sb.write_string(",\"depth\":")
+    sb.write_object(step.depth)
+    sb.write_char('}')
   }
-  jobj([
-    jpair("kind", jstr("explain")),
-    jpair("cell", jstr(cell_name(col, row))),
-    jpair("steps", jarr(steps)),
-    jpair("truncated", jbool(cut)),
-  ])
+  sb.write_string("],\"truncated\":")
+  sb.write_string(if cut { "true" } else { "false" })
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -403,28 +419,37 @@ fn explain_json(sheet : Sheet, col : Int32, row : Int32) -> String {
 /// ring — including when the ring merely *pollutes* it, which `cycle_path`
 /// already keeps apart and the protocol must not merge into one answer.
 fn cycle_json(sheet : Sheet, col : Int32, row : Int32) -> String {
-  let ring : Array[String] = []
-  for p in cycle_path(sheet, col, row) {
-    ring.push(jstr(cell_name(p.0, p.1)))
+  let ring = cycle_path(sheet, col, row)
+  let sb = StringBuilder(capacity=96 + ring.length() * 12)
+  sb.write_string("{\"kind\":\"cycle\",\"cell\":")
+  write_json_string(sb, cell_name(col, row))
+  sb.write_string(",\"ring\":[")
+  for i in 0..<ring.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    write_json_string(sb, cell_name(ring[i].0, ring[i].1))
   }
-  jobj([
-    jpair("kind", jstr("cycle")),
-    jpair("cell", jstr(cell_name(col, row))),
-    jpair("ring", jarr(ring)),
-  ])
+  sb.write_string("]}")
+  sb.to_string()
 }
 
 ///|
 /// The last sweep's `trace_csv`, for a JavaScript consumer that wants the same
 /// file the page's 「传播报告」 button downloads.
 fn trace_json(sheet : Sheet, report : RecalcReport) -> String {
-  jobj([
-    jpair("kind", jstr("trace")),
-    jpair("csv", jstr(trace_csv(sheet, report))),
-    jpair("visited", jint(report.visited)),
-    jpair("rows", jint(trace_rows(report))),
-    jpair("truncated", jbool(trace_truncated(report))),
-  ])
+  let csv = trace_csv(sheet, report)
+  let sb = StringBuilder(capacity=csv.length() + 128)
+  sb.write_string("{\"kind\":\"trace\",\"csv\":")
+  write_json_string(sb, csv)
+  sb.write_string(",\"visited\":")
+  sb.write_object(report.visited)
+  sb.write_string(",\"rows\":")
+  sb.write_object(trace_rows(report))
+  sb.write_string(",\"truncated\":")
+  sb.write_string(if trace_truncated(report) { "true" } else { "false" })
+  sb.write_char('}')
+  sb.to_string()
 }
 
 ///|
@@ -438,11 +463,13 @@ fn handle(fields : Array[String]) -> String {
     let safe_rows = shape.1
     state_cell[0] = new_sheet(safe_cols, safe_rows)
     state_report[0] = empty_report()
-    jobj([
-      jpair("kind", jstr("new")),
-      jpair("cols", jint(safe_cols)),
-      jpair("rows", jint(safe_rows)),
-    ])
+    let sb = StringBuilder(capacity=64)
+    sb.write_string("{\"kind\":\"new\",\"cols\":")
+    sb.write_object(safe_cols)
+    sb.write_string(",\"rows\":")
+    sb.write_object(safe_rows)
+    sb.write_char('}')
+    sb.to_string()
   } else if cmd == "set" {
     let sheet = current()
     let report = set_cell(
@@ -457,11 +484,13 @@ fn handle(fields : Array[String]) -> String {
     let sheet = current()
     let col = field_int(fields, 1, 0)
     let row = field_int(fields, 2, 0)
-    jobj([
-      jpair("kind", jstr("value")),
-      jpair("cell", jstr(cell_name(col, row))),
-      jpair("v", value_json(value_at(sheet, col, row))),
-    ])
+    let sb = StringBuilder(capacity=96)
+    sb.write_string("{\"kind\":\"value\",\"cell\":")
+    write_json_string(sb, cell_name(col, row))
+    sb.write_string(",\"v\":")
+    write_value_json(sb, value_at(sheet, col, row))
+    sb.write_char('}')
+    sb.to_string()
   } else if cmd == "full" {
     let sheet = current()
     let report = recompute_all(sheet)
@@ -530,7 +559,11 @@ fn handle(fields : Array[String]) -> String {
     }
     names_json(sheet)
   } else if cmd == "ping" {
-    jobj([jpair("kind", jstr("pong")), jpair("gen", jint(current().gen))])
+    let sb = StringBuilder(capacity=48)
+    sb.write_string("{\"kind\":\"pong\",\"gen\":")
+    sb.write_object(current().gen)
+    sb.write_char('}')
+    sb.to_string()
   } else {
     err_json("unknown command")
   }
@@ -538,18 +571,26 @@ fn handle(fields : Array[String]) -> String {
 
 ///|
 fn names_json(sheet : Sheet) -> String {
-  let items : Array[String] = []
-  for r in names_of(sheet) {
-    items.push(
-      jobj([
-        jpair("name", jstr(r.name)),
-        jpair("from", jstr(cell_name(r.c1, r.r1))),
-        jpair("to", jstr(cell_name(r.c2, r.r2))),
-        jpair("label", jstr(r.label())),
-      ]),
-    )
+  let names = names_of(sheet)
+  let sb = StringBuilder(capacity=128 + names.length() * 64)
+  sb.write_string("{\"kind\":\"names\",\"names\":[")
+  for i in 0..<names.length() {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    let r = names[i]
+    sb.write_string("{\"name\":")
+    write_json_string(sb, r.name)
+    sb.write_string(",\"from\":")
+    write_json_string(sb, cell_name(r.c1, r.r1))
+    sb.write_string(",\"to\":")
+    write_json_string(sb, cell_name(r.c2, r.r2))
+    sb.write_string(",\"label\":")
+    write_json_string(sb, r.label())
+    sb.write_char('}')
   }
-  jobj([jpair("kind", jstr("names")), jpair("names", jarr(items))])
+  sb.write_string("]}")
+  sb.to_string()
 }
 
 ///|
@@ -569,7 +610,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.44"
+  "0.3.45"
 }
 
 ///|

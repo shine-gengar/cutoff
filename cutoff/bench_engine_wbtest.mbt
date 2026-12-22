@@ -159,8 +159,8 @@ test "bench: rewrite one rectangle on a sheet holding 10000 of them" (
   }
   let mut round = 0
   b.bench(fn() {
-    // Same rectangle, different text: the old one is tombstoned and a new one is
-    // installed, which is the per-keystroke cost the interval tree would address.
+    // Same rectangle, different text: the old one is deleted from the index and a
+    // new one is installed, which is the per-keystroke cost the interval tree addresses.
     round = round + 1
     ignore(set_cell(sheet, 5, 10, "=SUM(A1:A\{2 + round % 2})"))
   })
@@ -179,9 +179,9 @@ test "bench: full recalculation of 2000 formulas" (b : @bench.T) {
 ///|
 test "bench: rewrite the only rectangle on a 100k-cell sheet" (b : @bench.T) {
   // The shape a normal user has: one SUM and a big grid. It used to be *slower*
-  // than the 10000-rectangle sheet, because reclamation fires as soon as the
-  // tombstones outnumber the live rectangles — and with one live rectangle that
-  // is every 64th keystroke, each paying a full-sheet rebuild.
+  // than the 10000-rectangle sheet, because reclamation used to fire as soon as
+  // the tombstones outnumbered the live rectangles — and with one live rectangle
+  // that was every 64th keystroke, each paying a full-sheet rebuild.
   let sheet = new_sheet(400, 250)
   let mut round = 0
   b.bench(fn() {
@@ -542,4 +542,17 @@ test "bench: SUM over 1000 mostly blank cells under a changed literal" (
     writes = writes + 1
     ignore(set_cell(sheet, 0, 0, if writes % 2 == 0 { "0" } else { "1" }))
   })
+}
+
+///|
+test "bench: find 1000 formula cells on a 400 x 250 sheet" (b : @bench.T) {
+  // The search walks the whole materialized text column and asks both
+  // channels: the source text misses, the displayed value (`0`) matches.
+  // It used to lowercase every candidate into a fresh String just to call
+  // `contains`; the case-insensitive scan stays allocation-free.
+  let sheet = new_sheet(400, 250)
+  for i in 0..<1000 {
+    ignore(set_cell(sheet, 1 + i % 100, i / 100, "=A1*2"))
+  }
+  b.bench(fn() { ignore(find_all(sheet, "0", 10000)) })
 }

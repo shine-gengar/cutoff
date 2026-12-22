@@ -4,7 +4,30 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.44` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.45` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.45] - 2026-12
+
+**改了什么**
+
+- **删死代码与重复**：`cutoff/slice.mbt` 的 `slice_field` 与 `cutoff/csv.mbt` 的 `csv_field` 逐字相同，保留 `csv_field` 一个（表格 / 切片 / trace 三个导出共用）；`cutoff/util.mbt` 的 `jobj` / `jpair` / `jarr` / `jstr` / `jint` / `jbool` / `jquote` 在协议响应全部直写后不再有调用方，整组删除；`cutoff/engine.mbt` 的 `without` 改为原地压缩 `remove_from`（清直接依赖不再为每个前驱分配新数组）；修正四处过时注释（`ranges_of`、`push_trace`、`aggregate`、tombstone 基准注释）。
+- **JSON 协议全部直写 `StringBuilder`**：`cutoff/api.mbt` 的 `err_json` / `provenance_json` / `why_json` / `cause_json` / `explain_json` / `cycle_json` / `trace_json` / `names_json` / `new` / `get` / `ping` 都不再经 `jobj`/`jpair` 拼中间串，直接写一个 builder；`write_json_string` 改为扫描需要转义的字符、其余连续段用 `StringBuilder::write_substring` 整段写入（`trace` 的 15 KB CSV 不再逐字符写），并在现有 `upper and json` 用例里加了换行转义断言。
+- **搜索零分配**：`find_all` 不再对每个非空格 `map_case(...)` 复制小写串后 `contains`，改用 `contains_ci`（按 UTF-16 码元做 ASCII 大小写折叠的子串匹配，与旧结果逐格相同）；新增基准 `find 1000 formula cells on a 400 x 250 sheet`（场景 39 → 40）。
+- **trace 查询的稠密索引**：`stoppers_with` 与 `trace_edges` 在表小且 trace 相对稠密时（`sheet.n <= 8192 && sheet.n <= trace 长度 × 8`）用 `Array` 代替 `Map` 做 cell→trace 下标/成员查询，大表仍走 `Map`；`stoppers_with` 不再由调用方传 `changed` Map，自己按 `changed_cells.length() <= 16` 在线性查与 Map 间切换（`write_report_json` 整表重算不再白建 changed Map）；`cutoff_reason` 的向上 BFS 在同样的小表条件下用稠密 `dense_why` 表代替每格 `Map[Int32, TraceWhy]`。
+- 基准（本机交替探针，两次取最好）：`find 1000 formula cells on a 400 x 250 sheet` **107.6 → 51.7 µs（48%）**、`export a 512-row trace_csv` **157.0 → 122.8 µs（78%）**；JS 协议探针 raw `trace` **1.01 → 0.73 ms**、`why` B41 **62 → 19 µs**；未改动对照 `full recalculation of 2000 formulas` 101%。
+- 文档：`docs/validation.md` 第 45 条、`docs/performance.md` 0.3.45 节、`docs/adr/0008` 行、`docs/scope.md`、`docs/design.md`、`cutoff/README.mbt.md`、`docs/publishing.md` 历史；`ui.mjs` 769 → 763 KB（gzip 95 → 94 KB）。
+
+**为什么**
+
+- 0.3.43 已把 report / cells / demo / bulk 改成单 builder 直写，但 `why` / `cause` / `explain` / `cycle` / `prov` / `names` / `trace` / `new` / `get` / `ping` 仍逐字段套 `jobj`/`jpair`/`jstr` 分配数组与字符串；`trace` 还会把整份 CSV 再 quote 成第二个 String 再拼进第三个。删掉这些 helper 的同时把剩余响应一起直写，并让 `write_json_string` 对长字符串整段拷贝。
+- `find_all` 每次搜索对每个非空文本与显示值都 `map_case` 分配一个小写 String，只为一次 `contains`；大小写折叠本来可以在比较时逐码元完成。trace 导出在 512 行的小表上每次 `trace_csv`/`why` 都新建两个 512 项 Map 与一个 trace-why Map；表只有约 1k 格时稠密数组更便宜，大表仍用 Map 避免 O(n) 分配。
+
+**代价 / 边界**
+
+- 公开 API 签名无变化（`.mbti` 不变）；删除的 `jobj` / `jpair` / `jarr` / `jstr` / `jint` / `jbool` / `jquote` / `slice_field` / `without` 均为私有或包内函数；`value_json`（测试仍用）保留。
+- 稠密索引只在 `sheet.n <= 8192 && sheet.n <= trace 长度 × 8` 时启用，内存上限约 32 KB；超过则回退原 `Map`，大表仍不在每次 `why`/导出时分配 n 格数组。
+- `write_json_string` 的转义字符集不变（`"`、`\`、`\n`、`\r`、`\t`），输出与旧版逐字节相同（API roundtrip、精确 JSON 与 `trace_csv` 断言守着）；`contains_ci` 按 UTF-16 码元折叠 ASCII 大小写，对非 BMP 字符与旧 `map_case` 同样不折叠。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟不变；bench 场景 39 → 40；bundle 重新打包；本地 `bench-gate --base c0dd328 --rounds 2` `GATE: ok`（最大 104%，open/alloc ratio 0.026 ≤ 1.0）。
 
 ## [0.3.44] - 2026-12
 

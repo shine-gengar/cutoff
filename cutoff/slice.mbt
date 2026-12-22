@@ -49,32 +49,6 @@ pub fn slice_cells(
 }
 
 ///|
-/// One CSV field. Same rules as `csv_from_sheet`: quote when the text holds a
-/// comma, a quote or a newline, and double the quotes inside.
-fn slice_field(s : String) -> String {
-  let mut needs = false
-  for c in s {
-    if c == ',' || c == '"' || c == '\n' || c == '\r' {
-      needs = true
-    }
-  }
-  if !needs {
-    return s
-  }
-  let sb = StringBuilder()
-  sb.write_char('"')
-  for c in s {
-    if c == '"' {
-      sb.write_string("\"\"")
-    } else {
-      sb.write_char(c)
-    }
-  }
-  sb.write_char('"')
-  sb.to_string()
-}
-
-///|
 /// The slice as CSV, sorted by address so two runs — and two reviewers — see the
 /// same file. Each line is `cell,text`; the text is the cell's source (a formula
 /// keeps its `=`), which is what makes the export re-loadable.
@@ -89,9 +63,9 @@ pub fn slice_csv(sheet : Sheet, col : Int32, row : Int32) -> String {
   for node in ordered {
     let c = node % sheet.cols
     let r = node / sheet.cols
-    sb.write_string(slice_field(cell_name(c, r)))
+    sb.write_string(csv_field(cell_name(c, r)))
     sb.write_char(',')
-    sb.write_string(slice_field(text_at(sheet, c, r)))
+    sb.write_string(csv_field(text_at(sheet, c, r)))
     sb.write_char('\n')
   }
   sb.to_string()
