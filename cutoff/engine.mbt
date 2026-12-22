@@ -198,7 +198,8 @@ pub struct Sheet {
   // every blank cell.
   priv value_page_nonblank : Array[Int32]
   // `seen` packs the sweep generation (high bits) and the DFS colour (low two
-  // bits: 0 = affected but unvisited, 1 = on the path, 2 = finished), so a
+  // bits: 0 = affected but unvisited, 1 = on the path, 2 = finished; during the
+  // sweep, 3 marks a direct dependent of a cell that changed this sweep), so a
   // sheet does not need a separate `state` array. `changed_gen` is folded into
   // `root_gen` below: packing removes two n-cell arrays from `new_sheet`
   // without turning hot single-word reads into paged lookups (paging them
@@ -206,9 +207,9 @@ pub struct Sheet {
   seen : Array[Int32]
   // Per-column watermark of the rows whose value changed in this generation:
   // `changed_col_stamp[c] == gen` means `changed_row_min[c]..changed_row_max[c]`
-  // brackets every changed row in column `c`. `any_precedent_changed` answers a
-  // column range in O(width) instead of walking its area — the cost a keystroke
-  // under a `SUM(A1:A1000)` used to pay.
+  // brackets every changed row in column `c`. `any_range_precedent_changed`
+  // answers a column range in O(width) instead of walking its area — the cost
+  // a keystroke under a `SUM(A1:A1000)` used to pay.
   changed_col_stamp : Array[Int32]
   changed_row_min : Array[Int32]
   changed_row_max : Array[Int32]
@@ -523,25 +524,28 @@ fn add_bwd(sheet : Sheet, target : Int32, src : Int32) -> Unit {
 /// of its treap, and the slot id returns to `free_slots` for reuse. There are no
 /// tombstones and no compaction pass.
 fn clear_deps(sheet : Sheet, cell : Int32) -> Unit {
-  match sheet.bwd[cell] {
+  let bwd = sheet.bwd
+  let fwd = sheet.fwd
+  match bwd[cell] {
     None => ()
     Some(list) => {
       for k in 0..<list.length() {
         let src = list[k]
-        match sheet.fwd[src] {
+        match fwd[src] {
           Some(dependents) => remove_from(dependents, cell)
           None => ()
         }
       }
-      sheet.bwd[cell] = None
+      bwd[cell] = None
     }
   }
   let mut ri = sheet.ranges_head[cell]
   if ri >= 0 {
     sheet.ranges_head[cell] = -1
     sheet.ranges_tail[cell] = -1
+    let slot_next_owned = sheet.slot_next_owned
     while ri >= 0 {
-      let next = sheet.slot_next_owned[ri]
+      let next = slot_next_owned[ri]
       remove_range_slot(sheet, ri)
       ri = next
     }
@@ -552,12 +556,15 @@ fn clear_deps(sheet : Sheet, cell : Int32) -> Unit {
 /// Deletes live rectangle slot `ri` from the 2D index and returns its id to the
 /// free list.
 fn remove_range_slot(sheet : Sheet, ri : Int32) -> Unit {
-  let cnode = sheet.slot_col_node[ri]
+  let slot_col_node = sheet.slot_col_node
+  let slot_node = sheet.slot_node
+  let slot_pos = sheet.slot_pos
+  let cnode = slot_col_node[ri]
   if cnode >= 0 {
     let tree = sheet.col_tree.nodes[cnode].tree
     let rnodes = tree.nodes
-    let tni = sheet.slot_node[ri]
-    let pos = sheet.slot_pos[ri]
+    let tni = slot_node[ri]
+    let pos = slot_pos[ri]
     if tni >= 0 && tni < rnodes.length() {
       let slots = rnodes[tni].slots
       if pos >= 0 && pos < slots.length() {
@@ -565,7 +572,7 @@ fn remove_range_slot(sheet : Sheet, ri : Int32) -> Unit {
         if pos != last_idx {
           let moved = slots[last_idx]
           slots[pos] = moved
-          sheet.slot_pos[moved] = pos
+          slot_pos[moved] = pos
         }
         ignore(slots.pop())
         if slots.length() == 0 {
@@ -579,9 +586,9 @@ fn remove_range_slot(sheet : Sheet, ri : Int32) -> Unit {
     }
   }
   sheet.ranges[ri] = blank_range()
-  sheet.slot_col_node[ri] = -1
-  sheet.slot_node[ri] = -1
-  sheet.slot_pos[ri] = -1
+  slot_col_node[ri] = -1
+  slot_node[ri] = -1
+  slot_pos[ri] = -1
   sheet.slot_next_owned[ri] = -1
   sheet.free_slots.push(ri)
   sheet.live_ranges = sheet.live_ranges - 1
@@ -591,8 +598,9 @@ fn remove_range_slot(sheet : Sheet, ri : Int32) -> Unit {
 /// Takes a slot id from `free_slots` or appends a fresh slot to the parallel
 /// arrays. The caller fills `ranges[ri]` and increments `live_ranges`.
 fn alloc_range_slot(sheet : Sheet) -> Int32 {
-  if sheet.free_slots.length() > 0 {
-    let ri = sheet.free_slots.pop().unwrap_or(-1)
+  let free_slots = sheet.free_slots
+  if free_slots.length() > 0 {
+    let ri = free_slots.pop().unwrap_or(-1)
     sheet.slot_col_node[ri] = -1
     sheet.slot_node[ri] = -1
     sheet.slot_pos[ri] = -1
@@ -1086,7 +1094,8 @@ fn range_index_add(sheet : Sheet, rd : RangeDep, ri : Int32) -> Unit {
   let cnode = col_tree_add(sheet, cl, cr, prio)
   let tree = sheet.col_tree.nodes[cnode].tree
   let (tni, pos) = range_tree_add(tree, rd.r1, rd.r2, ri, prio)
-  sheet.slot_col_node[ri] = cnode
+  let slot_col_node = sheet.slot_col_node
+  slot_col_node[ri] = cnode
   sheet.slot_node[ri] = tni
   sheet.slot_pos[ri] = pos
 }
@@ -1489,14 +1498,16 @@ fn append_dependents(sheet : Sheet, node : Int32, out : Array[Int32]) -> Unit {
 fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
   let affected = sheet.sweep_affected
   let queue = sheet.sweep_queue
+  let seen = sheet.seen
+  let fwd = sheet.fwd
   let gen = sheet.gen
   let tag = gen << 2
   affected.clear()
   queue.clear()
   for i in 0..<roots.length() {
     let r = roots[i]
-    if sheet.seen[r] >> 2 != gen {
-      sheet.seen[r] = tag
+    if seen[r] >> 2 != gen {
+      seen[r] = tag
       queue.push(r)
     }
   }
@@ -1508,12 +1519,12 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
       let node = queue[head]
       head = head + 1
       affected.push(node)
-      match sheet.fwd[node] {
+      match fwd[node] {
         Some(list) =>
           for k in 0..<list.length() {
             let d = list[k]
-            if sheet.seen[d] >> 2 != gen {
-              sheet.seen[d] = tag
+            if seen[d] >> 2 != gen {
+              seen[d] = tag
               queue.push(d)
             }
           }
@@ -1532,8 +1543,8 @@ fn collect_affected(sheet : Sheet, roots : Array[Int32]) -> Unit {
       append_dependents(sheet, node, deps)
       for k in 0..<deps.length() {
         let d = deps[k]
-        if sheet.seen[d] >> 2 != gen {
-          sheet.seen[d] = tag
+        if seen[d] >> 2 != gen {
+          seen[d] = tag
           queue.push(d)
         }
       }
@@ -1630,6 +1641,9 @@ fn dfs_order_direct(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   let order = sheet.sweep_order
   let stack = sheet.sweep_stack
   let poss = sheet.sweep_poss
+  let seen = sheet.seen
+  let bwd = sheet.bwd
+  let in_cycle = sheet.in_cycle
   order.clear()
   stack.clear()
   poss.clear()
@@ -1637,26 +1651,53 @@ fn dfs_order_direct(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   let tag = gen << 2
   for k in 0..<affected.length() {
     let start = affected[k]
-    let sv = sheet.seen[start]
+    let sv = seen[start]
     if sv >> 2 == gen && (sv & 3) != 0 {
+      continue
+    }
+    // Most affected nodes (a literal root or a consumer whose precedent was
+    // already finished) need no stack frame: check the precedent list once
+    // and finish in place instead of pushing and popping two cursors.
+    let mut ready = true
+    match bwd[start] {
+      Some(list) => {
+        let mut i = 0
+        while i < list.length() && ready {
+          let p = list[i]
+          let pv = seen[p]
+          if pv >> 2 != gen {
+            if in_cycle[p] {
+              set_cycle_flag(sheet, start, true)
+            }
+          } else if (pv & 3) != 2 {
+            ready = false
+          }
+          i = i + 1
+        }
+      }
+      None => ()
+    }
+    if ready {
+      seen[start] = tag | 2
+      order.push(start)
       continue
     }
     stack.push(start)
     poss.push(0)
-    sheet.seen[start] = tag | 1
+    seen[start] = tag | 1
     while stack.length() > 0 {
       let top = stack.length() - 1
       let node = stack[top]
       let mut pos = poss[top]
       let mut suspended = false
-      match sheet.bwd[node] {
+      match bwd[node] {
         Some(list) =>
           while pos < list.length() {
             let p = list[pos]
             pos = pos + 1
-            let pv = sheet.seen[p]
+            let pv = seen[p]
             if pv >> 2 != gen {
-              if sheet.in_cycle[p] {
+              if in_cycle[p] {
                 set_cycle_flag(sheet, node, true)
               }
             } else {
@@ -1665,7 +1706,7 @@ fn dfs_order_direct(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                 poss[top] = pos
                 stack.push(p)
                 poss.push(0)
-                sheet.seen[p] = tag | 1
+                seen[p] = tag | 1
                 suspended = true
                 break
               } else if s == 1 {
@@ -1678,7 +1719,7 @@ fn dfs_order_direct(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
       if suspended {
         continue
       }
-      sheet.seen[node] = tag | 2
+      seen[node] = tag | 2
       order.push(node)
       ignore(stack.pop())
       ignore(poss.pop())
@@ -1697,6 +1738,19 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   }
   let order = sheet.sweep_order
   let stack = sheet.sweep_stack
+  let modes = sheet.sweep_modes
+  let poss = sheet.sweep_poss
+  let rows_a = sheet.sweep_rows
+  let cols_a = sheet.sweep_cols
+  let seen = sheet.seen
+  let bwd = sheet.bwd
+  let in_cycle = sheet.in_cycle
+  let ranges = sheet.ranges
+  let ranges_head = sheet.ranges_head
+  let slot_next_owned = sheet.slot_next_owned
+  let aff_col_stamp = sheet.aff_col_stamp
+  let aff_row_min = sheet.aff_row_min
+  let aff_row_max = sheet.aff_row_max
   order.clear()
   stack.clear()
   // One cursor per stack level instead of a materialised `precedent_list`:
@@ -1707,22 +1761,19 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   // clamped once per rectangle and the index is `row * cols + col`, so the
   // per-cell work is the same seen/state checks the old DFS loop did — with no
   // Array[Int32] allocated or filled per visited node.
-  let modes = sheet.sweep_modes
-  let poss = sheet.sweep_poss
-  let rows_a = sheet.sweep_rows
-  let cols_a = sheet.sweep_cols
   modes.clear()
   poss.clear()
   rows_a.clear()
   cols_a.clear()
   let cols_n = sheet.cols
   let rows_n = sheet.rows
+  let live_ranges = sheet.live_ranges
   let gen = sheet.gen
   let tag = gen << 2
   let mut aff_built = false
   for k in 0..<affected.length() {
     let start = affected[k]
-    let sv = sheet.seen[start]
+    let sv = seen[start]
     if sv >> 2 == gen && (sv & 3) != 0 {
       continue
     }
@@ -1731,7 +1782,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
     poss.push(0)
     rows_a.push(0)
     cols_a.push(0)
-    sheet.seen[start] = tag | 1
+    seen[start] = tag | 1
     while stack.length() > 0 {
       let top = stack.length() - 1
       let node = stack[top]
@@ -1741,16 +1792,16 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
       let mut col = cols_a[top]
       let mut suspended = false
       if mode == 0 {
-        match sheet.bwd[node] {
+        match bwd[node] {
           Some(list) =>
             while pos < list.length() {
               let p = list[pos]
               pos = pos + 1
-              let pv = sheet.seen[p]
+              let pv = seen[p]
               if pv >> 2 != gen {
                 // Precedent outside the sweep keeps its previous cycle status;
                 // a still-cyclic precedent contaminates this node.
-                if sheet.in_cycle[p] {
+                if in_cycle[p] {
                   set_cycle_flag(sheet, node, true)
                 }
               } else {
@@ -1763,7 +1814,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                   poss.push(0)
                   rows_a.push(0)
                   cols_a.push(0)
-                  sheet.seen[p] = tag | 1
+                  seen[p] = tag | 1
                   suspended = true
                   break
                 } else if s == 1 {
@@ -1776,25 +1827,28 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
         if suspended {
           continue
         }
-        if sheet.live_ranges > 0 {
-          mode = 1
-          pos = sheet.ranges_head[node]
-          row = -1
+        if live_ranges > 0 {
+          let head_ri = ranges_head[node]
+          if head_ri >= 0 {
+            mode = 1
+            pos = head_ri
+            row = -1
+          }
         }
       }
-      if mode == 1 && sheet.live_ranges > 0 {
+      if mode == 1 && live_ranges > 0 {
         let mut exhausted = false
         while !exhausted && !suspended {
           if pos < 0 {
             exhausted = true
           } else {
-            let rd = sheet.ranges[pos]
+            let rd = ranges[pos]
             let cr1 = if rd.r1 < 0 { 0 } else { rd.r1 }
             let cr2 = if rd.r2 >= rows_n { rows_n - 1 } else { rd.r2 }
             let cc1 = if rd.c1 < 0 { 0 } else { rd.c1 }
             let cc2 = if rd.c2 >= cols_n { cols_n - 1 } else { rd.c2 }
             if cr1 > cr2 || cc1 > cc2 {
-              pos = sheet.slot_next_owned[pos]
+              pos = slot_next_owned[pos]
               row = -1
             } else {
               let mut limit = cr2
@@ -1814,9 +1868,9 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                 let mut hi_hit = cr1 - 1
                 let mut c = cc1
                 while c <= cc2 {
-                  if sheet.aff_col_stamp[c] == sheet.gen {
-                    let a = sheet.aff_row_min[c]
-                    let b = sheet.aff_row_max[c]
+                  if aff_col_stamp[c] == gen {
+                    let a = aff_row_min[c]
+                    let b = aff_row_max[c]
                     if a <= cr2 && b >= cr1 {
                       let l = if a > cr1 { a } else { cr1 }
                       let h = if b < cr2 { b } else { cr2 }
@@ -1844,7 +1898,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                 col = cc1
               }
               if skip_rect {
-                pos = sheet.slot_next_owned[pos]
+                pos = slot_next_owned[pos]
                 row = -1
               } else {
                 let mut base = row * cols_n
@@ -1852,9 +1906,9 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                   while !suspended && col <= cc2 {
                     let p = base + col
                     col = col + 1
-                    let pv = sheet.seen[p]
+                    let pv = seen[p]
                     if pv >> 2 != gen {
-                      if sheet.in_cycle[p] {
+                      if in_cycle[p] {
                         set_cycle_flag(sheet, node, true)
                       }
                     } else {
@@ -1869,7 +1923,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                         poss.push(0)
                         rows_a.push(0)
                         cols_a.push(0)
-                        sheet.seen[p] = tag | 1
+                        seen[p] = tag | 1
                         suspended = true
                       } else if s == 1 {
                         mark_cycle(sheet, stack, p)
@@ -1885,7 +1939,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
                 if suspended {
                   break
                 }
-                pos = sheet.slot_next_owned[pos]
+                pos = slot_next_owned[pos]
                 row = -1
               }
             }
@@ -1895,7 +1949,7 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
           continue
         }
       }
-      sheet.seen[node] = tag | 2
+      seen[node] = tag | 2
       order.push(node)
       ignore(stack.pop())
       ignore(modes.pop())
@@ -1911,37 +1965,32 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
 }
 
 ///|
-fn any_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
-  match sheet.bwd[node] {
-    Some(list) =>
-      for k in 0..<list.length() {
-        let flags = sheet.root_gen[list[k]]
-        if flags >> 2 == sheet.gen && (flags & 2) != 0 {
-          return true
-        }
-      }
-    None => ()
-  }
+fn any_range_precedent_changed(sheet : Sheet, node : Int32) -> Bool {
   if sheet.live_ranges == 0 {
     return false
   }
+  let stamp = sheet.changed_col_stamp
+  let gen = sheet.gen
+  let row_min = sheet.changed_row_min
+  let row_max = sheet.changed_row_max
+  let ranges = sheet.ranges
+  let slot_next_owned = sheet.slot_next_owned
+  let cols = sheet.cols
   let mut rid = sheet.ranges_head[node]
   while rid >= 0 {
-    let rd = sheet.ranges[rid]
+    let rd = ranges[rid]
     // A range column whose changed rows bracket the range's rows by the
     // column watermark: O(width). The bracket can only over-approximate
     // (two changes with the range between them), never miss a change.
     let mut c = rd.c1
-    let c2 = if rd.c2 >= sheet.cols { sheet.cols - 1 } else { rd.c2 }
+    let c2 = if rd.c2 >= cols { cols - 1 } else { rd.c2 }
     while c <= c2 {
-      if sheet.changed_col_stamp[c] == sheet.gen &&
-        sheet.changed_row_min[c] <= rd.r2 &&
-        sheet.changed_row_max[c] >= rd.r1 {
+      if stamp[c] == gen && row_min[c] <= rd.r2 && row_max[c] >= rd.r1 {
         return true
       }
       c = c + 1
     }
-    rid = sheet.slot_next_owned[rid]
+    rid = slot_next_owned[rid]
   }
   false
 }
@@ -2000,54 +2049,73 @@ fn sweep(
   let has_cycles = sheet.cycle_count > 0
   let has_ranges = sheet.live_ranges > 0
   let trace_cap = if want_trace { TRACE_CAP } else { 0 }
+  // Every visited cell contributes one trace entry until the cap; reserving
+  // the exact bound avoids the repeated grow-and-copy of the trace array on
+  // wide sweeps, while tiny sweeps just take the single push allocation.
+  if trace_cap > 0 {
+    let kept = if order.length() < trace_cap {
+      order.length()
+    } else {
+      trace_cap
+    }
+    if kept > 16 {
+      report.trace.reserve_capacity(kept)
+    }
+  }
+  if !full && order.length() > 16 {
+    report.changed_cells.reserve_capacity(order.length())
+  }
+  let values = sheet.values
+  let formulas = sheet.formulas
+  let root_gen = sheet.root_gen
+  let seen_a = sheet.seen
+  let fwd = sheet.fwd
+  let in_cycle_a = sheet.in_cycle
+  let value_pages = sheet.value_page_nonblank
+  let cols = sheet.cols
+  let stamp = sheet.changed_col_stamp
+  let row_min = sheet.changed_row_min
+  let row_max = sheet.changed_row_max
   let mut recomputed = 0
   let mut skipped = 0
   let mut changed = 0
   let mut cycles = 0
   let mut total_recomputes = sheet.total_recomputes
+  let mut trace_kept = 0
   for k in 0..<order.length() {
     let node = order[k]
-    let in_cycle = if has_cycles { sheet.in_cycle[node] } else { false }
-    let flags = sheet.root_gen[node]
+    let in_cycle = if has_cycles { in_cycle_a[node] } else { false }
+    let flags = root_gen[node]
     let is_root = flags >> 2 == gen && (flags & 1) != 0
     let mut must = is_root || full || in_cycle
     if !must {
-      if has_ranges {
-        must = any_precedent_changed(sheet, node)
-      } else {
-        match sheet.bwd[node] {
-          Some(list) => {
-            let mut k = 0
-            while !must && k < list.length() {
-              let pf = sheet.root_gen[list[k]]
-              if pf >> 2 == gen && (pf & 2) != 0 {
-                must = true
-              }
-              k = k + 1
-            }
-          }
-          None => ()
-        }
+      // A direct dependent of a cell that changed this sweep was marked with
+      // seen low bits 3 when that cell finished; range dependents are still
+      // answered by the per-column change watermark.
+      must = (seen_a[node] & 3) == 3
+      if !must && has_ranges {
+        must = any_range_precedent_changed(sheet, node)
       }
     }
     if !must {
       skipped = skipped + 1
-      if report.trace.length() < trace_cap {
+      if trace_kept < trace_cap {
         report.trace.push(TraceEntry::{ cell: node, why: TCutoff, })
+        trace_kept = trace_kept + 1
       }
       continue
     }
-    let old = sheet.values[node]
+    let old = values[node]
     let fresh = if in_cycle {
       VErr(ECycle)
     } else {
-      match sheet.formulas[node] {
+      match formulas[node] {
         Some(ast) =>
           match ast {
             ALit(v) => v
             AOmitted => VNum(0.0)
             ACall(_, _) => eval_formula(sheet, ast)
-            _ => eval_ast(ast, sheet.values, sheet.cols)
+            _ => eval_ast(ast, values, cols)
           }
         None => VBlank
       }
@@ -2057,9 +2125,10 @@ fn sweep(
     if in_cycle {
       cycles = cycles + 1
     }
-    if report.trace.length() < trace_cap {
+    if trace_kept < trace_cap {
       let why = if in_cycle { TCycle } else if is_root { TRoot } else { TInput }
       report.trace.push(TraceEntry::{ cell: node, why, })
+      trace_kept = trace_kept + 1
     }
     let differs = match old {
       VNum(a) =>
@@ -2070,32 +2139,46 @@ fn sweep(
       _ => !value_eq(old, fresh)
     }
     if differs {
-      sheet.values[node] = fresh
+      values[node] = fresh
       if old is VBlank {
         let page = node / PAGED_PAGE
-        sheet.value_page_nonblank[page] = sheet.value_page_nonblank[page] + 1
+        value_pages[page] = value_pages[page] + 1
       } else if fresh is VBlank {
         let page = node / PAGED_PAGE
-        sheet.value_page_nonblank[page] = sheet.value_page_nonblank[page] - 1
+        value_pages[page] = value_pages[page] - 1
       }
       if flags >> 2 == gen {
-        sheet.root_gen[node] = flags | 2
+        root_gen[node] = flags | 2
       } else {
-        sheet.root_gen[node] = (gen << 2) | 2
+        root_gen[node] = (gen << 2) | 2
+      }
+      if !full {
+        match fwd[node] {
+          Some(deps) => {
+            let mark = (gen << 2) | 3
+            for j in 0..<deps.length() {
+              let d = deps[j]
+              if seen_a[d] >> 2 == gen {
+                seen_a[d] = mark
+              }
+            }
+          }
+          None => ()
+        }
       }
       if has_ranges {
-        let row = node / sheet.cols
-        let col = node - row * sheet.cols
-        if sheet.changed_col_stamp[col] != gen {
-          sheet.changed_col_stamp[col] = gen
-          sheet.changed_row_min[col] = row
-          sheet.changed_row_max[col] = row
+        let row = node / cols
+        let col = node - row * cols
+        if stamp[col] != gen {
+          stamp[col] = gen
+          row_min[col] = row
+          row_max[col] = row
         } else {
-          if row < sheet.changed_row_min[col] {
-            sheet.changed_row_min[col] = row
+          if row < row_min[col] {
+            row_min[col] = row
           }
-          if row > sheet.changed_row_max[col] {
-            sheet.changed_row_max[col] = row
+          if row > row_max[col] {
+            row_max[col] = row
           }
         }
       }
@@ -2277,6 +2360,7 @@ pub fn trace_edges(
   } else {
     []
   }
+  out.reserve_capacity(trace_n)
   for i in 0..<trace_n {
     let c = report.trace[i].cell
     if dense {
@@ -2694,13 +2778,32 @@ pub fn find_all(
   let cols = sheet.cols
   let texts = sheet.texts
   let values = sheet.values
+  // Formatted numbers repeat heavily in real columns (a copied formula often
+  // shows the same value in every cell); remember the last number's text so
+  // the value channel does not allocate a fresh String per cell.
+  let mut last_num = 0.0
+  let mut last_text = ""
+  let mut have_last = false
   let mut i = 0
   while i < texts.length() && out.length() < limit.to_int() {
     let text = texts[i]
     if text.length() > 0 {
       let mut hit = contains_ci(text, wanted)
       if !hit && !(values[i] is VBlank) {
-        hit = contains_ci(to_text(values[i]), wanted)
+        let shown = match values[i] {
+          VNum(x) =>
+            if have_last && x == last_num {
+              last_text
+            } else {
+              let t = fmt_num(x)
+              last_num = x
+              last_text = t
+              have_last = true
+              t
+            }
+          other => to_text(other)
+        }
+        hit = contains_ci(shown, wanted)
       }
       if hit {
         let r = i / cols
@@ -2850,33 +2953,23 @@ fn eval_formula(sheet : Sheet, ast : Ast) -> Value {
     ACall(name, args) =>
       if name == "SUM" && args.length() == 1 {
         match args[0] {
-          ARange(c1, r1, c2, r2) => eval_sum_range(sheet, ast, c1, r1, c2, r2)
+          ARange(c1, r1, c2, r2) => {
+            let lo_c = if c1 < c2 { c1 } else { c2 }
+            let hi_c = if c1 < c2 { c2 } else { c1 }
+            let lo_r = if r1 < r2 { r1 } else { r2 }
+            let hi_r = if r1 < r2 { r2 } else { r1 }
+            if lo_c < 0 || lo_r < 0 || hi_c >= sheet.cols || hi_r >= sheet.rows {
+              eval_ast(ast, sheet.values, sheet.cols)
+            } else {
+              sum_range_sheet(sheet, lo_c, hi_c, lo_r, hi_r)
+            }
+          }
           _ => eval_call(name, args, sheet.values, sheet.cols)
         }
       } else {
         eval_call(name, args, sheet.values, sheet.cols)
       }
     _ => eval_ast(ast, sheet.values, sheet.cols)
-  }
-}
-
-///|
-fn eval_sum_range(
-  sheet : Sheet,
-  ast : Ast,
-  c1 : Int32,
-  r1 : Int32,
-  c2 : Int32,
-  r2 : Int32,
-) -> Value {
-  let lo_c = if c1 < c2 { c1 } else { c2 }
-  let hi_c = if c1 < c2 { c2 } else { c1 }
-  let lo_r = if r1 < r2 { r1 } else { r2 }
-  let hi_r = if r1 < r2 { r2 } else { r1 }
-  if lo_c < 0 || lo_r < 0 || hi_c >= sheet.cols || hi_r >= sheet.rows {
-    eval_ast(ast, sheet.values, sheet.cols)
-  } else {
-    sum_range_sheet(sheet, lo_c, hi_c, lo_r, hi_r)
   }
 }
 

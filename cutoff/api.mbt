@@ -126,7 +126,11 @@ fn write_report_json(
   // them. Two `trace_edges` calls used to mean two `precedent_list` walks per
   // traced cell, which is the most expensive part of a report.
   let sweep_edges = trace_edges(sheet, report)
-  let stops = stoppers_with(sweep_edges, report)
+  let stops : Array[(Int32, Int32)] = if report.full {
+    []
+  } else {
+    stoppers_with(sweep_edges, report)
+  }
   sb.write_string("],\"nodes\":[")
   for i in 0..<report.trace.length() {
     if i > 0 {
@@ -140,7 +144,7 @@ fn write_report_json(
     sb.write_string("\",\"why\":\"")
     sb.write_string(trace_why_name(e.why))
     sb.write_string("\",\"stopped_by\":\"")
-    let stop = stops[i]
+    let stop = if report.full { (-1, -1) } else { stops[i] }
     if stop.0 >= 0 {
       let sr = stop.1 / cols
       write_cell_name(sb, stop.1 - sr * cols, sr)
@@ -610,7 +614,7 @@ pub fn api(input : String) -> String {
 /// Version string surfaced in the UI footer.
 #export_name("cutoff_version")
 pub fn version() -> String {
-  "0.3.45"
+  "0.3.46"
 }
 
 ///|

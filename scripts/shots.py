@@ -1,4 +1,4 @@
-"""Refreshes the page images (`web/og.png`, `docs/*.png`, `docs/demo.gif`) without Node.
+"""Refreshes the page images (`web/og.png`, `web/grid.png`, `web/demo.gif`) without Node.
 
 The console is a static site of ES modules, so a screenshot is one headless
 browser run with `--allow-file-access-from-files`; no server and no Node needed.
@@ -13,8 +13,8 @@ localStorage, and a reused profile would restore that workbook instead of loadin
 the scenario in the URL.
 
 Usage:
-  python scripts/shots.py            # og.png and docs/screenshot-grid.png
-  python scripts/shots.py --gif      # also rebuild docs/demo.gif
+  python scripts/shots.py            # og.png and grid.png
+  python scripts/shots.py --gif      # also rebuild demo.gif
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ SHOTS = [
     ("web/og.png", "", 1500, 1000),
     # After an edit, not on first load: the heading then says how few cells the
     # render touched, which is the number the README quotes.
-    ("docs/screenshot-grid.png", "?demo=grid&edit=A1=9", 1500, 1000),
+    ("web/grid.png", "?demo=grid&edit=A1=9", 1500, 1000),
 ]
 
 # file stem, query, duration in the GIF
@@ -118,11 +118,11 @@ def main() -> int:
                 sys.executable,
                 str(ROOT / "scripts" / "frames-to-gif.py"),
                 str(manifest_path),
-                str(ROOT / "docs" / "demo.gif"),
+                str(ROOT / "web" / "demo.gif"),
             ],
             check=True,
         )
-        print(f"  docs/demo.gif  {(ROOT / 'docs' / 'demo.gif').stat().st_size // 1024} kB")
+        print(f"  web/demo.gif  {(ROOT / 'web' / 'demo.gif').stat().st_size // 1024} kB")
     return 0
 
 

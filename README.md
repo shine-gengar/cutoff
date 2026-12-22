@@ -19,7 +19,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 | **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行 `cmd/cutoff` 与 MoonBit 示例 `examples/recalc` 都是 MoonBit（`scripts/` 下的构建/验证脚本是 Node/Python）；`moon test --target wasm-gc cutoff` 127 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
 | **仓库公开** | 本仓库（Apache-2.0），提交自 2026-11-28 连续；每个改动走 Issue → 分支 → PR → 自审合并（如 Issue #15 / PR #16），CI 记录在 Actions。 |
 | **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.45，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
-| **工作有效（本期实质新增）** | 0.1.0 → 0.3.45 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 45 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
+| **工作有效（本期实质新增）** | 0.1.0 → 0.3.45 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 46 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
 | **开源合规** | Apache-2.0（[`LICENSE`](LICENSE)）；打包产物内含 MoonBit core，随附 [`NOTICE`](NOTICE) 与 `web/NOTICE.txt`、`web/LICENSE.txt`；未移植第三方代码，early cutoff / DFS 染色的参考思想注明在源文件与 [`docs/adr/`](docs/adr/)。 |
 | **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
 
@@ -250,7 +250,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；
 - 性能数字由 `moon bench cutoff` 与 `scripts/bench.mjs` 现场跑出来，README 的性能表就是它们的输出；前者只测引擎，不需要 Node。
 - **跨引擎对拍**：同一批 6000 次求值同时交给本引擎和 `buguoshixc/mooncalc`，语料里一个环都没有（引用只指向更早的格子），一致率 93.6%；剩下的差异按四类登记：比较里的强转、数字转文本的精度、`<>` 判据、以及同一个拒绝两个错误名；「一方是值、一方是错误」的 238 格还按谁先拒绝再分了一次桶。结果与分类在 [`docs/interop.md`](docs/interop.md)；给评审看的是同一份报告的页面版 [`web/interop.html`](web/interop.html)，线上入口在首页页脚；382 格逐行清单在 [`web/disagreements.html`](web/disagreements.html)，可按类别 / 函数 / 格筛。CI 的 `interop` job 现在把报告里每个数字（一致 / 近似 / 数值 / 文本 / 错误名 / 形状 / 每一个分歧过的函数）与 harness 里记录的一行比对，动一个就红——守的不是一致率，是「记录过的差异不许悄悄变」。0.1.8 新增的 12 个函数**不混进这份语料**（会让已引用的数字失去意义），而是另开一份 40 张表 × 20 格的第二语料，0.2.0 又加了四个（`CHOOSE`/`FIND`/`SUBSTITUTE`/`SQRT`），一致率 96.7%；再一份 400 格的第三语料覆盖另外八个从来没量过的函数（`ABS`/`INT`/`LEN`/`CONCAT`/`AND`/`OR`/`NOT`/`IFERROR`），一致率 93.2%，逐例归因后 27 格摊成三件事：13 格是同一个残缺公式的两个名字、12 格是已登记的三个决定、2 格 Excel 站在我们这边；上一轮曾多出 3 格（`AND`/`OR` 里的空格子）加 2 格下游，**0.2.1 按 Excel 的忽略规则改掉，分歧 32 → 27**。三份各自一行记录、各自一道门禁——而且守的是**逐条**：每个函数的分歧数都在记录里，某个函数从 0 变 1 也会红。
-- **这套检查实际抓到过什么**：37 条，写在 [`docs/validation.md`](docs/validation.md)（症状 / 谁先抓到 / 现在由谁守着）。
+- **这套检查实际抓到过什么**：46 条，写在 [`docs/validation.md`](docs/validation.md)（症状 / 谁先抓到 / 现在由谁守着）。
 
 **边界**
 
@@ -265,12 +265,12 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 **许可证正文**（Apache-2.0 第 4(a) 条，接收者要拿到许可证副本）：
 
 - 仓库根的 [`LICENSE`](LICENSE)；
-- 构建时复制为 `web/LICENSE` 与 `web/LICENSE.txt`，随网页产物一起发布，线上对应 `/LICENSE.txt`（`.txt` 让浏览器直接显示），页脚有链接。
+- 构建时复制为 `web/LICENSE.txt`，随网页产物一起发布，线上对应 `/LICENSE.txt`（`.txt` 让浏览器直接显示），页脚有链接。
 
 **上游署名**（第 4(d) 条）：
 
 - 仓库根的 [`NOTICE`](NOTICE)，上游原文原样保留；
-- 复制为 `web/NOTICE` 与 `web/NOTICE.txt`，线上对应 `/NOTICE.txt`，页脚有链接；
+- 复制为 `web/NOTICE.txt`，线上对应 `/NOTICE.txt`，页脚有链接；
 - 每个打包文件头部有一条注释指向它。
 
 两者都由 `node scripts/build-web.mjs` 在构建时重新同步，不会因为重新生成打包文件而丢失。署名不等于许可证副本：NOTICE 解决归属，LICENSE 解决许可正文，两份都要随产物走。

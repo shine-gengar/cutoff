@@ -720,8 +720,19 @@ fn eval_ast(ast : Ast, values : Array[Value], cols : Int32) -> Value {
           }
       }
     ABinary(op, a, b) => {
-      let va = eval_ast(a, values, cols)
-      let vb = eval_ast(b, values, cols)
+      // The operands of an arithmetic formula are mostly a cell reference and a
+      // literal; handling those two leaves inline avoids two recursive calls on
+      // every formula in a chain or a copied column.
+      let va = match a {
+        ALit(v) => v
+        ARef(c, r) => read_cell(values, cols, c, r)
+        _ => eval_ast(a, values, cols)
+      }
+      let vb = match b {
+        ALit(v) => v
+        ARef(c, r) => read_cell(values, cols, c, r)
+        _ => eval_ast(b, values, cols)
+      }
       match (va, vb) {
         (VNum(x), VNum(y)) =>
           // Number/number is the overwhelming majority of binary nodes;

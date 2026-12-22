@@ -92,9 +92,9 @@ for (const bundle of ["web/vendor/cutoff.mjs", "web/vendor/ui.mjs"]) {
 // safe here regardless of platform.
 for (const name of ["LICENSE", "NOTICE"]) {
   const src = join(root, name);
-  const dst = join(root, "web", name);
+  const dst = join(root, "web", `${name}.txt`);
   if (!existsSync(dst) || readFileSync(src).compare(readFileSync(dst)) !== 0) {
-    console.error(`web/${name} is out of date; run node scripts/build-web.mjs`);
+    console.error(`web/${name}.txt is out of date; run node scripts/build-web.mjs`);
     failures++;
   }
 }
