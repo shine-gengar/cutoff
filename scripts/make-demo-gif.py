@@ -1,4 +1,4 @@
-"""Records `docs/demo.gif` by driving the real page, without Node.
+"""Records `web/demo.gif` by driving the real page, without Node.
 
 `scripts/make-demo-gif.mjs` does the same thing through the DevTools protocol with
 Node. This one uses Playwright, so it runs where Node is not installed but Python
@@ -28,7 +28,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 FRAMES = ROOT / "_build" / "gif-frames"
-OUT = ROOT / "docs" / "demo.gif"
+OUT = ROOT / "web" / "demo.gif"
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -128,7 +128,7 @@ def main() -> int:
     )
     if subprocess_check.returncode != 0:
         return subprocess_check.returncode
-    print(f"  docs/demo.gif  {OUT.stat().st_size // 1024} kB  ({len(shots)} frames)")
+    print(f"  web/demo.gif  {OUT.stat().st_size // 1024} kB  ({len(shots)} frames)")
     return 0
 
 

@@ -1,4 +1,4 @@
-// Produces docs/demo.gif by driving the real page in headless Chrome and handing
+// Produces web/demo.gif by driving the real page in headless Chrome and handing
 // the frames to Pillow.
 //
 // The point is a demo that cannot drift from the product: every frame is a
@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const framesDir = join(root, "_build", "gif-frames");
-const outFile = join(root, "docs", "demo.gif");
+const outFile = join(root, "web", "demo.gif");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const browsers = [
@@ -205,4 +205,4 @@ if (py.status !== 0) {
   process.exit(1);
 }
 const kb = (statSync(outFile).size / 1024).toFixed(0);
-console.log(`wrote docs/demo.gif (${kb} kB, ${shots.length} frames)`);
+console.log(`wrote web/demo.gif (${kb} kB, ${shots.length} frames)`);

@@ -51,12 +51,22 @@ pub fn trace_truncated(report : RecalcReport) -> Bool {
 /// (`TRACE_CAP`), which is the same list the page draws. `report` has to be one
 /// this sheet returned; it is read, never recomputed.
 pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
-  let rows : Array[(Int32, TraceWhy, Int32)] = []
-  for i in 0..<report.trace.length() {
-    let entry = report.trace[i]
-    rows.push((entry.cell, entry.why, i))
+  let trace = report.trace
+  let n = trace.length()
+  let order : Array[Int32] = Array::make(n, 0)
+  let mut sorted = true
+  let mut prev_cell = -1
+  for i in 0..<n {
+    order[i] = i
+    let c = trace[i].cell
+    if c < prev_cell {
+      sorted = false
+    }
+    prev_cell = c
   }
-  rows.sort_by((a, b) => a.0.compare(b.0))
+  if !sorted {
+    order.sort_by((a, b) => trace[a].cell.compare(trace[b].cell))
+  }
   let changed_list = report.changed_cells
   let changed_small = changed_list.length() <= 16
   let changed : Map[Int32, Bool] = Map([])
@@ -67,15 +77,17 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
   }
   // Pre-sized for the common row shape (address, why, value, source, yes/no,
   // stop): the builder still grows if a sheet carries long texts.
-  let sb = StringBuilder(capacity=64 + rows.length() * 40)
+  let sb = StringBuilder(capacity=64 + n * 40)
   sb.write_string("cell,why,value,text,changed,stopped_by\n")
   let stops = stoppers_with(trace_edges(sheet, report), report)
   let mut previous = -1
   let cols = sheet.cols
   let values = sheet.values
   let texts = sheet.texts
-  for row in rows {
-    let node = row.0
+  for oi in 0..<n {
+    let idx = order[oi]
+    let entry = trace[idx]
+    let node = entry.cell
     if node == previous {
       // One entry per cell is an invariant of the sweep; skipping a repeat
       // keeps a malformed report from printing the same cell twice.
@@ -88,7 +100,7 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     // none of them can ever need CSV quoting.
     write_cell_name(sb, c, r)
     sb.write_char(',')
-    sb.write_string(trace_why_name(row.1))
+    sb.write_string(trace_why_name(entry.why))
     sb.write_char(',')
     match values[node] {
       // A quoted value can only arrive from a string cell; numbers, booleans
@@ -110,7 +122,7 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
       sb.write_string("no")
     }
     sb.write_char(',')
-    let stop = stops[row.2]
+    let stop = stops[idx]
     if stop.0 >= 0 {
       let sr = stop.1 / cols
       write_cell_name(sb, stop.1 - sr * cols, sr)

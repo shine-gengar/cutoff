@@ -820,6 +820,21 @@ fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value 
   if n == 0 {
     return VErr(EDiv0)
   }
+  // A column of identical numbers has that number as its median; checking
+  // costs one pass at most and skips two quickselect passes on the shape a
+  // copied column actually has.
+  let first = nums[0]
+  let mut all_equal = true
+  let mut j = 1
+  while j < n && all_equal {
+    if nums[j] != first {
+      all_equal = false
+    }
+    j = j + 1
+  }
+  if all_equal {
+    return VNum(first)
+  }
   if has_nan {
     // Keep the old comparator-based sort order when a NaN is present: its
     // "neither < nor >" rule makes every comparison with NaN equal.

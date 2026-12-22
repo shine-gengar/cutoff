@@ -60,7 +60,6 @@ fn stoppers_with(
   if report.full {
     return Array::make(n, (-1, -1))
   }
-  let why : Array[TraceWhy] = Array::make(n, TInput)
   // Dense cell -> trace index table when the trace lives in a small coordinate
   // range: one array lookup per edge and stop check instead of hashing every
   // traced cell into a fresh Map on each export.
@@ -79,7 +78,6 @@ fn stoppers_with(
     []
   }
   for i in 0..<n {
-    why[i] = trace[i].why
     if dense {
       dense_index[trace[i].cell] = i
     } else {
@@ -89,6 +87,8 @@ fn stoppers_with(
   let head : Array[Int32] = Array::make(n, -1)
   let edge_to : Array[Int32] = []
   let edge_next : Array[Int32] = []
+  edge_to.reserve_capacity(n)
+  edge_next.reserve_capacity(n)
   for edge in edges {
     let fi = if dense {
       let c = edge.0
@@ -128,7 +128,7 @@ fn stoppers_with(
   for i in 0..<n {
     // A root that recomputed and kept its value is a stop too: typing the same
     // value back leaves the root unchanged and cuts its whole downstream off.
-    let is_stop = match why[i] {
+    let is_stop = match trace[i].why {
       TInput | TRoot => true
       _ => false
     }
@@ -148,6 +148,7 @@ fn stoppers_with(
   let dist : Array[Int32] = Array::make(n, -1)
   let stop_of : Array[Int32] = Array::make(n, -1)
   let queue : Array[Int32] = []
+  queue.reserve_capacity(n)
   for si in stops {
     if dist[si] < 0 {
       dist[si] = 0
@@ -164,7 +165,7 @@ fn stoppers_with(
     let mut e = head[node]
     while e >= 0 {
       let nxt = edge_to[e]
-      if dist[nxt] < 0 && why[nxt] is TCutoff {
+      if dist[nxt] < 0 && trace[nxt].why is TCutoff {
         dist[nxt] = nd
         stop_of[nxt] = ns
         queue.push(nxt)

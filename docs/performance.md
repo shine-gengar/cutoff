@@ -439,6 +439,39 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；本地 `bench-gate --base 339c62d --rounds 2` 无退化且 open/alloc ratio 0.028 ≤ 1.0。
 
+## 0.3.46：清理重复资源，并把 sweep / 求值 / 搜索的热点再压一轮
+
+0.3.45 之后基准与审计指出四处仍可压：
+
+- sweep 每节点还在重复读 `Sheet` 的数组引用、四大游标数组（`modes` / `poss` / `rows` / `cols`）对每个节点压栈再弹栈、`dfs_order_direct` 对已无未完成前驱的节点也走完整栈循环；
+- `eval_ast` 对 `=A1+1` 的 `ARef` / `ALit` 叶子做两次递归；`eval_formula` 还多套一层 `eval_sum_range`；
+- `find_all` 对每个数字格重新 `fmt_num` 分配显示文本；`MEDIAN` 对复制列（全等）还跑两遍 quickselect；`trace_csv` 先造 512 个三元组再排序；
+- 仓库里有 4 个字节完全相同的重复文件（`docs/demo.gif` / `web/demo.gif`、`docs/screenshot-grid.png` / `web/grid.png`、`web/LICENSE`、`web/NOTICE`），而且截图/GIF 脚本只写 `docs/`，线上 `web/` 图不会刷新；README 还写着旧的「37 条」。
+
+这一版：
+
+- 删除 4 个重复文件（约 1.2 MB）：图片与许可证只保留 `web/` 下页面真正引用的那一份（`web/demo.gif`、`web/grid.png`、`web/LICENSE.txt`、`web/NOTICE.txt`）；`scripts/shots.py`、`scripts/make-demo-gif.mjs`/`.py` 改为直接写 `web/`，`scripts/build-web.mjs` 只复制 `.txt`，`scripts/check-bundles.mjs` 同步校验；README「37 条」改为「46 条」。
+- sweep / DFS：`collect_affected`、`dfs_order_direct`、`dfs_order`、`any_range_precedent_changed`、`sweep` 缓存数组引用；`dfs_order_direct` 对已 finished 前驱的节点直接完成不压栈；值变化的节点把直接依赖者的 `seen` 低两位标 3，sweep 用 O(1) 标志判断直连输入变化，矩形依赖仍由列水位回答；宽 sweep 只在 >16 节点时预留 trace/changed 容量；`clear_deps` / `remove_range_slot` / `alloc_range_slot` 缓存槽位数组。
+- 求值 / 搜索 / 导出：`eval_ast` 的 `ABinary` 内联 `ARef` / `ALit` 叶子；`eval_formula` 吸收 `eval_sum_range` 并删除该包装；`MEDIAN` 全等非 NaN 直接返回；`find_all` 记住最近数字的显示文本；`trace_csv` 只对未排序 trace 排序并改用 `Int32` 下标数组；`stoppers_with` 去掉 `why` 副本并只预留真正用到的边/队列；整表重算的 `report` 跳过 stops 数组。
+- 被实测否决的改法：把四处重复的数值判据比较抽成 `#inline fn crit_num_match` 后，`SUMIF` 4.7 → 7.8 µs（165%）、`COUNTIF` 7.4 → 11.9 µs（160%）、`SUMIFS` 9.7 → 14.0 µs（144%）、`COUNTIFS` 6.6 → 10.9 µs（165%），已整段回退；`CONCAT` 预算容量的额外遍历也慢约 5%，回退。
+
+| 基准（本机 `bench-gate --base 64a374c --rounds 2` 同轮最好值） | 0.3.45 | 0.3.46 | 比值 |
+|---|---:|---:|---:|
+| `find 1000 formula cells on a 400 x 250 sheet` | 79.0 µs | **47.1 µs** | **60%** |
+| `evaluate a 200-cell chain directly (no sweep)` | 5.15 µs | **3.85 µs** | **75%** |
+| `full recalculation of a 200-cell chain` | 16.65 µs | **13.20 µs** | **79%** |
+| `edit one input with 5000 consumers` | 516.8 µs | **432.6 µs** | **84%** |
+| `edit one input with 5000 consumers, untraced` | 552.0 µs | **416.4 µs** | **75%** |
+| `change a literal cell under MEDIAN over A1:A1000` | 13.23 µs | **12.10 µs** | **91%** |
+| `propagate along a 200-cell chain` | 25.81 µs | **21.66 µs** | **84%** |
+| `write the same literal value on a 400 x 250 sheet` | 131.3 ns | **129.4 ns** | **99%** |
+| `full recalculation of 2000 formulas` | 292.95 µs | 295.78 µs | 101% |
+| `export a 512-row trace_csv` | 187.61 µs | **181.62 µs** | **97%** |
+| `open ÷ allocate 100000 Int32`（门禁 ≤ 1.0） | 0.026 | **0.025** | 通过 |
+
+- 其余相对门禁基准均 ≤ 103%（`install 2000 rectangle formulas` 103%、`ranges overlapping A1:A10` 103%、`rewrite the only rectangle on 100k` 103%），`GATE: ok`。
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`ui.mjs` 由 782,347 B 到 783,675 B（gzip 96,383 → 96,774 B，文档 764 → 765 KB / 94 → 95 KB），`cutoff.mjs` 557,695 B（gzip 63,546 B）；source hash 见 `web/vendor`。
+
 ## 0.3.45：协议全量直写、零分配搜索与小表稠密 trace 索引
 
 0.3.43 把 `report` / `cells` / `demo` / `bulk` 改成了单 `StringBuilder` 直写，但 `why` / `cause` / `explain` / `cycle` / `prov` / `names` / `trace` / `new` / `get` / `ping` 还在套 `jobj` / `jpair` / `jstr` 拼数组和中间串；`find_all` 对每个非空格与显示值复制一份 `map_case` 小写串再 `contains`；`trace_csv` / `why` 在 512 行的小表上每次都要新建 `Map[Int32, ...]`，表只有约 1k 格时哈希比稠密数组贵。
@@ -455,6 +488,6 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 | `export a 512-row trace_csv` | 157.0 µs | **122.8 µs** | **78%** |
 | `full recalculation of 2000 formulas`（未改动对照） | 196.1 µs | 197.6 µs | 101% |
 
-JS 协议探针（Node 24 直接调 `web/vendor/cutoff.mjs`，200 次单格 / 50 次 trace）：`trace` raw **1.01 → 0.73 ms**、`why` B41 raw **62 → 19 µs**；`scripts/probe-json.mjs` 的 `trace`（含 `JSON.parse`）基线 1.07–1.37 ms → 0.83–0.97 ms。`ui.mjs` 由 787,208 B 缩到 782,347 B（gzip 96,877 → 96,383 B，文档四舍五入 769 → 763 KB / 95 → 94 KB）。
+JS 协议探针（Node 24 直接调 `web/vendor/cutoff.mjs`，200 次单格 / 50 次 trace）：`trace` raw **1.01 → 0.73 ms**、`why` B41 raw **62 → 19 µs**；`scripts/probe-json.mjs` 的 `trace`（含 `JSON.parse`）基线 1.07–1.37 ms → 0.83–0.97 ms。`ui.mjs` 由 787,208 B 缩到 782,347 B（gzip 96,877 → 96,383 B，文档四舍五入 769 → 764 KB / 95 → 94 KB）。
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`scripts/bench-gate.mjs --base c0dd328 --rounds 2` `GATE: ok`（最大 104%，`export a 512-row trace_csv` 80% 与新基准 `find 1000 formula cells` 44–53 µs；open/alloc ratio 0.026 ≤ 1.0）。

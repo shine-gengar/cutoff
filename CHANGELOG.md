@@ -4,7 +4,43 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.45` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.46` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+
+## [0.3.46] - 2026-12
+
+**改了什么**
+
+- **删重复资源、修文档生成路径与过期文案**：删除 `docs/demo.gif`、`docs/screenshot-grid.png`（与 `web/demo.gif`、`web/grid.png` 字节相同的重复副本，README / 线上用的是 web 份），`scripts/shots.py`、`scripts/make-demo-gif.mjs`/`.py` 改为直接写 `web/demo.gif` / `web/grid.png`（之前重截只写 `docs/`，线上图不会更新）；删除 `web/LICENSE`、`web/NOTICE` 两份无 `.txt` 重复文件，`scripts/build-web.mjs` 只复制 `web/LICENSE.txt` / `web/NOTICE.txt`；README 过时的「37 条」改回与验证记录一致的「46 条」。共删 4 个重复文件（约 1.2 MB）。
+- **sweep / DFS 热点**：`collect_affected`、`dfs_order_direct`、`dfs_order`、`any_range_precedent_changed`、`sweep` 缓存循环里反复读的 `Sheet` 数组引用；`dfs_order_direct` 对「所有前驱已 finished」的节点直接完成不再压栈/弹两个游标数组；值变化的节点把直接依赖者的 `seen` 低两位标为 3（同一 sweep 内），sweep 循环与范围依赖改为 O(1) 标志 + 列水位（`any_precedent_changed` 改名 `any_range_precedent_changed`，只查矩形）；`report.trace` / `changed_cells` 在宽 sweep（>16）预留容量；`clear_deps` / `remove_range_slot` / `alloc_range_slot` 缓存槽位数组。
+- **求值、搜索与导出**：`eval_ast` 的 `ABinary` 内联 `ARef` / `ALit` 两个最常见叶子；`eval_formula` 吸收 `eval_sum_range`（删掉包装函数与一次调用）；`MEDIAN` 对全等非 NaN 列直接返回（省两遍 quickselect）；`find_all` 缓存最近数字的显示文本（复制列/常数列只格式化一次）；`trace_csv` 只在 trace 未按地址排序时才排序并把 512 个三元组换成 `Int32` 下标数组；`stoppers_with` 去掉 `why` 数组副本（直接读 `trace[i].why`），只给真正需要的边/队列预留；`trace_json` 整表重算跳过 stops 数组。
+- **被测量否决的改法（保留内联）**：把四处重复的数值判据比较抽成 `#inline fn crit_num_match` 后，`SUMIF` 4.7 → 7.8 µs（165%）、`COUNTIF` 7.4 → 11.9 µs（160%）、`SUMIFS` 9.7 → 14.0 µs（144%）、`COUNTIFS` 6.6 → 10.9 µs（165%），已整段回退；`CONCAT` 预算容量的额外遍历也被实测拖慢约 5%，回退。
+- 基准（本机 `bench-gate --base 64a374c --rounds 2` 同轮最好值）：
+
+| 基准 | 0.3.45 | 0.3.46 | 比值 |
+|---|---:|---:|---:|
+| `find 1000 formula cells on a 400 x 250 sheet` | 79.0 µs | **47.1 µs** | **60%** |
+| `evaluate a 200-cell chain directly (no sweep)` | 5.15 µs | **3.85 µs** | **75%** |
+| `full recalculation of a 200-cell chain` | 16.65 µs | **13.20 µs** | **79%** |
+| `edit one input with 5000 consumers` | 516.8 µs | **432.6 µs** | **84%** |
+| `edit one input with 5000 consumers, untraced` | 552.0 µs | **416.4 µs** | **75%** |
+| `change a literal cell under MEDIAN over A1:A1000` | 13.23 µs | **12.10 µs** | **91%** |
+| `propagate along a 200-cell chain` | 25.81 µs | **21.66 µs** | **84%** |
+| `write the same literal value on a 400 x 250 sheet` | 131.3 ns | **129.4 ns** | **99%** |
+| `full recalculation of 2000 formulas` | 292.95 µs | 295.78 µs | 101% |
+| `export a 512-row trace_csv` | 187.61 µs | **181.62 µs** | **97%** |
+| `open ÷ allocate 100000 Int32`（门禁 ≤ 1.0） | 0.026 | **0.025** | 通过 |
+
+所有相对门禁基准最大 103%，`GATE: ok`；开放/分配比门禁通过。
+
+**为什么**
+
+- 0.3.45 之后基准显示 sweep 每节点仍在重复做 Paged 数组读取、四组游标数组压栈/弹栈和直接前驱扫描；`eval_ast` 对 `=A1+1` 的叶子做两次递归；`find_all` 对每个数字格重新格式化显示文本；`MEDIAN` 对只有相同值的列还跑两遍 quickselect。共享测试与文档资产里还留着字节完全相同的两份图片和两份许可证副本，图片脚本写 `docs/` 导致线上 `web/` 图不会刷新。
+
+**代价 / 边界**
+
+- 公开 API 签名无变化；`seen` 低两位只在 sweep 内表示直连变化标记（下一 sweep 由高代际位覆盖）；范围依赖仍走列变化水位过近似。
+- `find_all` 的数字文本缓存只缓存「上一次数字」，不改变搜索语义；`MEDIAN` 全等快路径只在非 NaN 时生效，含 NaN 保持旧排序。
+- 测试 127 条（wasm-gc + js）与 `--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟不变；bench 场景仍为 40；bundle 重新打包（`ui.mjs` 783,675 B / gzip 96,774 B，文档 765 KB / 95 KB）；本地 `bench-gate --base 64a374c --rounds 2` `GATE: ok`（最大 103%，open/alloc ratio 0.025）。
 
 ## [0.3.45] - 2026-12
 
@@ -15,7 +51,7 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 - **搜索零分配**：`find_all` 不再对每个非空格 `map_case(...)` 复制小写串后 `contains`，改用 `contains_ci`（按 UTF-16 码元做 ASCII 大小写折叠的子串匹配，与旧结果逐格相同）；新增基准 `find 1000 formula cells on a 400 x 250 sheet`（场景 39 → 40）。
 - **trace 查询的稠密索引**：`stoppers_with` 与 `trace_edges` 在表小且 trace 相对稠密时（`sheet.n <= 8192 && sheet.n <= trace 长度 × 8`）用 `Array` 代替 `Map` 做 cell→trace 下标/成员查询，大表仍走 `Map`；`stoppers_with` 不再由调用方传 `changed` Map，自己按 `changed_cells.length() <= 16` 在线性查与 Map 间切换（`write_report_json` 整表重算不再白建 changed Map）；`cutoff_reason` 的向上 BFS 在同样的小表条件下用稠密 `dense_why` 表代替每格 `Map[Int32, TraceWhy]`。
 - 基准（本机交替探针，两次取最好）：`find 1000 formula cells on a 400 x 250 sheet` **107.6 → 51.7 µs（48%）**、`export a 512-row trace_csv` **157.0 → 122.8 µs（78%）**；JS 协议探针 raw `trace` **1.01 → 0.73 ms**、`why` B41 **62 → 19 µs**；未改动对照 `full recalculation of 2000 formulas` 101%。
-- 文档：`docs/validation.md` 第 45 条、`docs/performance.md` 0.3.45 节、`docs/adr/0008` 行、`docs/scope.md`、`docs/design.md`、`cutoff/README.mbt.md`、`docs/publishing.md` 历史；`ui.mjs` 769 → 763 KB（gzip 95 → 94 KB）。
+- 文档：`docs/validation.md` 第 45 条、`docs/performance.md` 0.3.45 节、`docs/adr/0008` 行、`docs/scope.md`、`docs/design.md`、`cutoff/README.mbt.md`、`docs/publishing.md` 历史；`ui.mjs` 769 → 764 KB（gzip 95 → 94 KB）。
 
 **为什么**
 
