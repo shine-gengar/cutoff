@@ -472,14 +472,22 @@ fn empty_report() -> RecalcReport {
 }
 
 ///|
-fn without(a : Array[Int32], v : Int32) -> Array[Int32] {
-  let out : Array[Int32] = []
-  for i in 0..<a.length() {
-    if a[i] != v {
-      out.push(a[i])
+/// Removes every occurrence of `v` from `a` in place, keeping order. Clearing
+/// a formula's direct edges used to allocate a fresh fwd array per precedent.
+fn remove_from(a : Array[Int32], v : Int32) -> Unit {
+  let mut w = 0
+  for r in 0..<a.length() {
+    let x = a[r]
+    if x != v {
+      if w != r {
+        a[w] = x
+      }
+      w = w + 1
     }
   }
-  out
+  while a.length() > w {
+    ignore(a.pop())
+  }
 }
 
 ///|
@@ -521,7 +529,7 @@ fn clear_deps(sheet : Sheet, cell : Int32) -> Unit {
       for k in 0..<list.length() {
         let src = list[k]
         match sheet.fwd[src] {
-          Some(dependents) => sheet.fwd[src] = Some(without(dependents, cell))
+          Some(dependents) => remove_from(dependents, cell)
           None => ()
         }
       }
@@ -1692,7 +1700,8 @@ fn dfs_order(sheet : Sheet, affected : Array[Int32]) -> Array[Int32] {
   order.clear()
   stack.clear()
   // One cursor per stack level instead of a materialised `precedent_list`:
-  // `modes` 0 reads `bwd[node]`, 1 walks the rectangles of `ranges_of[node]`.
+  // `modes` 0 reads `bwd[node]`, 1 walks the intrusive rectangle list
+  // (`ranges_head[node]` + `slot_next_owned`).
   // In mode 1 `pos` is the rectangle index, `row`/`col` the next cell in
   // row-major order (`row < 0` means "start of this rectangle"). Bounds are
   // clamped once per rectangle and the index is `row * cols + col`, so the
@@ -2257,13 +2266,30 @@ pub fn trace_edges(
   let out : Array[(Int32, Int32)] = []
   // Membership once, not once per precedent: `trace_has` inside this loop made
   // the export O(trace²) on a full 512-row trace, which is the common case.
+  // Dense table when the trace lives in a small coordinate range; otherwise a
+  // Map keeps big sparse sheets cheap.
+  let trace_n = report.trace.length()
+  let sheet_n = sheet.n
+  let dense = sheet_n <= 8192 && sheet_n <= trace_n * 8
   let traced : Map[Int32, Bool] = Map([])
-  for i in 0..<report.trace.length() {
-    traced[report.trace[i].cell] = true
+  let dense_cells : Array[Bool] = if dense {
+    Array::make(sheet_n, false)
+  } else {
+    []
+  }
+  for i in 0..<trace_n {
+    let c = report.trace[i].cell
+    if dense {
+      if c >= 0 && c < sheet_n {
+        dense_cells[c] = true
+      }
+    } else {
+      traced[c] = true
+    }
   }
   let cols = sheet.cols
   let rows = sheet.rows
-  for i in 0..<report.trace.length() {
+  for i in 0..<trace_n {
     let node = report.trace[i].cell
     // The precedents are visited straight from the graph (bwd list, then the
     // clamped rectangles in row-major order) instead of allocating a fresh
@@ -2272,7 +2298,12 @@ pub fn trace_edges(
       Some(list) =>
         for k in 0..<list.length() {
           let p = list[k]
-          if traced.get_or_default(p, false) {
+          let hit = if dense {
+            p >= 0 && p < sheet_n && dense_cells[p]
+          } else {
+            traced.get_or_default(p, false)
+          }
+          if hit {
             out.push((p, node))
           }
         }
@@ -2291,7 +2322,12 @@ pub fn trace_edges(
         let mut c = cc1
         while c <= cc2 {
           let p = base + c
-          if traced.get_or_default(p, false) {
+          let hit = if dense {
+            dense_cells[p]
+          } else {
+            traced.get_or_default(p, false)
+          }
+          if hit {
             out.push((p, node))
           }
           c = c + 1
@@ -2662,9 +2698,9 @@ pub fn find_all(
   while i < texts.length() && out.length() < limit.to_int() {
     let text = texts[i]
     if text.length() > 0 {
-      let mut hit = map_case(text, false).contains(wanted)
+      let mut hit = contains_ci(text, wanted)
       if !hit && !(values[i] is VBlank) {
-        hit = map_case(to_text(values[i]), false).contains(wanted)
+        hit = contains_ci(to_text(values[i]), wanted)
       }
       if hit {
         let r = i / cols

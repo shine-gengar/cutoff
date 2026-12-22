@@ -19,7 +19,7 @@
 // next to it.
 
 ///|
-/// How many cells this report kept. `push_trace` writes one entry per visited
+/// How many cells this report kept. The sweep writes one entry per visited
 /// cell until the trace reaches `TRACE_CAP`.
 pub fn trace_rows(report : RecalcReport) -> Int32 {
   report.trace.length()
@@ -57,17 +57,19 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     rows.push((entry.cell, entry.why, i))
   }
   rows.sort_by((a, b) => a.0.compare(b.0))
-  let changed : Map[Int32, Bool] = Map([])
-  for node in report.changed_cells {
-    changed[node] = true
-  }
   let changed_list = report.changed_cells
   let changed_small = changed_list.length() <= 16
+  let changed : Map[Int32, Bool] = Map([])
+  if !changed_small {
+    for node in changed_list {
+      changed[node] = true
+    }
+  }
   // Pre-sized for the common row shape (address, why, value, source, yes/no,
   // stop): the builder still grows if a sheet carries long texts.
   let sb = StringBuilder(capacity=64 + rows.length() * 40)
   sb.write_string("cell,why,value,text,changed,stopped_by\n")
-  let stops = stoppers_with(trace_edges(sheet, report), report, changed)
+  let stops = stoppers_with(trace_edges(sheet, report), report)
   let mut previous = -1
   let cols = sheet.cols
   let values = sheet.values
@@ -75,7 +77,7 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
   for row in rows {
     let node = row.0
     if node == previous {
-      // One entry per cell is an invariant of `push_trace`; skipping a repeat
+      // One entry per cell is an invariant of the sweep; skipping a repeat
       // keeps a malformed report from printing the same cell twice.
       continue
     }
@@ -91,11 +93,11 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
     match values[node] {
       // A quoted value can only arrive from a string cell; numbers, booleans
       // and error codes consist of characters CSV never quotes.
-      VStr(s) => sb.write_string(slice_field(s))
+      VStr(s) => sb.write_string(csv_field(s))
       other => write_value_text(sb, other)
     }
     sb.write_char(',')
-    sb.write_string(slice_field(texts[node]))
+    sb.write_string(csv_field(texts[node]))
     sb.write_char(',')
     let is_changed = if changed_small {
       changed_list.contains(node)

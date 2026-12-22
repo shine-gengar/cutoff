@@ -438,3 +438,23 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 - `moon add` 冷启动的样本从 3 次扩到 6 次（29–448 秒，波动 15 倍，纯看网络与 registry 索引克隆）：README / publishing 的说明改成「几十秒到七分钟，取决于到 GitHub 的链路；全程静默，别 Ctrl+C」，不再写一个看起来像 SLO 的区间。
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；本地 `bench-gate --base 339c62d --rounds 2` 无退化且 open/alloc ratio 0.028 ≤ 1.0。
+
+## 0.3.45：协议全量直写、零分配搜索与小表稠密 trace 索引
+
+0.3.43 把 `report` / `cells` / `demo` / `bulk` 改成了单 `StringBuilder` 直写，但 `why` / `cause` / `explain` / `cycle` / `prov` / `names` / `trace` / `new` / `get` / `ping` 还在套 `jobj` / `jpair` / `jstr` 拼数组和中间串；`find_all` 对每个非空格与显示值复制一份 `map_case` 小写串再 `contains`；`trace_csv` / `why` 在 512 行的小表上每次都要新建 `Map[Int32, ...]`，表只有约 1k 格时哈希比稠密数组贵。
+
+这一版：
+
+- 所有协议响应直接写入一个 `StringBuilder`；`write_json_string` 扫描到需转义字符才切片，连续段用 `write_substring`（`trace` 的 15 KB CSV 不再逐字符 `write_char`，换行转义补了断言）。删掉因此不再有调用方的 `jobj` / `jpair` / `jarr` / `jstr` / `jint` / `jbool` / `jquote`，并删掉与 `csv_field` 逐字重复的 `slice_field`；`without` 改为原地压缩 `remove_from`；四处过时注释（`ranges_of` / `push_trace` / `aggregate` / tombstone 基准）一并改正。
+- `find_all` 用 `contains_ci` 做逐 UTF-16 码元的 ASCII 折叠匹配，不再为每个候选分配小写串；新增基准 `find 1000 formula cells on a 400 x 250 sheet`（场景 39 → 40）。
+- `stoppers_with` / `trace_edges` / `cutoff_reason` 在 `sheet.n <= 8192 && sheet.n <= trace 长度 × 8` 时用稠密 `Array` 做 trace 下标/why 查询（上限约 32 KB），大表仍回退 `Map`；`stoppers_with` 内部按 `changed_cells` 长度在线性查与 Map 间切换，`write_report_json` 整表重算不再白建 changed Map。
+
+| 基准（本机交替探针，两次取最好） | 0.3.44 | 0.3.45 | 比值 |
+|---|---:|---:|---:|
+| `find 1000 formula cells on a 400 x 250 sheet`（新增） | 107.6 µs | **51.7 µs** | **48%** |
+| `export a 512-row trace_csv` | 157.0 µs | **122.8 µs** | **78%** |
+| `full recalculation of 2000 formulas`（未改动对照） | 196.1 µs | 197.6 µs | 101% |
+
+JS 协议探针（Node 24 直接调 `web/vendor/cutoff.mjs`，200 次单格 / 50 次 trace）：`trace` raw **1.01 → 0.73 ms**、`why` B41 raw **62 → 19 µs**；`scripts/probe-json.mjs` 的 `trace`（含 `JSON.parse`）基线 1.07–1.37 ms → 0.83–0.97 ms。`ui.mjs` 由 787,208 B 缩到 782,347 B（gzip 96,877 → 96,383 B，文档四舍五入 769 → 763 KB / 95 → 94 KB）。
+
+- 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`scripts/bench-gate.mjs --base c0dd328 --rounds 2` `GATE: ok`（最大 104%，`export a 512-row trace_csv` 80% 与新基准 `find 1000 formula cells` 44–53 µs；open/alloc ratio 0.026 ≤ 1.0）。

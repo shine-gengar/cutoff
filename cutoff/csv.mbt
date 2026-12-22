@@ -5,6 +5,8 @@
 // rest of the engine, on wasm-gc and on js alike.
 
 ///|
+/// One CSV field: quote when the text holds a comma, a quote or a newline,
+/// and double the quotes inside. Shared by the sheet, slice and trace exports.
 fn csv_field(s : String) -> String {
   let mut needs = false
   for c in s {

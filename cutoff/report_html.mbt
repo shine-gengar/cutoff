@@ -154,7 +154,7 @@ pub fn trace_html(sheet : Sheet, report : RecalcReport) -> String {
   for node in report.changed_cells {
     changed[node] = true
   }
-  let stops = stoppers_with(edges, report, changed)
+  let stops = stoppers_with(edges, report)
   let rows : Array[(Int32, TraceWhy, Int32)] = []
   for i in 0..<report.trace.length() {
     let entry = report.trace[i]
