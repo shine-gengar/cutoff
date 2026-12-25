@@ -1,4 +1,4 @@
-name: cutoff xlsx template check
+name: xlsx template check (shine-gengar/xlsx-check)
 description: Read an xlsx template with mbtexcel, recompute with Cutoff, and emit a Markdown report plus reviewable CSV/JSON artifacts.
 
 inputs:

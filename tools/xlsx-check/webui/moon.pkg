@@ -1,0 +1,10 @@
+// Browser entry for the template checker: a standing ESM module that the
+// static page imports directly (the same pattern as cutoff/webui).
+pkgtype(kind: "foreign_library")
+
+supported_targets = "+js"
+
+import {
+  "shine-gengar/xlsx-check/core",
+  "moonbitlang/core/encoding/base64",
+}

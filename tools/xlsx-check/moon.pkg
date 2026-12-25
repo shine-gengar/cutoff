@@ -1,7 +1,5 @@
 import {
-  "shine-gengar/cutoff/cutoff",
-  "moonbitlang/mbtexcel",
-  "moonbitlang/mbtexcel/xlsx",
+  "shine-gengar/xlsx-check/core",
   "moonbitlang/x/fs" @xfs,
   "moonbitlang/core/env",
   "moonbitlang/core/debug",

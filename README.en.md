@@ -2,6 +2,8 @@
 
 English | [简体中文](README.md) · [Judge acceptance page](https://shine-gengar.github.io/cutoff/judge.html) · [60-second demo script](docs/demo-script.md)
 
+> **Shipped product: [xlsx template checker (pure frontend)](https://shine-gengar.github.io/cutoff/xlsx-check.html)** — drag an `.xlsx` into the browser to get lint / parse errors / error values / cycles, Cutoff full + incremental recalculation and where propagation stopped; the file never leaves your machine. Standalone package [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check) (CLI + GitHub Action + browser bundle, source [`tools/xlsx-check/`](tools/xlsx-check/README.md)). Real budget template passes; the 9-issue sample is itemised cell by cell.
+
 An Excel-compatible engine answers "what does this cell evaluate to"; Cutoff answers "**after editing one cell, which cells were recomputed, which were skipped, and why did propagation stop at a particular cell**".
 
 Cutoff is a spreadsheet calculation engine written in MoonBit, plus a visualization console also written in MoonBit. The engine is an incremental recalculation library: an edit recomputes only the affected cells, and when a cell evaluates to the same value as before, propagation stops there. The page draws that wave, with a reason on every cell (root / input_changed / cutoff / cycle). The default "Cutoff chain" is the shortest version of the story: edit A1, recompute 2 cells, skip 10.
@@ -14,13 +16,13 @@ Cutoff is a spreadsheet calculation engine written in MoonBit, plus a visualizat
 
 ## Acceptance map (a shortcut for judges)
 
-**Three layers in one sentence**: `buguoshixc/mooncalc` handles whether a formula evaluates correctly (function coverage and Excel ground truth), `mhlagent/sheetsentry` extracts a reviewable slice, and `cutoff` handles which cells recalculate, in what order, and why propagation stops. This project deliberately **does not chase function count, does not put xlsx in the kernel, and does not do cached aggregation** — the boundaries and the explicit not-done list are in [`docs/scope.md`](docs/scope.md).
+**Three layers in one sentence**: `buguoshixc/mooncalc` handles whether a formula evaluates correctly (function coverage and Excel ground truth), `mhlagent/sheetsentry` extracts a reviewable slice, and `cutoff` handles which cells recalculate, in what order, and why propagation stops. This project deliberately **does not chase function count, does not put xlsx in the kernel (xlsx checking is the standalone `shine-gengar/xlsx-check` package), and does not do cached aggregation** — the boundaries and the explicit not-done list are in [`docs/scope.md`](docs/scope.md).
 
 | Official criterion | Evidence (open / run and check) |
 | --- | --- |
 | **MoonBit-first** | The engine `cutoff/*.mbt`, console `webui/*.mbt`, CLI `cmd/cutoff`, and MoonBit example `examples/recalc` are all MoonBit (`scripts/` build/verification scripts are Node/Python); `moon test --target wasm-gc cutoff` runs 127 tests; the page artifacts `web/vendor/*.mjs` are built by `moon build --target js --release` (`scripts/build-web.mjs`). |
 | **Public repository** | This repository (Apache-2.0), continuous commits since 2026-11-28; every change goes Issue → branch → PR → self-review merge (e.g. Issue #15 / PR #16), with CI logs in GitHub Actions. |
-| **Runnable** | `moon add shine-gengar/cutoff` (currently 0.3.47, verified by the empty-directory `consumer/` job on every CI run); `moon run --target wasm-gc examples/recalc`; `node scripts/build-web.mjs && node scripts/serve.mjs`; live site <https://shine-gengar.github.io/cutoff/> (`node scripts/verify-live.mjs`, 6 assertions). |
+| **Runnable** | `moon add shine-gengar/cutoff` (currently 0.3.47, verified by the empty-directory `consumer/` job on every CI run); `moon run --target wasm-gc examples/recalc`; `node scripts/build-web.mjs && node scripts/serve.mjs`; live site <https://shine-gengar.github.io/cutoff/> (`node scripts/verify-live.mjs`, 6 assertions); pure-frontend [xlsx template checker](https://shine-gengar.github.io/cutoff/xlsx-check.html) (standalone package `shine-gengar/xlsx-check`, CLI / GitHub Action). |
 | **Work effective (substantial work this period)** | Full history 0.1.0 → 0.3.47 in [`docs/publishing.md`](docs/publishing.md); scope changes and open items in [`docs/scope.md`](docs/scope.md); cross-engine 6000-cell 93.6% agreement and the 382-row list in [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html); performance numbers in [`docs/performance.md`](docs/performance.md) (reproducible with `moon bench cutoff`); 47 real things checks caught in [`docs/validation.md`](docs/validation.md); what/why/cost of **every release** in [`CHANGELOG.md`](CHANGELOG.md). |
 | **Open-source compliance** | Apache-2.0 ([`LICENSE`](LICENSE)); packaged bundles embed MoonBit core and ship with [`NOTICE`](NOTICE), `web/NOTICE.txt`, and `web/LICENSE.txt`; no third-party code was ported; ideas for early cutoff / DFS coloring are credited in the sources and [`docs/adr/`](docs/adr/). |
 | **AI explainability** | The "AI use and verification" section below spells out division of labor, author-owned design decisions, and the verification loop; external validation records and "external adoption: 0 (human)" are in [`docs/adoption.md`](docs/adoption.md). |
@@ -190,23 +192,26 @@ Two accounting notes so the numbers do not look too good: full recalculation rec
 
 ![100k cells](https://shine-gengar.github.io/cutoff/grid.png)
 
-## Template check tool (`tools/xlsx-check/`)
+## xlsx template checker (standalone package `shine-gengar/xlsx-check`)
 
-The engine itself does no xlsx I/O. The repository has a separate internal tool that chains "template check + explainable recalculation": it reads `.xlsx` with `moonbitlang/mbtexcel`, hands it to Cutoff, and outputs lint (copied formulas broken at a row / out-of-range refs / empty named ranges / unused names), error values with source/cycle, incremental `--edit` trace, and `--slice` dependency closure. It has its own `moon.mod` and is not in the published package dependency graph (`tools/` is in `.moonignore`).
+The engine itself does no xlsx I/O; **xlsx template checking is its own product**: the standalone package `shine-gengar/xlsx-check` (own `moon.mod`, depends on `mbtexcel` + published Cutoff), outside the engine package's dependency graph (root `.moonignore` excludes `tools/`). It turns "read a real xlsx → Cutoff full/incremental recalculation → template check and stop explanation" into three entry points:
+
+- **Pure-frontend web page**: <https://shine-gengar.github.io/cutoff/xlsx-check.html> — drag an `.xlsx` into the browser; parsing and recalculation happen locally, with overview cards, a report and CSV/JSON downloads; the file is never uploaded;
+- **CLI** (`tools/xlsx-check/`): writes `report.md`, `cells.csv`, `lint.csv`, `errors.csv`, `summary.json`, `trace.csv` and `slice_<CELL>.csv`; exit codes 0 pass / 1 findings / 2 usage or read failure;
+- **Composite GitHub Action**: `uses: shine-gengar/cutoff/tools/xlsx-check@main`, inputs `xlsx` / `args` / `out` / `soft`, outputs `report` / `summary`.
+
+Real-template case: `fixtures/budget-template.xlsx` (2 sheets, 47 cells, shared formulas, named range, date style, merged cell) **passes (0 issues)**; `fixtures/sample.xlsx` reports **9 issues** (4 lint + 1 parse error + 4 error values/cycles), and `--edit A1=150 --trace --slice D1` shows the incremental recalculation (`recomputed=9 / skipped=1`) stopping at `B1`.
 
 ```bash
 cd tools/xlsx-check
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
-# exit codes: 0 pass / 1 findings / 2 usage or read failure; --soft turns 1 into 0
 ```
 
-It can also be reused as a GitHub Action: `uses: shine-gengar/cutoff/tools/xlsx-check@main`, with `xlsx`, optional `args` (e.g. `--edit A1=150 --trace --slice D1`) and `out`; outputs are the `report` / `summary` paths.
-
-Dialect normalization from xlsx formulas to Cutoff (`$A$1`, lowercase coordinates, named ranges, shared formulas, array/data-table detection, date display and boundaries) is documented in [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md).
+Details and dialect normalization from xlsx formulas to Cutoff (`$A$1`, lowercase coordinates, named ranges, shared formulas, array/data-table detection, date display and boundaries) are documented in [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md).
 
 ## What is not done
 
-No collaborative editing, xlsx import/export, charts, conditional formatting, iterative calculation, or mobile — narrow screens automatically show fewer columns (minimum 4), but this is not a mobile product. xlsx reading lives only in the standalone [`tools/xlsx-check`](tools/xlsx-check/README.md) internal tool (via `mbtexcel`), not in the published engine package.
+No collaborative editing, xlsx import/export, charts, conditional formatting, iterative calculation, or mobile — narrow screens automatically show fewer columns (minimum 4), but this is not a mobile product. xlsx reading is not in the kernel; it lives in the standalone [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check) package (source [`tools/xlsx-check/`](tools/xlsx-check/README.md), via `mbtexcel`), not in the published engine package.
 
 The formula language is a subset: arithmetic, comparisons, strings, `A1:B3` ranges, and 42 functions (SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, SUMIF, SUMIFS, COUNTIF, COUNTIFS, AVERAGEIF, PRODUCT, MEDIAN, IF, IFERROR, AND, OR, NOT, ISERROR, ISBLANK, ISNUMBER, ISTEXT, ABS, ROUND, ROUNDUP, ROUNDDOWN, TRUNC, INT, MOD, POWER, SQRT, CHOOSE, FIND, SUBSTITUTE, LEN, LEFT, RIGHT, MID, UPPER, LOWER, TRIM, CONCAT; `AVG` is an alias for `AVERAGE`). Three semantic conventions are written down instead of guessed: `SUMIF`/`COUNTIF` criteria compare only within the same type (different types only match `<>`); `""` counts blanks and `0` counts zeros; text functions convert ASCII only, and `LEN`/`LEFT`/`MID` count UTF-16 code units. Exponents of `^` are integers with |n| ≤ 64 (`POWER` uses the same path); `ROUND` follows IEEE-754, so `ROUND(2.345,2)` gives 2.34 rather than 2.35 — a consequence of floating-point representation, and tests use inputs that are exactly representable.
 
@@ -233,11 +238,11 @@ repository root
 │   ├── csv.mbt          CSV import/export
 │   └── *_wbtest.mbt     tests
 ├── webui/               page source: state, rendering, events, DOM bindings (also MoonBit)
-├── web/                 page artifacts: index.html, interop.html, disagreements.html, judge.html, style.css, vendor/*.mjs
+├── web/                 page artifacts: index.html, interop.html, disagreements.html, judge.html, xlsx-check.html, style.css, vendor/*.mjs
 ├── examples/            minimal runnable example (recalc) and Node consumer (node)
 ├── cmd/cutoff/          CLI: read NAME=TEXT, print the same report
-├── tools/xlsx-check/    internal tool: mbtexcel reads xlsx → Cutoff check + explainable recalc (own module, not in package)
-├── scripts/             build-web / serve / bench / bench-gate / judge-demo
+├── tools/xlsx-check/    standalone package shine-gengar/xlsx-check: mbtexcel reads xlsx → Cutoff check/slice/trace (not in package)
+├── scripts/             build-web / build-xlsx-web / serve / bench / bench-gate / judge-demo
 ├── interop/             cross-engine harness templates (not in package, see docs/interop.md)
 └── docs/                screenshots, design notes, ADRs, comparison, scope, interop report, validation log
 ```

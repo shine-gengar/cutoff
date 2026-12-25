@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "shine-gengar/xlsx-check/webui"
+
+// Values
+pub fn xlsx_check(String, String, String, String, String, Bool) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

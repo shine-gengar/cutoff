@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "shine-gengar/xlsx-check/core"
+
+// Values
+pub fn check_bytes(Bytes, String, CheckOptions) -> CheckResult raise ToolError
+
+pub fn usage_text() -> String
+
+// Errors
+pub(all) suberror ToolError {
+  Failure(String)
+}
+
+// Types and methods
+pub(all) struct CheckOptions {
+  sheet : String?
+  edits : Array[String]
+  slices : Array[String]
+  want_trace : Bool
+  has_out : Bool
+  soft : Bool
+}
+
+pub(all) struct CheckResult {
+  report : String
+  summary : String
+  cells_csv : String
+  lint_csv : String
+  errors_csv : String
+  trace_csv : String
+  slices : Array[(String, String)]
+  files : Array[(String, String)]
+  issues : Int32
+  status : String
+}
+
+// Type aliases
+
+// Traits

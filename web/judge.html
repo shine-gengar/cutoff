@@ -330,6 +330,10 @@
         the wave stopped. Full English README:
         <a href="https://github.com/shine-gengar/cutoff/blob/main/README.en.md">README.en.md</a>.
       </p>
+      <p class="lead">
+        <strong>成品入口：<a href="./xlsx-check.html">xlsx 模板体检（纯前端）</a></strong> —— 把 <code>.xlsx</code> 拖进浏览器就能体检
+        lint / 解析错误 / 错误值 / 环，并用 Cutoff 展示增量重算与传播停点；真实预算模板通过、9 项问题样例逐格可查；同一份核心也提供 CLI 与 GitHub Action（独立包 <code>shine-gengar/xlsx-check</code>）。
+      </p>
 
       <div class="metrics">
         <div class="metric">
@@ -485,7 +489,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
       <div class="honest">
         <ul>
           <li><strong>不是完整 Excel</strong>：42 个函数、7 类错误、<code>A1:B3</code> 区间、无数组公式/没有 498 个函数；这是为了把「增量调度」讲清楚而主动收紧的子集。</li>
-          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；<code>tools/xlsx-check</code> 是独立模块（mbtexcel 读 xlsx → Cutoff 体检/切片/trace），不进发布包依赖图。</li>
+          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；它是独立包 <code>shine-gengar/xlsx-check</code>（mbtexcel 读 xlsx → Cutoff 体检/切片/trace，纯前端 / CLI / GitHub Action），不进发布包依赖图；<a href="./xlsx-check.html">纯前端网页版</a>可以直接拖入模板。</li>
           <li><strong>外部人类采用仍为 0</strong>：仓库里如实记录，没有把它包装成「有人用了」；空目录 consumer 验证的是「拿到手能不能跑」的那一半。</li>
           <li><strong>性能只在这份语料/形状上成立</strong>：改动的影响面等于全表时，增量反而比全量慢（同样写在 <code>docs/performance.md</code> 与 ADR-0008 里）。</li>
         </ul>
@@ -494,6 +498,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
       <h2>直接点开的链接</h2>
       <div class="links">
         <a href="./">线上验证台</a>
+        <a href="./xlsx-check.html">xlsx 模板体检（纯前端）</a>
         <a href="./?demo=chain&amp;edit=A1=42">Cutoff 链</a>
         <a href="./?demo=invoice">发票场景</a>
         <a href="./?demo=grid">10 万格</a>
@@ -512,6 +517,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
       <span>
         <a href="./">验证台</a> ·
         <a href="./judge.html">评委验收</a> ·
+        <a href="./xlsx-check.html">xlsx 体检</a> ·
         <a href="./interop.html">对拍报告</a> ·
         <a href="./disagreements.html">382 格清单</a> ·
         <a href="./LICENSE.txt">Apache-2.0</a> · <a href="./NOTICE.txt">NOTICE</a>

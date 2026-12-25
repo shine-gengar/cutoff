@@ -1,40 +1,15 @@
 // CLI entry point for the xlsx template check tool.
 
 ///|
-fn parse_cell_arg(text : String) -> (Int32, Int32)? {
-  let trimmed = owned_trim(text)
-  let normalized = normalize_excel_formula("=\{trimmed}")
-  let body = if normalized.has_prefix("=") {
-    normalized[1:].to_owned()
-  } else {
-    normalized
-  }
-  @cutoff.parse_cell_name(body)
-}
-
-///|
-fn parse_edit_arg(spec : String) -> Edit raise ToolError {
-  match spec.find("=") {
-    None =>
-      raise Failure(
-        "--edit 需要 CELL=TEXT，例如 --edit A1=41 或 --edit B1==A1*2",
-      )
-    Some(eq) => {
-      let cell_text = owned_trim(spec[:eq].to_owned())
-      let raw = spec[eq + 1:].to_owned()
-      match parse_cell_arg(cell_text) {
-        None => raise Failure("--edit 的单元格坐标无效：\{cell_text}")
-        Some(pos) => {
-          let text = if raw.has_prefix("=") {
-            normalize_excel_formula(raw)
-          } else {
-            raw
-          }
-          Edit::{ col: pos.0, row: pos.1, raw, text, }
-        }
-      }
-    }
-  }
+priv struct CliOptions {
+  input : String
+  sheet : String?
+  edits : Array[String]
+  slices : Array[String]
+  want_trace : Bool
+  out_dir : String?
+  soft : Bool
+  help : Bool
 }
 
 ///|
@@ -43,9 +18,9 @@ fn looks_like_script_arg(arg : String) -> Bool {
 }
 
 ///|
-fn parse_options(args : ArrayView[String]) -> Options raise ToolError {
-  let edits : Array[Edit] = []
-  let slices : Array[(Int32, Int32)] = []
+fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
+  let edits : Array[String] = []
+  let slices : Array[String] = []
   let mut input = ""
   let mut sheet : String? = None
   let mut want_trace = false
@@ -76,26 +51,19 @@ fn parse_options(args : ArrayView[String]) -> Options raise ToolError {
         bad = "--edit 需要 CELL=TEXT"
       } else {
         i = i + 1
-        edits.push(parse_edit_arg(args[i]))
+        edits.push(args[i])
       }
     } else if arg.has_prefix("--edit=") {
-      edits.push(parse_edit_arg(arg[7:].to_owned()))
+      edits.push(arg[7:].to_owned())
     } else if arg == "--slice" {
       if i + 1 >= args.length() {
         bad = "--slice 需要一个单元格坐标"
       } else {
         i = i + 1
-        match parse_cell_arg(args[i]) {
-          Some(pos) => slices.push(pos)
-          None => bad = "--slice 的单元格坐标无效：\{args[i]}"
-        }
+        slices.push(args[i])
       }
     } else if arg.has_prefix("--slice=") {
-      let spec = arg[8:].to_owned()
-      match parse_cell_arg(spec) {
-        Some(pos) => slices.push(pos)
-        None => bad = "--slice 的单元格坐标无效：\{spec}"
-      }
+      slices.push(arg[8:].to_owned())
     } else if arg == "--out" {
       if i + 1 >= args.length() {
         bad = "--out 需要一个目录"
@@ -117,35 +85,69 @@ fn parse_options(args : ArrayView[String]) -> Options raise ToolError {
     i = i + 1
   }
   if bad.length() > 0 {
-    raise Failure(bad)
+    raise @core.ToolError::Failure(bad)
   }
   if !help && input.length() == 0 {
-    raise Failure("缺少 xlsx 文件。\n\{usage_text()}")
+    raise @core.ToolError::Failure(
+      "缺少 xlsx 文件。\n" + @core.usage_text(),
+    )
   }
-  Options::{ input, sheet, edits, slices, want_trace, out_dir, soft, help, }
+  CliOptions::{ input, sheet, edits, slices, want_trace, out_dir, soft, help, }
 }
 
 ///|
-fn run() -> Int32 raise ToolError {
+fn run() -> Int32 {
   let all = @env.args()
   let start = if all.length() >= 2 && looks_like_script_arg(all[1]) {
     2
   } else {
     1
   }
-  let opts = parse_options(all[start:])
+  let opts = parse_options(all[start:]) catch {
+    @core.ToolError::Failure(msg) => {
+      println("xlsx-check: \{msg}")
+      return 2
+    }
+  }
   if opts.help {
-    println(usage_text())
+    println(@core.usage_text())
     return 0
   }
-  let analysis = analyze(opts, opts.input)
-  let written : Array[String] = match opts.out_dir {
-    Some(dir) => write_outputs(analysis, opts, dir)
-    None => []
+  let bytes = @xfs.read_file(opts.input) catch {
+    e => {
+      println(
+        "xlsx-check: 读取文件失败：\{opts.input}（\{@debug.to_string(e)}）",
+      )
+      return 2
+    }
   }
-  println(render_report(analysis, opts, written))
-  let issues = issue_count(analysis)
-  if issues > 0 && !opts.soft {
+  let core_opts = @core.CheckOptions::{
+    sheet: opts.sheet,
+    edits: opts.edits,
+    slices: opts.slices,
+    want_trace: opts.want_trace,
+    has_out: opts.out_dir is Some(_),
+    soft: opts.soft,
+  }
+  let result = @core.check_bytes(bytes, opts.input, core_opts) catch {
+    @core.ToolError::Failure(msg) => {
+      println("xlsx-check: \{msg}")
+      return 2
+    }
+  }
+  match opts.out_dir {
+    Some(dir) =>
+      match write_result_files(dir, result.files) {
+        Some(err) => {
+          println("xlsx-check: \{err}")
+          return 2
+        }
+        None => ()
+      }
+    None => ()
+  }
+  println(result.report)
+  if result.issues > 0 && !opts.soft {
     1
   } else {
     0
@@ -154,11 +156,5 @@ fn run() -> Int32 raise ToolError {
 
 ///|
 fn main {
-  let code = run() catch {
-    Failure(msg) => {
-      println("xlsx-check: \{msg}")
-      2
-    }
-  }
-  @env.exit(code)
+  @env.exit(run())
 }

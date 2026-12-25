@@ -232,21 +232,10 @@ fn read_cell_formula(
 }
 
 ///|
-/// Reads the chosen worksheet and builds a Cutoff sheet. Formula text is kept
-/// in its original spelling on `CellInput.original` and normalized on
-/// `CellInput.text`; every skipped item is recorded in `warnings`.
-fn load_workbook(
-  path : String,
-  requested_sheet : String?,
-) -> Prepared raise ToolError {
-  let bytes = @xfs.read_file(path) catch {
-    e =>
-      raise Failure("读取文件失败：\{path}（\{@debug.to_string(e)}）")
-  }
-  load_workbook_bytes(bytes, requested_sheet, source_label=path)
-}
-
-///|
+/// Parses workbook bytes from memory (or from the CLI's file read) and builds
+/// a Cutoff sheet. Formula text is kept in its original spelling on
+/// `CellInput.original` and normalized on `CellInput.text`; every skipped item
+/// is recorded in `warnings`.
 fn load_workbook_bytes(
   bytes : Bytes,
   requested_sheet : String?,

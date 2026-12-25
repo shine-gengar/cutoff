@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cutoff · xlsx 模板体检（纯前端）</title>
+    <meta
+      name="description"
+      content="MoonBit 写的 xlsx 模板体检器：拖入真实模板，读取单元格/公式/命名区间，交给 Cutoff 做全量 + 增量重算，检查 lint、解析错误、错误值、环与传播停点；全部在浏览器本地完成，不上传文件。"
+    />
+    <meta name="theme-color" content="#0b0f17" />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1724'/%3E%3Cpath d='M10 8h12v16H10z' fill='none' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M10 8h6v16h-6z' fill='%234cc9f0' fill-opacity='.35'/%3E%3C/svg%3E"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cutoff · xlsx 模板体检" />
+    <meta
+      property="og:description"
+      content="读真 xlsx → lint / 错误 / 环 → Cutoff 全量 + 增量重算 → 解释传播停点。纯浏览器本地运行，不上传文件。"
+    />
+    <meta property="og:url" content="https://shine-gengar.github.io/cutoff/xlsx-check.html" />
+    <meta property="og:image" content="https://shine-gengar.github.io/cutoff/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html {
+        background: #0b0f17;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      .topbar a.mark,
+      .topbar a.badge {
+        text-decoration: none;
+      }
+
+      .doc {
+        display: block;
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 26px 28px 44px;
+      }
+
+      .doc h2 {
+        margin: 36px 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--text);
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .doc h3 {
+        margin: 18px 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #d9e5fa;
+      }
+
+      .doc p,
+      .doc li {
+        color: #d3dff3;
+        font-size: 13.5px;
+        line-height: 1.75;
+      }
+
+      .doc p {
+        margin: 11px 0;
+      }
+
+      .doc a {
+        color: var(--accent);
+        text-decoration: none;
+        border-bottom: 1px solid #2b4a63;
+      }
+
+      .doc a:hover {
+        border-bottom-color: var(--accent);
+      }
+
+      .doc code {
+        font-family: var(--mono);
+        color: #cfe0f7;
+        font-size: 12.5px;
+      }
+
+      .doc pre {
+        background: #0e1622;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        max-width: 100%;
+        white-space: pre;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: #d8e4f7;
+      }
+
+      .lead {
+        color: #d3dff3;
+        font-size: 14px;
+        line-height: 1.8;
+      }
+
+      .note {
+        color: var(--dim);
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      .tool {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: #0f1725;
+        padding: 18px 20px 20px;
+        margin-top: 18px;
+      }
+
+      .drop {
+        border: 1px dashed #3a5372;
+        border-radius: 12px;
+        background: #0c1421;
+        padding: 24px 18px;
+        text-align: center;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+
+      .drop.over {
+        border-color: var(--accent);
+        background: #102133;
+      }
+
+      .drop strong {
+        display: block;
+        font-size: 15px;
+        color: var(--text);
+        margin-bottom: 4px;
+      }
+
+      .drop input[type="file"] {
+        margin-top: 10px;
+        color: var(--muted);
+        max-width: 100%;
+      }
+
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: flex-end;
+        margin-top: 14px;
+      }
+
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+        flex: 1 1 170px;
+      }
+
+      .field label {
+        color: var(--dim);
+        font-size: 11px;
+        letter-spacing: 0.04em;
+      }
+
+      .field input[type="text"],
+      .field input[type="search"] {
+        width: 100%;
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font: inherit;
+        font-size: 12.5px;
+      }
+
+      .field.check {
+        flex: 0 0 auto;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        padding-bottom: 8px;
+      }
+
+      .field.check label {
+        color: var(--muted);
+        font-size: 12.5px;
+        letter-spacing: 0;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        margin-top: 14px;
+      }
+
+      button.btn,
+      label.file-btn {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        padding: 8px 13px;
+        border-radius: 8px;
+        font-family: var(--sans);
+        font-size: 12.5px;
+        cursor: pointer;
+        transition:
+          border-color 0.15s,
+          background 0.15s;
+      }
+
+      button.btn:hover,
+      label.file-btn:hover {
+        border-color: var(--accent);
+        background: var(--panel-2);
+      }
+
+      button.btn.primary {
+        border-color: #2b6b8a;
+        color: var(--accent);
+        background: #102436;
+        font-weight: 600;
+      }
+
+      button.btn:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+
+      .status-line {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 12px;
+        font-family: var(--mono);
+      }
+
+      .sample-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .result {
+        margin-top: 18px;
+      }
+
+      .result.hidden {
+        display: none;
+      }
+
+      .errorbox {
+        border: 1px solid #6b2b3a;
+        background: #1d1118;
+        color: #f5779a;
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+        margin: 10px 0 14px;
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #101a29;
+        padding: 10px 12px;
+      }
+
+      .card .k {
+        display: block;
+        color: var(--dim);
+        font-size: 10.5px;
+        letter-spacing: 0.04em;
+      }
+
+      .card .v {
+        display: block;
+        color: var(--text);
+        font-family: var(--mono);
+        font-size: 18px;
+        margin-top: 3px;
+        overflow-wrap: anywhere;
+      }
+
+      .card.pass .v {
+        color: var(--ok);
+      }
+
+      .card.fail .v {
+        color: var(--cycle);
+      }
+
+      .downloads {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 10px 0 14px;
+      }
+
+      .downloads button {
+        border: 1px solid #2b4a63;
+        background: #101b28;
+        color: var(--muted);
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        cursor: pointer;
+      }
+
+      .downloads button:hover {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+
+      .report {
+        border-top: 1px solid var(--line);
+        padding-top: 6px;
+      }
+
+      .report h1 {
+        font-size: 20px;
+        margin: 14px 0 8px;
+      }
+
+      .report h2 {
+        font-size: 15px;
+        margin: 22px 0 8px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 5px;
+      }
+
+      .report h3 {
+        font-size: 13.5px;
+        margin: 16px 0 6px;
+      }
+
+      .report table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 10px 0;
+        font-size: 12.5px;
+      }
+
+      .report th {
+        text-align: left;
+        color: var(--muted);
+        border-bottom: 1px solid var(--line);
+        padding: 6px 8px;
+        background: var(--panel-2);
+      }
+
+      .report td {
+        border-bottom: 1px solid #1c2637;
+        padding: 6px 8px;
+        vertical-align: top;
+        color: #d3dff3;
+        overflow-wrap: anywhere;
+      }
+
+      .report ul {
+        padding-left: 20px;
+      }
+
+      .report li {
+        margin: 3px 0;
+      }
+
+      .cases {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 14px;
+        margin-top: 10px;
+      }
+
+      .case {
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #0f1725;
+        padding: 14px 16px 16px;
+      }
+
+      .case.pass {
+        border-color: #1d5c44;
+      }
+
+      .case.fail {
+        border-color: #5c2233;
+      }
+
+      .case table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        margin: 8px 0 10px;
+      }
+
+      .case th,
+      .case td {
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid #1c2637;
+        padding: 5px 6px;
+        color: #d3dff3;
+        overflow-wrap: anywhere;
+      }
+
+      .case th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .badge-pass {
+        color: var(--ok);
+      }
+
+      .badge-fail {
+        color: #f5779a;
+      }
+
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        margin: 12px 0 4px;
+      }
+
+      .links a {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 12.5px;
+        text-decoration: none;
+        background: #101b28;
+        color: var(--muted);
+      }
+
+      .links a:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .doc p,
+      .doc li,
+      .doc td {
+        overflow-wrap: anywhere;
+      }
+
+      @media (max-width: 760px) {
+        .doc {
+          padding: 18px 16px 32px;
+        }
+
+        .doc table,
+        .report table,
+        .case table {
+          display: block;
+          overflow-x: auto;
+        }
+
+        .status-line {
+          margin-left: 0;
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <a class="mark" href="./" aria-label="回到验证台">◧</a>
+        <div>
+          <h1>xlsx 模板体检</h1>
+          <p>读真 xlsx → lint / 错误 / 环 → Cutoff 全量 + 增量重算 → 为什么停</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span class="badge">纯浏览器本地</span>
+        <a class="badge ghost" href="./judge.html">评委验收</a>
+        <a class="badge ghost" href="./">← 验证台</a>
+      </div>
+    </header>
+
+    <main class="doc">
+      <p class="lead">
+        <strong>MoonBit 写的 xlsx 模板体检器</strong>：把真实 <code>.xlsx</code> 拖进来，读取单元格、公式、命名区间和共享公式，
+        交给 Cutoff 做全量重算，再检查 lint、解析错误、错误值、环，并用一次 <code>--edit</code> 展示增量重算与
+        <strong>传播停点</strong>。所有处理都在你的浏览器里完成，文件不会上传。
+      </p>
+      <p class="lead note">
+        English one-liner: a MoonBit xlsx template checker that runs in your browser — mbtexcel reads the workbook, Cutoff
+        recomputes it and explains which cells were recomputed, skipped, and where propagation stopped. No upload, no server.
+      </p>
+
+      <section class="tool">
+        <h3 style="margin-top: 0">在浏览器里试一份模板</h3>
+        <div class="drop" id="drop">
+          <strong>把 .xlsx 拖到这里，或点击选择文件</strong>
+          <span class="note">一次检查一个工作表（默认活动工作表）；支持共享公式、命名区间、<code>$A$1</code> 与大小写坐标归一化</span>
+          <div style="margin-top: 10px">
+            <label class="file-btn" for="file">选择 .xlsx 文件</label>
+            <input id="file" type="file" accept=".xlsx" style="display: none" />
+          </div>
+          <p class="note" id="file-note" style="margin: 10px 0 0">还没有选择文件</p>
+        </div>
+
+        <div class="sample-buttons">
+          <button class="btn" id="run-budget" type="button">运行真实预算模板（通过）</button>
+          <button class="btn" id="run-sample" type="button">运行问题样例（9 项问题）</button>
+          <span class="note" style="align-self: center">或下载 fixture：
+            <a href="./xlsx-fixtures/budget-template.xlsx" download>budget-template.xlsx</a> ·
+            <a href="./xlsx-fixtures/sample.xlsx" download>sample.xlsx</a> ·
+            <a href="./xlsx-fixtures/clean.xlsx" download>clean.xlsx</a>
+          </span>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="opt-sheet">工作表（可选）</label>
+            <input id="opt-sheet" type="text" placeholder="默认活动工作表" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="opt-edit">what-if 编辑（可选）</label>
+            <input id="opt-edit" type="text" placeholder="例如 A1=150 或 B1==A1*2" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label for="opt-slice">依赖切片（可选）</label>
+            <input id="opt-slice" type="text" placeholder="例如 D1" spellcheck="false" autocomplete="off" />
+          </div>
+          <div class="field check">
+            <input id="opt-trace" type="checkbox" />
+            <label for="opt-trace">展开逐格 trace</label>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn primary" id="run-check" type="button" disabled>开始体检</button>
+          <span class="status-line" id="status">等待文件或样例</span>
+        </div>
+
+        <div class="result hidden" id="result">
+          <div id="errorbox" class="errorbox" style="display: none"></div>
+          <div id="summary-cards" class="cards"></div>
+          <div id="downloads" class="downloads"></div>
+          <div id="report" class="report"></div>
+        </div>
+      </section>
+
+      <h2>案例：真实风格模板 vs 9 项问题样例</h2>
+      <p>
+        两个 fixture 都来自真实模板会遇到的特性；「问题样例」是故意做坏的，用来展示体检到底抓什么、重算停在哪：
+      </p>
+      <div class="cases">
+        <div class="case pass">
+          <h3><span class="badge-pass">通过</span> · budget-template.xlsx</h3>
+          <p class="note">
+            真实风格预算模板：2 个工作表（预算表 / 说明）、8 × 9、47 个单元格（16 个公式、31 个字面量）、
+            共享公式 <code>E3:E7</code> / <code>F3:F7</code> / <code>B7:D7</code>、命名区间 预算总额、
+            日期样式（<code>01-15-26</code>）、合并单元格、<code>IFERROR</code> / <code>MAX</code> / <code>IF</code>。
+          </p>
+          <ul>
+            <li>8 条公式的 <code>$</code> 绝对引用 / 大小写坐标归一化为 Cutoff 写法，原始公式保留在报告里；</li>
+            <li>共享公式用 <code>SharedFormulaMaster::translate_to</code> 展开，填充模式 lint 按 Excel 的 <code>$</code> 语义校正；</li>
+            <li>体检结果：<strong>0 问题</strong>（0 lint / 0 解析错误 / 0 错误值 / 0 不支持特性），退出码 0。</li>
+          </ul>
+          <p>
+            <button class="btn" id="case-budget" type="button">在页面上运行</button>
+            <a href="./xlsx-fixtures/budget-template.xlsx" download>下载 fixture</a>
+          </p>
+        </div>
+
+        <div class="case fail">
+          <h3><span class="badge-fail">发现问题</span> · sample.xlsx（9 项问题）</h3>
+          <p class="note">
+            18 个已载入单元格（14 公式 / 4 字面量），2 个工作表；再加一次 what-if 编辑
+            <code>A1=150</code>、逐格 trace 与 <code>--slice D1</code>：
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>类型</th>
+                <th>单元格</th>
+                <th>发现 / 原因</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>lint</td><td>B2</td><td>与上一行不再成模式：把 B1 往下拖应得 <code>=A4-A4+5</code></td></tr>
+              <tr><td>lint</td><td>G2</td><td>与上一行不再成模式：把 G1 往下拖应得 <code>=G3+1</code></td></tr>
+              <tr><td>lint</td><td>E3</td><td>与上一行不再成模式：把 E2 往下拖应得 <code>=$A$1+B3</code>（<code>$</code> 锚点按 Excel 语义校正）</td></tr>
+              <tr><td>lint</td><td>A4</td><td>与上一行不再成模式：把 A3 往下拖应得 <code>=SUM($A$1:$A$2)</code></td></tr>
+              <tr><td>解析错误</td><td>I1</td><td><code>=SUM(</code> → unexpected end of formula</td></tr>
+              <tr><td>错误值</td><td>F1</td><td><code>#DIV/0!</code>（<code>=1/0</code>，本格）</td></tr>
+              <tr><td>错误值</td><td>G1</td><td><code>#CYCLE!</code>（<code>=G2+1</code>，环 <code>G1 → G2</code>）</td></tr>
+              <tr><td>错误值</td><td>G2</td><td><code>#CYCLE!</code>（<code>=G1+1</code>，环 <code>G2 → G1</code>）</td></tr>
+              <tr><td>错误值</td><td>H1</td><td><code>#NAME?</code>（<code>=FOO(1)</code>）</td></tr>
+            </tbody>
+          </table>
+          <p class="note">
+            编辑 <code>A1=150</code> 的增量重算：<code>visited=10 · recomputed=9 · skipped=1 · changed=8 · cycles=0</code>；
+            trace 共 10 行，<strong>传播停在 B1</strong>（B1 重算后仍为 5，B2 起为 cutoff，<code>stopped_by=B1</code>）；
+            <code>--slice D1</code> 得到 3 个单元格的依赖闭包。
+          </p>
+          <p>
+            <button class="btn" id="case-sample" type="button">在页面上运行</button>
+            <a href="./xlsx-fixtures/sample.xlsx" download>下载 fixture</a>
+          </p>
+        </div>
+      </div>
+
+      <h2>它也长在命令行和 GitHub Action 里</h2>
+      <p>
+        同一份 <code>core</code> 既给浏览器用，也给 CLI 与 GitHub Action 用；CLI 还会写出
+        <code>report.md</code>、<code>cells.csv</code>、<code>lint.csv</code>、<code>errors.csv</code>、<code>summary.json</code>、
+        <code>trace.csv</code> 与 <code>slice_&lt;CELL&gt;.csv</code>：
+      </p>
+      <pre><code>cd tools/xlsx-check
+moon update
+moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
+# 退出码：0 通过 / 1 体检发现问题 / 2 用法或读取失败（--soft 把 1 改回 0）</code></pre>
+      <p>
+        在别的仓库里可以直接用复合 Action：<code>uses: shine-gengar/cutoff/tools/xlsx-check@main</code>，
+        传入 <code>xlsx</code>、<code>args</code>、<code>out</code>；完整 CLI / Action 文档在
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/tools/xlsx-check/README.md">tools/xlsx-check/README.md</a>，
+        包在 <a href="https://mooncakes.io/docs/shine-gengar/xlsx-check">mooncakes.io/docs/shine-gengar/xlsx-check</a>。
+      </p>
+
+      <h2>边界（同样提前写清楚）</h2>
+      <ul>
+        <li>一次检查一个工作表（默认活动工作表）；其它工作表不会展开，但会在报告里列出；</li>
+        <li>跨表 / 外部引用、数组公式 / 数据表不会展开：跨表给出明确解析诊断，数组公式/数据表整块跳过并计入「不支持的特性」；</li>
+        <li>公式语言是 Cutoff 的 42 个函数子集；未实现函数按 <code>#NAME?</code> 报告，不假装算出来；</li>
+        <li>只做静态体检与内存重算，不修改你的 xlsx 文件；文件不会上传。</li>
+      </ul>
+
+      <h2>直接点开的链接</h2>
+      <div class="links">
+        <a href="./">验证台</a>
+        <a href="./judge.html">评委验收页</a>
+        <a href="./interop.html">跨引擎对拍</a>
+        <a href="./disagreements.html">382 格清单</a>
+        <a href="https://github.com/shine-gengar/cutoff/tree/main/tools/xlsx-check">工具源码</a>
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/tools/xlsx-check/README.md">工具文档</a>
+        <a href="https://mooncakes.io/docs/shine-gengar/xlsx-check">mooncakes</a>
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/README.en.md">English README</a>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>引擎：<code>shine-gengar/cutoff</code> · 读取：<code>moonbitlang/mbtexcel</code> · 浏览器内运行 MoonBit 编译产物</span>
+      <span>
+        <a href="./">验证台</a> ·
+        <a href="./judge.html">评委验收</a> ·
+        <a href="./xlsx-check.html">xlsx 体检</a> ·
+        <a href="./LICENSE.txt">Apache-2.0</a> · <a href="./NOTICE.txt">NOTICE</a>
+      </span>
+    </footer>
+
+    <script type="module">
+      const el = (id) => document.getElementById(id);
+      let currentB64 = null;
+      let currentName = "";
+      let checkerPromise = null;
+
+      function setStatus(text) {
+        el("status").textContent = text;
+      }
+
+      function bytesToBase64(bytes) {
+        let binary = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+      }
+
+      async function ensureChecker() {
+        if (!checkerPromise) {
+          setStatus("正在载入 MoonBit 检查器…");
+          checkerPromise = import("./vendor/xlsx-check.mjs");
+        }
+        const mod = await checkerPromise;
+        return mod.xlsx_check;
+      }
+
+      function escapeHtml(s) {
+        return s
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function inlineMd(s) {
+        return escapeHtml(s)
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      }
+
+      function markdownToHtml(md) {
+        const lines = md.replace(/\r\n/g, "\n").split("\n");
+        const out = [];
+        let i = 0;
+        let inCode = false;
+        let codeBuf = [];
+        let listBuf = [];
+        let tableBuf = [];
+        const flushList = () => {
+          if (listBuf.length) {
+            out.push("<ul>" + listBuf.map((x) => "<li>" + inlineMd(x) + "</li>").join("") + "</ul>");
+            listBuf = [];
+          }
+        };
+        const flushTable = () => {
+          if (!tableBuf.length) return;
+          const rows = tableBuf.filter((r) => !/^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test(r));
+          if (!rows.length) { tableBuf = []; return; }
+          const cells = (r) => r.replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+          const head = cells(rows[0]);
+          out.push("<table><thead><tr>" + head.map((c) => "<th>" + inlineMd(c) + "</th>").join("") + "</tr></thead><tbody>");
+          for (const r of rows.slice(1)) {
+            out.push("<tr>" + cells(r).map((c) => "<td>" + inlineMd(c) + "</td>").join("") + "</tr>");
+          }
+          out.push("</tbody></table>");
+          tableBuf = [];
+        };
+        while (i < lines.length) {
+          const line = lines[i];
+          if (line.trim().startsWith("```")) {
+            flushList(); flushTable();
+            if (!inCode) { inCode = true; codeBuf = []; }
+            else { out.push("<pre><code>" + escapeHtml(codeBuf.join("\n")) + "</code></pre>"); inCode = false; }
+            i += 1; continue;
+          }
+          if (inCode) { codeBuf.push(line); i += 1; continue; }
+          if (line.startsWith("|")) { flushList(); tableBuf.push(line); i += 1; continue; }
+          flushTable();
+          if (/^###\s+/.test(line)) { flushList(); out.push("<h3>" + inlineMd(line.replace(/^###\s+/, "")) + "</h3>"); }
+          else if (/^##\s+/.test(line)) { flushList(); out.push("<h2>" + inlineMd(line.replace(/^##\s+/, "")) + "</h2>"); }
+          else if (/^#\s+/.test(line)) { flushList(); out.push("<h1>" + inlineMd(line.replace(/^#\s+/, "")) + "</h1>"); }
+          else if (/^[-*]\s+/.test(line)) { listBuf.push(line.replace(/^[-*]\s+/, "")); }
+          else if (line.trim() === "") { flushList(); }
+          else { flushList(); out.push("<p>" + inlineMd(line) + "</p>"); }
+          i += 1;
+        }
+        flushList(); flushTable();
+        if (inCode) out.push("<pre><code>" + escapeHtml(codeBuf.join("\n")) + "</code></pre>");
+        return out.join("\n");
+      }
+
+      function parseSummary(text) {
+        try { return JSON.parse(text); } catch { return null; }
+      }
+
+      function addDownload(label, filename, content, mime) {
+        if (!content) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "下载 " + label;
+        btn.addEventListener("click", () => {
+          const blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        });
+        el("downloads").appendChild(btn);
+      }
+
+      function renderResult(res) {
+        el("result").classList.remove("hidden");
+        const errBox = el("errorbox");
+        if (!res.ok) {
+          errBox.style.display = "block";
+          errBox.textContent = res.error || "检查失败";
+          el("summary-cards").innerHTML = "";
+          el("downloads").innerHTML = "";
+          el("report").innerHTML = "";
+          return;
+        }
+        errBox.style.display = "none";
+        const s = parseSummary(res.summary) || {};
+        const cards = [];
+        const addCard = (k, v, cls = "") => cards.push(`<div class="card ${cls}"><span class="k">${escapeHtml(k)}</span><span class="v">${escapeHtml(String(v))}</span></div>`);
+        addCard("状态", s.status === "pass" ? "通过" : "发现问题", s.status === "pass" ? "pass" : "fail");
+        addCard("问题总数", s.issues ?? "?");
+        addCard("工作表", s.sheet ?? "?");
+        addCard("尺寸", `${s.cols} × ${s.rows}`);
+        addCard("已载入", `${s.cells_loaded} 格`);
+        addCard("公式 / 字面量", `${s.formulas} / ${s.literals}`);
+        addCard("命名区间", `${s.names_loaded} 载入 / ${s.names_skipped} 跳过`);
+        if (s.full) addCard("全量重算", `visited ${s.full.visited} · recomputed ${s.full.recomputed} · skipped ${s.full.skipped} · cycles ${s.full.cycles}`);
+        if (s.edit) addCard("what-if 编辑", `visited ${s.edit.visited} · recomputed ${s.edit.recomputed} · skipped ${s.edit.skipped} · changed ${s.edit.changed}`);
+        if (s.trace) addCard("trace", `${s.trace.rows} 行${s.trace.truncated ? "（截断）" : ""}`);
+        if (s.slices && s.slices.length) addCard("切片", s.slices.map((x) => `${x.cell}: ${x.cells} 格`).join(" · "));
+        el("summary-cards").innerHTML = cards.join("");
+        const dl = el("downloads");
+        dl.innerHTML = "";
+        const base = (currentName || "workbook").replace(/\.xlsx$/i, "");
+        addDownload("report.md", `${base}.report.md`, res.report, "text/markdown;charset=utf-8");
+        addDownload("summary.json", `${base}.summary.json`, res.summary, "application/json;charset=utf-8");
+        addDownload("cells.csv", `${base}.cells.csv`, res.cells_csv, "text/csv;charset=utf-8");
+        addDownload("lint.csv", `${base}.lint.csv`, res.lint_csv, "text/csv;charset=utf-8");
+        addDownload("errors.csv", `${base}.errors.csv`, res.errors_csv, "text/csv;charset=utf-8");
+        if (res.trace_csv) addDownload("trace.csv", `${base}.trace.csv`, res.trace_csv, "text/csv;charset=utf-8");
+        for (const s of res.slices || []) addDownload(`slice_${s.cell}.csv`, `${base}.slice_${s.cell}.csv`, s.csv, "text/csv;charset=utf-8");
+        el("report").innerHTML = markdownToHtml(res.report || "");
+      }
+
+      async function runCheck() {
+        if (!currentB64) {
+          setStatus("先选择或拖入一个 .xlsx 文件");
+          return;
+        }
+        const btn = el("run-check");
+        btn.disabled = true;
+        setStatus("正在解析 xlsx 并重算…");
+        try {
+          const check = await ensureChecker();
+          const res = JSON.parse(
+            check(
+              currentB64,
+              currentName || "workbook.xlsx",
+              el("opt-sheet").value.trim(),
+              el("opt-edit").value.trim(),
+              el("opt-slice").value.trim(),
+              el("opt-trace").checked,
+            ),
+          );
+          renderResult(res);
+          if (res.ok) {
+            const s = parseSummary(res.summary);
+            setStatus(s ? `完成：status=${s.status} · issues=${s.issues}` : "完成");
+          } else {
+            setStatus("失败：" + (res.error || "无法解析"));
+          }
+        } catch (e) {
+          renderResult({ ok: false, error: String(e && e.message ? e.message : e) });
+          setStatus("失败");
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      function setFile(bytes, name) {
+        currentB64 = bytesToBase64(bytes);
+        currentName = name;
+        el("file-note").textContent = `已选择：${name}（${(bytes.length / 1024).toFixed(1)} KB）`;
+        el("run-check").disabled = false;
+      }
+
+      async function loadFixture(name, options) {
+        try {
+          setStatus(`加载 ${name}…`);
+          const res = await fetch(`./xlsx-fixtures/${name}`);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          setFile(new Uint8Array(await res.arrayBuffer()), name);
+          if (options) {
+            el("opt-sheet").value = options.sheet || "";
+            el("opt-edit").value = options.edit || "";
+            el("opt-slice").value = options.slice || "";
+            el("opt-trace").checked = Boolean(options.trace);
+          }
+          await runCheck();
+        } catch (e) {
+          renderResult({ ok: false, error: "加载 fixture 失败：" + (e.message || e) });
+        }
+      }
+
+      el("file").addEventListener("change", async (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        setFile(new Uint8Array(buf), file.name);
+        el("opt-edit").value = "";
+        el("opt-slice").value = "";
+        el("opt-trace").checked = false;
+        await runCheck();
+      });
+
+      const drop = el("drop");
+      for (const type of ["dragenter", "dragover"]) {
+        drop.addEventListener(type, (ev) => { ev.preventDefault(); drop.classList.add("over"); });
+      }
+      for (const type of ["dragleave", "drop"]) {
+        drop.addEventListener(type, (ev) => { ev.preventDefault(); drop.classList.remove("over"); });
+      }
+      drop.addEventListener("drop", async (ev) => {
+        const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (!file) return;
+        const buf = await file.arrayBuffer();
+        setFile(new Uint8Array(buf), file.name);
+        await runCheck();
+      });
+
+      el("run-check").addEventListener("click", runCheck);
+      el("run-budget").addEventListener("click", () => loadFixture("budget-template.xlsx", {}));
+      el("run-sample").addEventListener("click", () => loadFixture("sample.xlsx", { edit: "A1=150", slice: "D1", trace: true }));
+      el("case-budget").addEventListener("click", () => loadFixture("budget-template.xlsx", {}));
+      el("case-sample").addEventListener("click", () => loadFixture("sample.xlsx", { edit: "A1=150", slice: "D1", trace: true }));
+    </script>
+  </body>
+</html>
