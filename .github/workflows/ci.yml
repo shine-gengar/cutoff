@@ -39,7 +39,11 @@ jobs:
       - name: formatting is canonical
         run: |
           moon fmt
-          git diff --exit-code
+          # `moon check` above regenerates pkg.generated.mbti with the installed
+          # toolchain's header (`// Generated file, DON'T EDIT IT` on newer
+          # toolchains); those files are generated, not hand-formatted. Ignore
+          # their diff and still fail on any formatted source change.
+          git diff --exit-code -- . ':(exclude)**/pkg.generated.mbti'
 
       - name: unit + differential tests (wasm-gc)
         run: moon test --target wasm-gc
@@ -276,7 +280,7 @@ jobs:
           moon version --all
           moon update
           moon fmt
-          git diff --exit-code -- .
+          git diff --exit-code -- . ':(exclude)**/pkg.generated.mbti'
           moon check --deny-warn
           moon test --target js
 
