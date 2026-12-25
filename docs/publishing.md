@@ -19,6 +19,8 @@ moon publish
 
 **引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.47`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
 
+**独立模块 `shine-gengar/xlsx-check@0.1.0` 已发布（2026-12）**：xlsx 模板体检的 CLI + GitHub Action + 浏览器 bundle 独立成包，依赖 `shine-gengar/cutoff@0.3.47` 与 `moonbitlang/mbtexcel@0.4.1`。发布时把 `tools/xlsx-check` 复制到仓库外干净目录再 `moon publish`（仓库内会继承根 `.moonignore` 的 `tools/` 排除规则，打出空包）；`--dry-run` 返回 202、正式发布 200 OK，包内 24 个文件（含 `webui/`），解包后 `moon check` 通过。
+
 ## 名字和版本
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
