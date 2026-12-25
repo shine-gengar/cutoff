@@ -2,7 +2,7 @@
 
 ///|
 fn issue_count(a : Analysis) -> Int32 {
-  let mut n = a.lint.length() + a.errors.length()
+  let mut n = a.lint.length() + a.errors.length() + a.load.unsupported.length()
   match a.edit {
     Some(e) => if e.parse_msg.length() > 0 { n = n + 1 }
     None => ()
@@ -77,10 +77,15 @@ fn write_report_lines(
     None => false
   }
   let edit_note = if edit_parse_bad { "，编辑解析 1" } else { "" }
-  let verdict = if issues == 0 {
-    "**通过**（未发现 lint / 公式错误）"
+  let unsupported_note = if info.unsupported.length() > 0 {
+    "，不支持特性 \{info.unsupported.length()}"
   } else {
-    "**发现问题**（\{issues} 项：lint \{a.lint.length()}，错误/解析 \{a.errors.length()}\{edit_note}）"
+    ""
+  }
+  let verdict = if issues == 0 {
+    "**通过**（未发现 lint / 公式错误 / 不支持特性）"
+  } else {
+    "**发现问题**（\{issues} 项：lint \{a.lint.length()}，错误/解析 \{a.errors.length()}\{edit_note}\{unsupported_note}）"
   }
   sb.write_string("- 结论：\{verdict}")
   if issues > 0 && opts.soft {
@@ -117,6 +122,17 @@ fn write_report_lines(
       sb.write_string(
         "| \{@cutoff.cell_name(f.col, f.row)} | \{md_cell(f.msg)} |\n",
       )
+    }
+  }
+
+  sb.write_string("\n### 不支持的特性\n\n")
+  if info.unsupported.length() == 0 {
+    sb.write_string(
+      "未发现工具无法展开的 Excel 特性（数组公式/数据表）。\n",
+    )
+  } else {
+    for item in info.unsupported {
+      sb.write_string("- \{md_cell(item)}\n")
     }
   }
 
@@ -295,7 +311,7 @@ fn render_report(
 fn render_cells_csv(a : Analysis) -> String {
   let sb = StringBuilder(capacity=256 + a.cells.length() * 48)
   sb.write_string(
-    "cell,kind,original,cutoff_text,value,error_kind,error_source\n",
+    "cell,kind,original,cutoff_text,value,error_kind,error_source,xlsx_display\n",
   )
   for c in a.cells {
     sb.write_string(csv_field(@cutoff.cell_name(c.col, c.row)))
@@ -311,6 +327,8 @@ fn render_cells_csv(a : Analysis) -> String {
     sb.write_string(csv_field(c.error_kind))
     sb.write_char(',')
     sb.write_string(csv_field(c.error_source))
+    sb.write_char(',')
+    sb.write_string(csv_field(c.display))
     sb.write_char('\n')
   }
   sb.to_string()
@@ -385,6 +403,15 @@ fn render_summary_json(a : Analysis) -> String {
   sb.write_string("  \"lint_findings\": \{a.lint.length()},\n")
   sb.write_string("  \"parse_errors\": \{a.parse_errors},\n")
   sb.write_string("  \"error_cells\": \{a.errors.length()},\n")
+  sb.write_string("  \"unsupported_count\": \{info.unsupported.length()},\n")
+  sb.write_string("  \"unsupported\": [")
+  for i in 0..<info.unsupported.length() {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    sb.write_string("\"\{json_escape(info.unsupported[i])}\"")
+  }
+  sb.write_string("],\n")
   sb.write_string("  \"edit\": ")
   match a.edit {
     Some(e) =>
@@ -433,14 +460,14 @@ fn slash_path(s : String) -> String {
 }
 
 ///|
-/// Creates `dir` and any missing parents. Empty, relative and Windows drive
-/// paths all work without relying on a shell.
-fn mkdir_p(dir : String) -> Unit raise ToolError {
-  if dir.length() == 0 {
-    raise Failure("--out 目录不能为空")
-  }
+/// The directories that must exist for `dir`, in creation order. Pure path
+/// arithmetic: backslashes are normalized to `/`, a Windows drive component
+/// such as `D:` is kept as a prefix but not emitted as a directory to create,
+/// and Unix absolute paths keep their leading `/`.
+fn out_path_steps(dir : String) -> Array[String] {
   let norm = slash_path(dir)
   let parts : Array[String] = norm.split("/").collect().map(p => p.to_owned())
+  let steps : Array[String] = []
   let mut built = if norm.has_prefix("/") { "/" } else { "" }
   for part in parts {
     if part.length() == 0 || part == "." {
@@ -453,11 +480,21 @@ fn mkdir_p(dir : String) -> Unit raise ToolError {
     } else {
       built = built + "/" + part
     }
-    // A Windows drive component like `D:` exists as a drive root; do not try
-    // to create it as a directory.
-    if built.has_suffix(":") {
-      continue
+    if !built.has_suffix(":") {
+      steps.push(built)
     }
+  }
+  steps
+}
+
+///|
+/// Creates `dir` and any missing parents. Empty, relative and Windows drive
+/// paths all work without relying on a shell.
+fn mkdir_p(dir : String) -> Unit raise ToolError {
+  if dir.length() == 0 {
+    raise Failure("--out 目录不能为空")
+  }
+  for built in out_path_steps(dir) {
     if !@xfs.path_exists(built) {
       @xfs.create_dir(built) catch {
         e =>

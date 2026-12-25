@@ -38,6 +38,7 @@ priv struct CellInput {
   kind : String
   original : String
   text : String
+  display : String
 }
 
 ///|
@@ -62,6 +63,7 @@ priv struct LoadInfo {
   cells : Array[CellInput]
   names : Array[LoadedName]
   warnings : Array[String]
+  unsupported : Array[String]
   formulas : Int32
   literals : Int32
 }
@@ -105,6 +107,7 @@ priv struct CellResult {
   value : String
   error_kind : String
   error_source : String
+  display : String
 }
 
 ///|
