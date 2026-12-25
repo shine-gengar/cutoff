@@ -318,3 +318,70 @@ jobs:
           grep -qF 'SUM(Budget)' "$out/slice_D1.csv"
           # --soft keeps the report but returns 0 for non-gating runs.
           moon run --target js . -- fixtures/sample.xlsx --soft > /dev/null
+
+      - name: realistic budget template passes (shared formulas, name, date, merge)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/xlsx-check
+          out="$RUNNER_TEMP/xlsx-budget"
+          moon run --target js . -- fixtures/budget-template.xlsx --slice E7 --out "$out"
+          test -s "$out/report.md"
+          grep -q '"status": "pass"' "$out/summary.json"
+          grep -q '"cells_loaded": 47' "$out/summary.json"
+          grep -q '"unsupported_count": 0' "$out/summary.json"
+          grep -qF 'E3,shared_formula' "$out/cells.csv"
+          grep -qF 'B9,literal,46037,46037,46037,,,01-15-26' "$out/cells.csv"
+          grep -qF '预算总额' "$out/report.md"
+
+      - name: white-box tests against the local working-tree Cutoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > moon.work <<'EOF'
+          members = [".", "./tools/xlsx-check"]
+          EOF
+          trap 'rm -f moon.work' EXIT
+          moon test --target js -p shine-gengar/cutoff-xlsx-check
+
+      - name: the local composite action runs on the clean fixture
+        id: xlsx_action
+        uses: ./tools/xlsx-check
+        with:
+          xlsx: tools/xlsx-check/fixtures/clean.xlsx
+          out: xlsx-action-out
+
+      - name: composite action outputs are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s xlsx-action-out/report.md
+          test -s xlsx-action-out/summary.json
+          grep -q '"status": "pass"' xlsx-action-out/summary.json
+          test "${{ steps.xlsx_action.outputs.report }}" = "$GITHUB_WORKSPACE/xlsx-action-out/report.md"
+
+  template-check-windows:
+    name: xlsx template check tool (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Windows path output, shared/array tests and CLI smoke
+        shell: pwsh
+        run: |
+          Set-Location tools/xlsx-check
+          moon version --all
+          moon update
+          moon check --deny-warn
+          moon test --target js
+          $out = Join-Path $env:RUNNER_TEMP "xlsx-win\nested\out"
+          moon run --target js . -- fixtures/budget-template.xlsx --out $out
+          if ($LASTEXITCODE -ne 0) { throw "budget template failed: $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $out "report.md"))) { throw "report.md missing" }
+          if (-not (Test-Path (Join-Path $out "summary.json"))) { throw "summary.json missing" }
+          $summary = Get-Content (Join-Path $out "summary.json") -Raw
+          if ($summary -notmatch '"status": "pass"') { throw "expected pass status" }
+          if ($summary -notmatch '"unsupported_count": 0') { throw "expected no unsupported features" }

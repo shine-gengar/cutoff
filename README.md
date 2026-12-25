@@ -197,7 +197,9 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
 # 退出码：0 通过 / 1 体检发现问题 / 2 用法或读取失败；--soft 可把 1 改回 0
 ```
 
-工具细节、xlsx 公式到 Cutoff 的方言归一化（`$A$1`、小写坐标、命名区间）与边界见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
+也可以作为 GitHub Action 直接复用：`uses: shine-gengar/cutoff/tools/xlsx-check@main`，传入 `xlsx`、可选的 `args`（如 `--edit A1=150 --trace --slice D1`）与 `out`，输出 `report` / `summary` 路径。
+
+工具细节、xlsx 公式到 Cutoff 的方言归一化（`$A$1`、小写坐标、命名区间、共享公式、数组公式/数据表检测、日期显示与边界）见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
 
 ## 没做的
 

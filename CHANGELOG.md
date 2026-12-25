@@ -10,8 +10,9 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 **改了什么**
 
-- **新增独立内部工具 `tools/xlsx-check/`（模板体检 + 可解释重算）**：用 `moonbitlang/mbtexcel@0.4.1` 读取 `.xlsx`，把选中工作表交给 `shine-gengar/cutoff@0.3.46` 做全量重算、`lint_sheet`、错误值与 `error_source`/环路径、`--edit` 增量重算与 `trace_csv`、`--slice` 依赖切片；输出 Markdown 报告与 `cells.csv` / `lint.csv` / `errors.csv` / `trace.csv` / `slice_<CELL>.csv` / `summary.json`，退出码 0 通过、1 体检发现问题、2 用法/读取失败（`--soft` 可关闭 1）。支持从工作簿读取当前表的命名区间，并把 xlsx 公式方言（`$A$1` 绝对引用、小写坐标）归一化为 Cutoff 写法；对带 `$` 的填充公式按 Excel 语义修正 Cutoff 的 fill-pattern lint 误报/期望文案。工具走白盒测试（4 条，含内存 xlsx 读写与完整分析）和 CLI fixture（clean/sample）。
-- **边界**：工具是独立模块（自有 `moon.mod`，依赖 mbtexcel + 已发布的 Cutoff 0.3.46），`tools/` 已加入 `.moonignore`，不进入 `moon add shine-gengar/cutoff` 的依赖图；引擎公开 API、测试数（127）、基准与发布包均不变。一次只检查一个工作表；跨表引用/数组公式/未实现的 42 函数之外函数按 Cutoff 语义表现为 `#PARSE!`/`#NAME?`，工具在报告里注明。
+- **新增独立内部工具 `tools/xlsx-check/`（模板体检 + 可解释重算）**：用 `moonbitlang/mbtexcel@0.4.1` 读取 `.xlsx`，把选中工作表交给 `shine-gengar/cutoff@0.3.46` 做全量重算、`lint_sheet`、错误值与 `error_source`/环路径、`--edit` 增量重算与 `trace_csv`、`--slice` 依赖切片；输出 Markdown 报告与 `cells.csv` / `lint.csv` / `errors.csv` / `trace.csv` / `slice_<CELL>.csv` / `summary.json`，退出码 0 通过、1 体检发现问题、2 用法/读取失败（`--soft` 可关闭 1）。支持从工作簿读取当前表的命名区间，并把 xlsx 公式方言（`$A$1` 绝对引用、小写坐标）归一化为 Cutoff 写法；对带 `$` 的填充公式按 Excel 语义修正 Cutoff 的 fill-pattern lint 误报/期望文案。
+- **真实模板兼容性与复用**：新增真实风格预算模板 fixture `fixtures/budget-template.xlsx`（多工作表、共享公式 `E3:E7`/`F3:F7`/`B7:D7`、命名区间、日期样式、合并单元格、`IFERROR`/`MAX`/`IF`）并通过体检（exit 0）；共享公式经 `SharedFormulaMaster::translate_to` 展开；数组公式/数据表检测为“不支持的特性”并整块跳过（计入问题而非静默按标量算错）；跨表引用给出明确解析诊断；`cells.csv` 追加 `xlsx_display` 列显示日期等格式化文本（Cutoff 仍用原始数值计算）；新增 `action.yml` 复合 GitHub Action 可直接在别的仓库 `uses`；CI 增加本地工作树 Cutoff（moon.work）测试、复合 Action 实测与 Windows job；工具白盒测试 4 → 8 条（共享/数组公式、跨表诊断、Windows 路径与写出、真实模板）。
+- **边界**：工具是独立模块（自有 `moon.mod`，依赖 mbtexcel + 已发布的 Cutoff 0.3.46），`tools/` 已加入 `.moonignore`，不进入 `moon add shine-gengar/cutoff` 的依赖图；引擎公开 API、测试数（127）、基准与发布包均不变。一次只检查一个工作表；跨表引用仍不展开（会给出明确诊断）；数组公式/数据表被跳过并计为问题；未实现的 42 函数之外函数按 Cutoff 语义表现为 `#NAME?`。
 
 ## [0.3.46] - 2026-12
 

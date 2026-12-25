@@ -154,6 +154,7 @@ fn analyze_prepared(
       value: value_text,
       error_kind: err_kind,
       error_source: source,
+      display: c.display,
     })
     if err_kind.length() > 0 {
       let is_formula = c.kind != "literal"
@@ -161,11 +162,15 @@ fn analyze_prepared(
       let mut detail = ""
       if err_kind == "parse" {
         parse_errors = parse_errors + 1
-        let probe_rep = @cutoff.set_cell(probe, 0, 0, c.text)
-        detail = if probe_rep.parse_msg.length() > 0 {
-          probe_rep.parse_msg
+        if has_cross_sheet_ref(c.text) {
+          detail = "包含跨表或外部引用（如 Sheet!A1）；本工具一次只重算一个工作表，Cutoff 不解析此类引用"
         } else {
-          "解析失败（Cutoff 不支持该语法、函数或跨表引用）"
+          let probe_rep = @cutoff.set_cell(probe, 0, 0, c.text)
+          detail = if probe_rep.parse_msg.length() > 0 {
+            probe_rep.parse_msg
+          } else {
+            "解析失败（Cutoff 不支持该语法或函数）"
+          }
         }
       } else if err_kind == "cycle" {
         detail = cycle_chain(sheet, c.col, c.row)

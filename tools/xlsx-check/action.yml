@@ -1,0 +1,67 @@
+name: cutoff xlsx template check
+description: Read an xlsx template with mbtexcel, recompute with Cutoff, and emit a Markdown report plus reviewable CSV/JSON artifacts.
+
+inputs:
+  xlsx:
+    description: Path to the .xlsx template (relative to GITHUB_WORKSPACE or absolute).
+    required: true
+  args:
+    description: Extra space-separated arguments for xlsx-check, e.g. "--edit A1=150 --trace --slice D1".
+    required: false
+    default: ""
+  out:
+    description: Output directory for report.md, cells.csv, lint.csv, errors.csv, trace.csv, slice_*.csv, summary.json (relative to GITHUB_WORKSPACE or absolute).
+    required: false
+    default: xlsx-check-report
+  soft:
+    description: Set to "true" to return success even when template findings exist.
+    required: false
+    default: "false"
+
+outputs:
+  report:
+    description: Absolute path to the generated report.md.
+    value: ${{ steps.run.outputs.report }}
+  summary:
+    description: Absolute path to the generated summary.json.
+    value: ${{ steps.run.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install MoonBit toolchain
+      uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+    - name: Run xlsx template check
+      id: run
+      shell: bash
+      env:
+        XLSX_INPUT: ${{ inputs.xlsx }}
+        XLSX_ARGS: ${{ inputs.args }}
+        XLSX_OUT: ${{ inputs.out }}
+        XLSX_SOFT: ${{ inputs.soft }}
+        XLSX_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        workdir="$GITHUB_WORKSPACE"
+        resolve_ws() {
+          case "$1" in
+            /*|[A-Za-z]:[\\/]*) printf '%s\n' "$1" ;;
+            *) printf '%s\n' "$workdir/$1" ;;
+          esac
+        }
+        input="$(resolve_ws "$XLSX_INPUT")"
+        out="$(resolve_ws "$XLSX_OUT")"
+        extra=()
+        if [ "$XLSX_SOFT" = "true" ]; then
+          extra+=(--soft)
+        fi
+        user_args=()
+        if [ -n "$XLSX_ARGS" ]; then
+          read -r -a user_args <<< "$XLSX_ARGS"
+        fi
+        cd "$XLSX_ACTION_PATH"
+        moon update
+        moon run --target js . -- "$input" --out "$out" "${extra[@]}" "${user_args[@]}"
+        echo "report=$out/report.md" >> "$GITHUB_OUTPUT"
+        echo "summary=$out/summary.json" >> "$GITHUB_OUTPUT"

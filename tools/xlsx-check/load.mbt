@@ -169,6 +169,24 @@ fn xlsx_error_msg(e : @xlsx.XlsxError) -> String {
 }
 
 ///|
+/// Formatted cell text from workbook styles (for example an Excel date serial
+/// rendered as a date). Cutoff still receives the raw numeric serial; this is
+/// only a human-review column in `cells.csv`.
+fn cell_display(
+  wb : @xlsx.Workbook,
+  sheet_name : String,
+  row : Int32,
+  col : Int32,
+  fallback : String,
+) -> String {
+  let formatted = wb.get_cell_value_rc(sheet_name, row, col) catch { _ => None }
+  match formatted {
+    Some(value) => value
+    None => fallback
+  }
+}
+
+///|
 fn read_cell_formula(
   ws : @xlsx.Worksheet,
   row : Int32,
@@ -269,6 +287,7 @@ fn load_workbook_bytes(
     None => raise Failure("打开工作表失败：\{sheet_name}")
   }
   let warnings : Array[String] = []
+  let unsupported : Array[String] = []
   let merged_cells = ws.merged_cells().length()
   let stored_cells = ws.stored_cell_count()
 
@@ -327,31 +346,64 @@ fn load_workbook_bytes(
       }
       let mut formula_loaded = false
       match info {
-        Some(fi) =>
-          match read_cell_formula(ws, row_idx, col_idx, fi, address) {
-            Some(original_formula) => {
-              let text = normalize_excel_formula(original_formula)
-              let kind = if fi.shared_index is Some(_) {
-                "shared_formula"
-              } else {
-                "formula"
-              }
-              cells.push(CellInput::{
-                col: col_idx - 1,
-                row: row_idx - 1,
-                kind,
-                original: original_formula,
-                text,
-              })
-              formula_loaded = true
-            }
-            None =>
-              if columns[ci].length() > 0 {
-                warnings.push(
-                  "\{address} 有公式元数据但没有公式文本（可能是数据表/空共享公式），已按缓存值/跳过处理",
+        Some(fi) => {
+          let unsupported_kind = match fi.formula_type {
+            Some(@xlsx.FormulaType::Array) => {
+              if fi.formula.length() > 0 {
+                let range = match fi.range_ref {
+                  Some(r) => r
+                  None => address
+                }
+                unsupported.push(
+                  "单元格 \{address} 使用数组公式（范围 \{range}），Cutoff 不支持数组语义，已跳过该区域",
                 )
               }
+              true
+            }
+            Some(@xlsx.FormulaType::DataTable) => {
+              if fi.formula.length() > 0 {
+                let range = match fi.range_ref {
+                  Some(r) => r
+                  None => address
+                }
+                unsupported.push(
+                  "单元格 \{address} 使用数据表公式（范围 \{range}），Cutoff 不支持，已跳过该区域",
+                )
+              }
+              true
+            }
+            _ => false
           }
+          if unsupported_kind {
+            formula_loaded = true
+          } else {
+            match read_cell_formula(ws, row_idx, col_idx, fi, address) {
+              Some(original_formula) => {
+                let text = normalize_excel_formula(original_formula)
+                let kind = if fi.shared_index is Some(_) {
+                  "shared_formula"
+                } else {
+                  "formula"
+                }
+                cells.push(CellInput::{
+                  col: col_idx - 1,
+                  row: row_idx - 1,
+                  kind,
+                  original: original_formula,
+                  text,
+                  display: "",
+                })
+                formula_loaded = true
+              }
+              None =>
+                if columns[ci].length() > 0 {
+                  warnings.push(
+                    "\{address} 有公式元数据但没有公式文本（可能是空共享公式），已按缓存值/跳过处理",
+                  )
+                }
+            }
+          }
+        }
         None => ()
       }
       if !formula_loaded && columns[ci].length() > 0 {
@@ -372,6 +424,7 @@ fn load_workbook_bytes(
                     kind: "literal",
                     original: s,
                     text,
+                    display: cell_display(wb, sheet_name, row_idx, col_idx, s),
                   })
                 None =>
                   warnings.push(
@@ -388,6 +441,7 @@ fn load_workbook_bytes(
                 kind: "literal",
                 original: text,
                 text,
+                display: cell_display(wb, sheet_name, row_idx, col_idx, text),
               })
             } else {
               warnings.push(
@@ -403,6 +457,7 @@ fn load_workbook_bytes(
               kind: "literal",
               original: text,
               text,
+              display: cell_display(wb, sheet_name, row_idx, col_idx, text),
             })
           }
           Some(@xlsx.CellValue::Error(err)) =>
@@ -520,6 +575,7 @@ fn load_workbook_bytes(
     cells,
     names,
     warnings,
+    unsupported,
     formulas: formula_count,
     literals: literal_count,
   }

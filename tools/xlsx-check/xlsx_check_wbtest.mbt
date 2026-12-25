@@ -173,3 +173,183 @@ test "parse_options accepts flags and rejects unknown options" {
   }
   assert_true(failed)
 }
+
+///|
+test "shared formulas translate and array formulas are flagged unsupported" {
+  let wb = @mbtexcel.new_workbook()
+  let ws = wb.add_sheet("Sheet1")
+  ws.set_cell_value("A1", @xlsx.CellValue::Numeric(10.0))
+  ws.set_cell_value("A2", @xlsx.CellValue::Numeric(20.0))
+  ws.set_cell_value("A3", @xlsx.CellValue::Numeric(30.0))
+  ws.set_cell_formula_opts(
+    "B1",
+    "A1*2",
+    opts=@xlsx.FormulaOpts::shared("B1:B3"),
+    value="20",
+  )
+  ws.set_cell_formula_opts(
+    "C1",
+    "A1:A2*2",
+    opts=@xlsx.FormulaOpts::array("C1:D1"),
+    value="",
+  )
+  let prep = load_workbook_bytes(@mbtexcel.write(wb), None)
+  assert_eq(prep.info.formulas, 3)
+  assert_eq(prep.info.literals, 3)
+  assert_eq(prep.info.unsupported.length(), 1)
+  assert_true(prep.info.unsupported[0].contains("数组公式"))
+  assert_true(prep.info.unsupported[0].contains("C1:D1"))
+  let opts = Options::{
+    input: "memory.xlsx",
+    sheet: None,
+    edits: [],
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: false,
+    help: false,
+  }
+  let a = analyze_prepared(opts, "memory.xlsx", prep)
+  assert_eq(issue_count(a), 1)
+  assert_eq(a.errors.length(), 0)
+  match find_cell_result(a, 1, 0) {
+    Some(c) => assert_eq(c.value, "20")
+    None => fail("B1 missing")
+  }
+  match find_cell_result(a, 1, 1) {
+    Some(c) => assert_eq(c.value, "40")
+    None => fail("B2 missing")
+  }
+  match find_cell_result(a, 1, 2) {
+    Some(c) => assert_eq(c.value, "60")
+    None => fail("B3 missing")
+  }
+  // The array range is skipped (master and follower), not evaluated as a scalar.
+  assert_true(find_cell_result(a, 2, 0) is None)
+  assert_true(find_cell_result(a, 3, 0) is None)
+  let report = render_report(a, opts, [])
+  assert_true(report.contains("### 不支持的特性"))
+  assert_true(report.contains("数组公式"))
+  assert_true(render_summary_json(a).contains("\"unsupported_count\": 1"))
+}
+
+///|
+test "cross-sheet references get a clear diagnostic and not string literals" {
+  let wb = @mbtexcel.new_workbook()
+  let ws = wb.add_sheet("Sheet1")
+  ignore(wb.add_sheet("Sheet2"))
+  ws.set_cell_formula("A1", "Sheet2!A1", value="0")
+  ws.set_cell_formula("A2", "IF(1=1,\"a!b\",\"x\")", value="a!b")
+  let prep = load_workbook_bytes(@mbtexcel.write(wb), None)
+  let opts = Options::{
+    input: "memory.xlsx",
+    sheet: None,
+    edits: [],
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: false,
+    help: false,
+  }
+  let a = analyze_prepared(opts, "memory.xlsx", prep)
+  assert_eq(a.errors.length(), 1)
+  assert_true(a.errors[0].detail.contains("跨表"))
+  match find_cell_result(a, 0, 1) {
+    Some(c) => assert_eq(c.value, "a!b")
+    None => fail("A2 missing")
+  }
+  assert_true(has_cross_sheet_ref("=Sheet2!A1"))
+  assert_true(has_cross_sheet_ref("='My Sheet'!$A$1"))
+  assert_true(has_cross_sheet_ref("=[Book.xlsx]Sheet1!A1"))
+  assert_false(has_cross_sheet_ref("=\"Sheet2!A1\""))
+  assert_false(has_cross_sheet_ref("=#REF!"))
+  assert_false(has_cross_sheet_ref("=IF(A1>0,1,0)"))
+}
+
+///|
+test "Windows-style output paths normalize and write reports" {
+  assert_eq(slash_path("a\\b\\c"), "a/b/c")
+  assert_eq(out_path_steps("D:\\work\\out"), ["D:/work", "D:/work/out"])
+  assert_eq(out_path_steps("out\\nested"), ["out", "out/nested"])
+  assert_eq(out_path_steps("/tmp/xlsx-out"), ["/tmp", "/tmp/xlsx-out"])
+  let prep = load_workbook_bytes(make_test_workbook(), None)
+  let opts = Options::{
+    input: "memory.xlsx",
+    sheet: None,
+    edits: [],
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: false,
+    help: false,
+  }
+  let a = analyze_prepared(opts, "memory.xlsx", prep)
+  let out = "_build\\xlsx-check-test-out\\nested"
+  let files = write_outputs(a, opts, out)
+  assert_true(files.contains("report.md"))
+  assert_true(files.contains("summary.json"))
+  assert_true(@xfs.path_exists("_build/xlsx-check-test-out/nested/report.md"))
+  assert_true(
+    @xfs.path_exists("_build/xlsx-check-test-out/nested/summary.json"),
+  )
+  assert_true(
+    @xfs.read_file_to_string("_build/xlsx-check-test-out/nested/summary.json").contains(
+      "\"status\": \"fail\"",
+    ),
+  )
+}
+
+///|
+test "realistic budget template passes with shared formulas, name, date and merge" {
+  let fixture_path = if @xfs.path_exists("fixtures/budget-template.xlsx") {
+    "fixtures/budget-template.xlsx"
+  } else {
+    "tools/xlsx-check/fixtures/budget-template.xlsx"
+  }
+  let bytes = @xfs.read_file(fixture_path)
+  let prep = load_workbook_bytes(bytes, None)
+  let opts = Options::{
+    input: fixture_path,
+    sheet: None,
+    edits: [],
+    slices: [(4, 6)],
+    want_trace: false,
+    out_dir: None,
+    soft: false,
+    help: false,
+  }
+  let a = analyze_prepared(opts, "fixtures/budget-template.xlsx", prep)
+  assert_eq(a.load.sheet, "预算表")
+  assert_eq(a.load.merged_cells, 1)
+  assert_eq(a.load.names.length(), 1)
+  assert_eq(a.load.names[0].status, "已载入")
+  assert_eq(a.load.unsupported.length(), 0)
+  assert_eq(a.lint.length(), 0)
+  assert_eq(a.errors.length(), 0)
+  assert_eq(issue_count(a), 0)
+  assert_eq(a.slices.length(), 1)
+  assert_eq(a.slices[0].count, 16)
+  match find_cell_result(a, 4, 2) {
+    Some(c) => assert_eq(c.value, "375000")
+    None => fail("E3 missing")
+  }
+  match find_cell_result(a, 4, 6) {
+    Some(c) => assert_eq(c.value, "803500")
+    None => fail("E7 missing")
+  }
+  match find_cell_result(a, 5, 6) {
+    Some(c) => assert_eq(c.value, "1")
+    None => fail("F7 missing")
+  }
+  match find_cell_result(a, 3, 8) {
+    Some(c) => assert_eq(c.value, "883850")
+    None => fail("D9 missing")
+  }
+  match find_cell_result(a, 1, 8) {
+    Some(c) => assert_eq(c.display, "01-15-26")
+    None => fail("B9 missing")
+  }
+  let report = render_report(a, opts, [])
+  assert_true(report.contains("**通过**"))
+  assert_true(report.contains("未发现 lint 问题"))
+}
