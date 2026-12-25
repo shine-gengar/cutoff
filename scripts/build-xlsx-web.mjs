@@ -6,9 +6,13 @@
 // slice, trace)` that returns a JSON envelope. The bundle gets the same
 // NOTICE header and source-hash stamp as the Cutoff bundles.
 //
+// The compiler emits a few floating point literals differently on Windows and
+// Linux (same reason as scripts/check-bundles.mjs), so --check verifies the
+// source-hash stamp rather than byte-comparing the bundle body.
+//
 // Usage: node scripts/build-xlsx-web.mjs [--check]
-//   --check  verify the committed bundle matches the current sources and exit
-//            non-zero if it is stale (used by the template-check CI job).
+//   --check  verify the committed bundle's source-hash stamp matches the
+//            current sources (used by the template-check CI job).
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -29,7 +33,10 @@ function walk(dir, out = []) {
     if (entry.isDirectory()) {
       walk(rel, out);
     } else if (entry.name.endsWith(".mbt") && !entry.name.endsWith("_test.mbt") && !entry.name.endsWith("_wbtest.mbt")) {
-      out.push(rel);
+      // Normalise separators before the sort so a Windows and a Linux
+      // checkout hash the files in the same order (a backslash sorts after
+      // a slash, which otherwise reorders `core/...` vs `moon.mod`).
+      out.push(rel.split(sep).join("/"));
     }
   }
   return out;
@@ -94,8 +101,13 @@ const next = banner(hash) + readFileSync(artifact, "utf8");
 
 if (checkOnly) {
   const current = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
-  if (current !== next) {
-    console.error(`[xlsx-web] web/vendor/xlsx-check.mjs is stale (expected source-hash ${hash}); run node scripts/build-xlsx-web.mjs`);
+  const found = /source-hash: ([0-9a-f]{16})/.exec(current.slice(0, 600));
+  if (!found) {
+    console.error(`[xlsx-web] web/vendor/xlsx-check.mjs has no source-hash stamp; run node scripts/build-xlsx-web.mjs`);
+    process.exit(1);
+  }
+  if (found[1] !== hash) {
+    console.error(`[xlsx-web] web/vendor/xlsx-check.mjs is stale (expected source-hash ${hash}, found ${found[1]}); run node scripts/build-xlsx-web.mjs`);
     process.exit(1);
   }
   console.log(`[xlsx-web] bundle is current (source hash ${hash})`);
