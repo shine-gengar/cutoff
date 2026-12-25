@@ -4,15 +4,22 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.46` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.47` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
-## [Unreleased]
+## [0.3.47] - 2026-12
 
 **改了什么**
 
-- **新增独立内部工具 `tools/xlsx-check/`（模板体检 + 可解释重算）**：用 `moonbitlang/mbtexcel@0.4.1` 读取 `.xlsx`，把选中工作表交给 `shine-gengar/cutoff@0.3.46` 做全量重算、`lint_sheet`、错误值与 `error_source`/环路径、`--edit` 增量重算与 `trace_csv`、`--slice` 依赖切片；输出 Markdown 报告与 `cells.csv` / `lint.csv` / `errors.csv` / `trace.csv` / `slice_<CELL>.csv` / `summary.json`，退出码 0 通过、1 体检发现问题、2 用法/读取失败（`--soft` 可关闭 1）。支持从工作簿读取当前表的命名区间，并把 xlsx 公式方言（`$A$1` 绝对引用、小写坐标）归一化为 Cutoff 写法；对带 `$` 的填充公式按 Excel 语义修正 Cutoff 的 fill-pattern lint 误报/期望文案。
+- **新增独立内部工具 `tools/xlsx-check/`（模板体检 + 可解释重算）**：用 `moonbitlang/mbtexcel@0.4.1` 读取 `.xlsx`，把选中工作表交给 `shine-gengar/cutoff@0.3.47` 做全量重算、`lint_sheet`、错误值与 `error_source`/环路径、`--edit` 增量重算与 `trace_csv`、`--slice` 依赖切片；输出 Markdown 报告与 `cells.csv` / `lint.csv` / `errors.csv` / `trace.csv` / `slice_<CELL>.csv` / `summary.json`，退出码 0 通过、1 体检发现问题、2 用法/读取失败（`--soft` 可关闭 1）。支持从工作簿读取当前表的命名区间，并把 xlsx 公式方言（`$A$1` 绝对引用、小写坐标）归一化为 Cutoff 写法；对带 `$` 的填充公式按 Excel 语义修正 Cutoff 的 fill-pattern lint 误报/期望文案。
 - **真实模板兼容性与复用**：新增真实风格预算模板 fixture `fixtures/budget-template.xlsx`（多工作表、共享公式 `E3:E7`/`F3:F7`/`B7:D7`、命名区间、日期样式、合并单元格、`IFERROR`/`MAX`/`IF`）并通过体检（exit 0）；共享公式经 `SharedFormulaMaster::translate_to` 展开；数组公式/数据表检测为“不支持的特性”并整块跳过（计入问题而非静默按标量算错）；跨表引用给出明确解析诊断；`cells.csv` 追加 `xlsx_display` 列显示日期等格式化文本（Cutoff 仍用原始数值计算）；新增 `action.yml` 复合 GitHub Action 可直接在别的仓库 `uses`；CI 增加本地工作树 Cutoff（moon.work）测试、复合 Action 实测与 Windows job；工具白盒测试 4 → 8 条（共享/数组公式、跨表诊断、Windows 路径与写出、真实模板）。
-- **边界**：工具是独立模块（自有 `moon.mod`，依赖 mbtexcel + 已发布的 Cutoff 0.3.46），`tools/` 已加入 `.moonignore`，不进入 `moon add shine-gengar/cutoff` 的依赖图；引擎公开 API、测试数（127）、基准与发布包均不变。一次只检查一个工作表；跨表引用仍不展开（会给出明确诊断）；数组公式/数据表被跳过并计为问题；未实现的 42 函数之外函数按 Cutoff 语义表现为 `#NAME?`。
+
+**为什么**
+
+- 真实预算模板第一次跑就暴露了安全缺口：数组公式会被当成普通标量公式静默算错、跨表引用只报通用解析错误、共享公式与 `$A$1` 方言不可用；工具只有把「静默算错」变成「跳过并计为问题」、把 `--out` 路径与 Windows 行为纳入测试，才能作为 CI 门禁使用。较新的工具链生成的 `pkg.generated.mbti` 头不同，会让 `moon fmt && git diff --exit-code` 把生成物误判为手写改动，格式门禁因此只忽略这类生成文件的 diff。
+
+**代价 / 边界**
+
+- 工具是独立模块（自有 `moon.mod`，依赖 `mbtexcel` + 已发布的 Cutoff 0.3.47），`tools/` 已加入 `.moonignore`，不进入 `moon add shine-gengar/cutoff` 的依赖图；引擎只改了 `version()` 字符串，公开 API、测试数（127）、基准（40 个场景）不变。一次只检查一个工作表；跨表引用仍不展开（会给出明确诊断）；数组公式/数据表被跳过并计为问题；未实现的 42 函数之外函数按 Cutoff 语义表现为 `#NAME?`。
 
 ## [0.3.46] - 2026-12
 
