@@ -41,7 +41,7 @@
 
 | 没做 | 为什么 | 什么情况下值得做 |
 | --- | --- | --- |
-| xlsx 读写 | `sheetsentry`、`mbtexcel` 已经把文件格式那段做掉了，本项目碰了只会两边都做不好 | 不做 |
+| xlsx 读写（内核） | 引擎本身不做 xlsx I/O；`tools/xlsx-check` 是独立内部工具，用 `mbtexcel` 读 xlsx 再交给引擎，不在发布包依赖图里（`.moonignore` 排除 `tools/`） | 内核不做；工具仅在需要时扩展 |
 | Excel 语义完整度（498 函数） | `mooncalc` 在那条路上，42 个函数已经够把「调度」讲清楚 | 不做 |
 | bundle minify | 实测 minify 只再省约 10 KB 传输（Pages 已经 gzip，765 KB → 95 KB），代价是引入构建依赖、并丢掉「产物就是编译器输出」这个卖点 | 首屏预算成为约束时 |
 | 在 CI 里自动发布 | 需要把 credentials 放进 GitHub Secret，多一条能拿令牌的流水线 | 一年发多次时 |

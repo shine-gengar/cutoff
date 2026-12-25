@@ -73,6 +73,7 @@
 | `cutoff/bench_engine_wbtest.mbt` | `moon bench cutoff` 的 40 个场景，不需要 Node |
 | `webui/*.mbt` | 页面：DOM 绑定、渲染、事件、状态 |
 | `examples/recalc/` | 最小可运行示例 |
+| `tools/xlsx-check/` | 内部工具：mbtexcel 读 xlsx → Cutoff 体检/切片/trace 报告（独立模块，不进发布包） |
 | `scripts/*.mjs` | 构建、静态服务、基准、冒烟、GIF 生成 |
 
 ## 6. 已知边界

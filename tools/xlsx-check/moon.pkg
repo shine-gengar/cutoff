@@ -1,0 +1,12 @@
+import {
+  "shine-gengar/cutoff/cutoff",
+  "moonbitlang/mbtexcel",
+  "moonbitlang/mbtexcel/xlsx",
+  "moonbitlang/x/fs" @xfs,
+  "moonbitlang/core/env",
+  "moonbitlang/core/debug",
+}
+
+supported_targets = "+js"
+
+pkgtype(kind: "executable")
