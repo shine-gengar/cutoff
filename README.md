@@ -187,9 +187,21 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 ![10 万格](https://shine-gengar.github.io/cutoff/grid.png)
 
+## 模板体检工具（`tools/xlsx-check/`）
+
+引擎本身不做 xlsx I/O；仓库里另有一个独立的内部工具，把「模板体检 + 可解释重算」串起来：用 `moonbitlang/mbtexcel` 读 `.xlsx`、交给 Cutoff 重算，输出 lint（断行公式/出表引用/空命名区间/未用名称）、错误值及来源/环、`--edit` 的增量 trace 与 `--slice` 的依赖闭包。它有独立的 `moon.mod`，不在发布包依赖图里（`tools/` 已加入 `.moonignore`）。
+
+```bash
+cd tools/xlsx-check
+moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
+# 退出码：0 通过 / 1 体检发现问题 / 2 用法或读取失败；--soft 可把 1 改回 0
+```
+
+工具细节、xlsx 公式到 Cutoff 的方言归一化（`$A$1`、小写坐标、命名区间）与边界见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
+
 ## 没做的
 
-不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端——窄屏会自动减少可见列数（最少 4 列），但这不是一个移动端产品。
+不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端——窄屏会自动减少可见列数（最少 4 列），但这不是一个移动端产品。xlsx 读取只在独立的 [`tools/xlsx-check`](tools/xlsx-check/README.md) 内部工具里（通过 `mbtexcel`），不属于已发布的引擎包。
 
 公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，42 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、PRODUCT、MEDIAN、IF、IFERROR、AND、OR、NOT、ISERROR、ISBLANK、ISNUMBER、ISTEXT、ABS、ROUND、ROUNDUP、ROUNDDOWN、TRUNC、INT、MOD、POWER、SQRT、CHOOSE、FIND、SUBSTITUTE、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64（`POWER` 走同一条路径，限制一样）；`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
@@ -219,6 +231,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 ├── web/                 页面产物：index.html、interop.html、disagreements.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）与 Node 消费者（node）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
+├── tools/xlsx-check/    内部工具：mbtexcel 读 xlsx → Cutoff 体检 + 可解释重算（独立模块，不进发布包）
 ├── scripts/             build-web / serve / bench / bench-gate
 ├── interop/             跟 mooncalc 对拍的模板（不进发布包，见 docs/interop.md）
 └── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围、对拍结果、检查记录

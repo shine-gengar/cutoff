@@ -253,3 +253,64 @@ jobs:
         if: github.event_name == 'push' && steps.gate.outcome == 'failure'
         run: |
           echo "::warning::bench timing gate regressed on push to main (base=${{ github.event.before }}); see the gate log above"
+
+  # The xlsx template check tool is a separate nested module: it reads xlsx with
+  # mbtexcel and feeds the sheet to the published Cutoff package, then emits a
+  # Markdown report and reviewable CSV/JSON artifacts. It is excluded from the
+  # published package by .moonignore, so it gets its own job and its own
+  # dependency resolution.
+  template-check:
+    name: xlsx template check tool (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: tool formatting, types and white-box tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/xlsx-check
+          moon version --all
+          moon update
+          moon fmt
+          git diff --exit-code -- .
+          moon check --deny-warn
+          moon test --target js
+
+      - name: clean fixture passes and writes a reviewable report
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/xlsx-check
+          out="$RUNNER_TEMP/xlsx-clean"
+          moon run --target js . -- fixtures/clean.xlsx --out "$out"
+          test -s "$out/report.md"
+          test -s "$out/summary.json"
+          grep -q '"status": "pass"' "$out/summary.json"
+          grep -q "未发现 lint 问题" "$out/report.md"
+          grep -q '"cells_loaded": 4' "$out/summary.json"
+
+      - name: unhealthy fixture fails with exit 1, explains the edit and exports slices
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/xlsx-check
+          out="$RUNNER_TEMP/xlsx-sample"
+          rc=0
+          moon run --target js . -- fixtures/sample.xlsx \
+            --edit A1=150 --trace --slice D1 --out "$out" || rc=$?
+          test "$rc" -eq 1
+          test -s "$out/report.md"
+          test -s "$out/trace.csv"
+          test -s "$out/slice_D1.csv"
+          test -s "$out/errors.csv"
+          grep -q '"status": "fail"' "$out/summary.json"
+          grep -q "发现问题" "$out/report.md"
+          grep -qF 'B2,cutoff,10,=B1*2,no,B1' "$out/trace.csv"
+          grep -qF '=$A$1+B3' "$out/lint.csv"
+          grep -qF 'SUM(Budget)' "$out/slice_D1.csv"
+          # --soft keeps the report but returns 0 for non-gating runs.
+          moon run --target js . -- fixtures/sample.xlsx --soft > /dev/null

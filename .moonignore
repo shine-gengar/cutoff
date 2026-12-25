@@ -6,6 +6,7 @@ webui/
 scripts/
 interop/
 examples/node/
+tools/
 docs/*.png
 docs/*.gif
 .github/
