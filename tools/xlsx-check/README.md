@@ -2,7 +2,7 @@
 
 `tools/xlsx-check` 是一个独立的 MoonBit 命令行工具 / GitHub Action：用
 `moonbitlang/mbtexcel@0.4.1` 读取 `.xlsx` 模板，把选中的工作表交给
-`shine-gengar/cutoff@0.3.46` 重算，然后输出：
+`shine-gengar/cutoff@0.3.47` 重算，然后输出：
 
 1. **模板体检**：Cutoff 的 `lint_sheet`（断行公式、引用出表、空命名区间、未使用名称）＋
    所有公式解析错误、所有错误值（`#DIV/0!`、`#NAME?`、`#CYCLE!` 等，附 `error_source`
@@ -10,13 +10,13 @@
    当成普通公式静默算错）。
 2. **可解释重算**：`--edit A1=150 --trace` 做一次增量 sweep，给出
    `visited / recomputed / skipped / changed / cycles` 与逐格
-   `cell,why,value,text,changed,stopped_by` trace（`cutoff@0.3.46` 的 `trace_csv`）。
+   `cell,why,value,text,changed,stopped_by` trace（`cutoff@0.3.47` 的 `trace_csv`）。
 3. **依赖切片**：`--slice D1` 导出 `D1` 的依赖闭包为可重载的 `cell,text` CSV。
 4. **可复核产物**：Markdown 报告，以及按需写出的 `cells.csv`、`lint.csv`、`errors.csv`、
    `trace.csv`、`slice_<CELL>.csv`、`summary.json`。
 
 这个工具**不进入**已发布的 `shine-gengar/cutoff` 包：它有自己的 `moon.mod`，依赖
-`moonbitlang/mbtexcel`（读/写 xlsx，纯 MoonBit）和已发布的 Cutoff 0.3.46；根目录
+`moonbitlang/mbtexcel`（读/写 xlsx，纯 MoonBit）和已发布的 Cutoff 0.3.47；根目录
 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉
 xlsx 依赖，引擎本身仍然不做 xlsx I/O。
 
@@ -162,5 +162,5 @@ rm moon.work
 - CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/本地引擎 workspace
   测试/复合 Action 实测）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI
   输出）。
-- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.46`）；引擎发布新版本后把这一行
+- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.47`）；引擎发布新版本后把这一行
   同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。

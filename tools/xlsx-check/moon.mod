@@ -9,7 +9,7 @@ preferred_target = "js"
 description = "Internal template check tool: reads xlsx with mbtexcel, recomputes with Cutoff, and writes reviewable reports"
 
 import {
-  "shine-gengar/cutoff@0.3.46",
+  "shine-gengar/cutoff@0.3.47",
   "moonbitlang/mbtexcel@0.4.1",
   "moonbitlang/x@0.5.10",
 }

@@ -28,7 +28,7 @@ consumer ok · cutoff 0.3.14
 | `moon add`（**删掉 registry 缓存**后的首次） | **448 秒**（隔天复测 **319 秒**） |
 | `moon run --target wasm-gc .` | 4 秒 |
 
-瓶颈是 registry index 的克隆，包本身 755 KB。这几分钟里 `moon add` **一行输出都没有**，结束才打印两行——新人容易以为卡死而 Ctrl+C。两次实测差 40%（448 / 319），全是网络；后续样本继续拉到 29–448 秒（六次波动 15 倍），所以 README 与 publishing 现在直接说「几十秒到七分钟，取决于到 GitHub 的链路；全程静默，别 Ctrl+C」，不写看似 SLO 的区间。
+瓶颈是 registry index 的克隆，包本身 762 KB。这几分钟里 `moon add` **一行输出都没有**，结束才打印两行——新人容易以为卡死而 Ctrl+C。两次实测差 40%（448 / 319），全是网络；后续样本继续拉到 29–448 秒（六次波动 15 倍），所以 README 与 publishing 现在直接说「几十秒到七分钟，取决于到 GitHub 的链路；全程静默，别 Ctrl+C」，不写看似 SLO 的区间。
 
 ### 它指出的、已经改掉的
 
