@@ -525,7 +525,8 @@ fn write_outputs(
   opts : Options,
   out_dir : String,
 ) -> Array[String] raise ToolError {
-  mkdir_p(out_dir)
+  let out = slash_path(out_dir)
+  mkdir_p(out)
   let files : Array[String] = [
     "report.md", "cells.csv", "lint.csv", "errors.csv", "summary.json",
   ]
@@ -539,21 +540,21 @@ fn write_outputs(
   for s in a.slices {
     files.push("slice_\{@cutoff.cell_name(s.col, s.row)}.csv")
   }
-  write_text_file(out_dir + "/cells.csv", render_cells_csv(a))
-  write_text_file(out_dir + "/lint.csv", render_lint_csv(a))
-  write_text_file(out_dir + "/errors.csv", render_errors_csv(a))
-  write_text_file(out_dir + "/summary.json", render_summary_json(a))
+  write_text_file(out + "/cells.csv", render_cells_csv(a))
+  write_text_file(out + "/lint.csv", render_lint_csv(a))
+  write_text_file(out + "/errors.csv", render_errors_csv(a))
+  write_text_file(out + "/summary.json", render_summary_json(a))
   match trace_opt {
-    Some(t) => write_text_file(out_dir + "/trace.csv", t.csv)
+    Some(t) => write_text_file(out + "/trace.csv", t.csv)
     None => ()
   }
   for s in a.slices {
     write_text_file(
-      out_dir + "/slice_\{@cutoff.cell_name(s.col, s.row)}.csv",
+      out + "/slice_\{@cutoff.cell_name(s.col, s.row)}.csv",
       s.csv,
     )
   }
-  write_text_file(out_dir + "/report.md", render_report(a, opts, files))
+  write_text_file(out + "/report.md", render_report(a, opts, files))
   files
 }
 
