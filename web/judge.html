@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cutoff · 评委验收捷径</title>
+    <meta
+      name="description"
+      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，127 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.47 发布包 295 KB。"
+    />
+    <meta name="theme-color" content="#0b0f17" />
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1724'/%3E%3Cpath d='M10 8h12v16H10z' fill='none' stroke='%234cc9f0' stroke-width='2'/%3E%3Cpath d='M10 8h6v16h-6z' fill='%234cc9f0' fill-opacity='.35'/%3E%3C/svg%3E"
+    />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="Cutoff · 评委验收捷径" />
+    <meta
+      property="og:description"
+      content="3 分钟看懂 Cutoff：改一格只重算受影响的格子，某格值没变就停，并解释为什么停。"
+    />
+    <meta property="og:url" content="https://shine-gengar.github.io/cutoff/judge.html" />
+    <meta property="og:image" content="https://shine-gengar.github.io/cutoff/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html {
+        background: #0b0f17;
+        color-scheme: dark;
+      }
+    </style>
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      .topbar a.mark,
+      .topbar a.badge {
+        text-decoration: none;
+      }
+
+      .doc {
+        display: block;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 26px 28px 44px;
+      }
+
+      .doc h2 {
+        margin: 36px 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--text);
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .doc h3 {
+        margin: 24px 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #d9e5fa;
+      }
+
+      .doc p,
+      .doc li {
+        color: #d3dff3;
+        font-size: 13.5px;
+        line-height: 1.75;
+      }
+
+      .doc p {
+        margin: 11px 0;
+      }
+
+      .doc a {
+        color: var(--accent);
+        text-decoration: none;
+        border-bottom: 1px solid #2b4a63;
+      }
+
+      .doc a:hover {
+        border-bottom-color: var(--accent);
+      }
+
+      .doc code {
+        font-family: var(--mono);
+        color: #cfe0f7;
+        font-size: 12.5px;
+      }
+
+      .doc pre {
+        background: #0e1622;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        white-space: pre;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: #d8e4f7;
+      }
+
+      .doc pre code {
+        color: inherit;
+        font-size: inherit;
+      }
+
+      .doc pre {
+        max-width: 100%;
+      }
+
+      .lead {
+        color: #d3dff3;
+        font-size: 14px;
+        line-height: 1.8;
+      }
+
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 12px;
+        margin: 20px 0 6px;
+      }
+
+      .metric {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #101a29;
+        padding: 14px 16px;
+      }
+
+      .metric .big {
+        display: block;
+        color: var(--accent);
+        font-family: var(--mono);
+        font-size: 24px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
+      }
+
+      .metric .label {
+        display: block;
+        color: var(--text);
+        font-size: 12.5px;
+        margin-top: 6px;
+      }
+
+      .metric .sub {
+        display: block;
+        color: var(--dim);
+        font-size: 11.5px;
+        line-height: 1.55;
+        margin-top: 4px;
+      }
+
+      .paths {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        margin-top: 8px;
+      }
+
+      .path {
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #0f1725;
+        padding: 14px 18px 16px;
+      }
+
+      .path h3 {
+        margin: 2px 0 8px;
+      }
+
+      .doc p,
+      .doc li,
+      .doc td {
+        overflow-wrap: anywhere;
+      }
+
+      .path .tag {
+        display: inline-block;
+        margin-right: 8px;
+        padding: 1px 8px;
+        border-radius: 999px;
+        border: 1px solid #2b4a63;
+        color: var(--accent);
+        font-family: var(--mono);
+        font-size: 11px;
+        vertical-align: 2px;
+      }
+
+      .path ul {
+        margin: 8px 0 4px;
+        padding-left: 20px;
+      }
+
+      .path li {
+        margin: 4px 0;
+      }
+
+      .doc table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0 8px;
+        font-size: 13px;
+      }
+
+      .doc th {
+        text-align: left;
+        vertical-align: top;
+        color: var(--muted);
+        font-weight: 600;
+        border-bottom: 1px solid var(--line);
+        padding: 9px 10px;
+        white-space: nowrap;
+      }
+
+      .doc td {
+        vertical-align: top;
+        color: #d3dff3;
+        border-bottom: 1px solid #1c2637;
+        padding: 9px 10px;
+        line-height: 1.7;
+      }
+
+      .doc td:first-child {
+        color: var(--text);
+        white-space: nowrap;
+      }
+
+      .shot {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #0c1320;
+        margin: 14px 0 8px;
+      }
+
+      .note {
+        color: var(--dim);
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      .honest {
+        border-left: 3px solid #6b5a2b;
+        background: #141822;
+        border-radius: 0 10px 10px 0;
+        padding: 10px 16px;
+        margin: 12px 0;
+      }
+
+      .honest li {
+        color: #d3dff3;
+      }
+
+      .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 10px;
+        margin: 12px 0 4px;
+      }
+
+      .links a {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 12.5px;
+        text-decoration: none;
+        background: #101b28;
+        color: var(--muted);
+      }
+
+      .links a:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      @media (max-width: 760px) {
+        .doc {
+          padding: 18px 16px 32px;
+        }
+
+        .doc table {
+          display: block;
+          overflow-x: auto;
+        }
+
+        .doc th,
+        .doc td {
+          min-width: 120px;
+          font-size: 12.5px;
+          padding: 7px 8px;
+        }
+
+        .doc td:first-child {
+          white-space: normal;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <a class="mark" href="./" aria-label="回到验证台">◧</a>
+        <div>
+          <h1>评委验收捷径</h1>
+          <p>Cutoff · 改一格之后，重算了哪些、跳过了哪些、为什么在某一格停下</p>
+        </div>
+      </div>
+      <div class="badges">
+        <span class="badge">v0.3.47</span>
+        <span class="badge">3 分钟验收</span>
+        <a class="badge ghost" href="./">← 回到验证台</a>
+      </div>
+    </header>
+
+    <main class="doc">
+      <p class="lead">
+        Excel 兼容引擎回答「这个格子算出来是什么」；<strong>Cutoff 回答「改一个格子之后，哪些格重算、按什么顺序、为什么停」</strong>。
+        这一页把评审最关心的证据压缩成 3 分钟能走完的路径：先点开、再跑一遍、最后看数字怎么被守住。
+      </p>
+      <p class="lead note">
+        English one-liner: Cutoff is a MoonBit incremental spreadsheet calculation engine. A cell edit recomputes only the affected
+        cells, stops when a value does not change (early cutoff), and explains exactly which cells were recomputed, skipped, and where
+        the wave stopped. Full English README:
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/README.en.md">README.en.md</a>.
+      </p>
+
+      <div class="metrics">
+        <div class="metric">
+          <span class="big">10 万格 → 7 格</span>
+          <span class="label">改一格只重算 7 格</span>
+          <span class="sub">编辑 D 列字面量（如 D21）：0.11–0.26 ms，页面只渲染写入 1 格；同一格全量重算 6016 格、3–5 ms（×18–26）。</span>
+        </div>
+        <div class="metric">
+          <span class="big">93.6%</span>
+          <span class="label">6000 格跨引擎一致</span>
+          <span class="sub">与 <code>buguoshixc/mooncalc</code> 对拍 5618 / 6000 一致；382 格分歧逐行可筛、每类配最小复现。</span>
+        </div>
+        <div class="metric">
+          <span class="big">127 测试</span>
+          <span class="label">wasm-gc + JS 双后端</span>
+          <span class="sub">另有 70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
+        </div>
+        <div class="metric">
+          <span class="big">295 KB</span>
+          <span class="label">0.3.47 已发布包</span>
+          <span class="sub">解压 762 KB / 79 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
+        </div>
+      </div>
+
+      <h2>3 分钟怎么验（任选一条）</h2>
+      <div class="paths">
+        <div class="path">
+          <h3><span class="tag">A</span>0 安装：直接点开线上验证台</h3>
+          <ul>
+            <li>
+              打开 <a href="./">线上验证台</a>：默认就是「Cutoff 链」，A1 已被改成 42。右侧应显示
+              <code>visited=12 / recomputed=2 / skipped=10</code>：传播在 <code>B1 = A1-A1+5</code>（恒等于 5）处停住，C1…J1 全部灰掉。
+              点一下 B1：「求值过程」把它拆成五行子表达式与各自的值——「恒等于 5」是看出来的。
+            </li>
+            <li>
+              点 C1：右侧「为什么」直接写「上游 B1 重算后仍是 5（<code>=A1-A1+5</code>），传播在那里停住」；再点工具栏「回放传播」，
+              逐格走完 12 步并停在 B1。点「传播报告」下载的 CSV 里，<code>B1,input_changed,5,=A1-A1+5,no,B1</code> 那一行就是停点。
+            </li>
+            <li>
+              打开 <a href="./?demo=invoice">发票场景</a>：双击 B2，把 4 改成 40，回车。重算 7 格、值变化 6 格；再点「全量重算 vs 增量」看同一格两种算法当场对比。
+            </li>
+            <li>
+              打开 <a href="./?demo=grid">10 万格场景</a>（400 × 250）：双击 D 列数字格（例如 D21）改成 101，回车：只重算 7 格、耗时 0.1–0.3 ms，标题里的「渲染写入」只有 1 格；
+              同一格全量重算是 3–5 ms。
+            </li>
+            <li>
+              打开 <a href="./interop.html">跨引擎对拍报告</a> 与 <a href="./disagreements.html">382 格逐行清单</a>：一致率 93.6%，分歧按四类归因、逐行可按类别/函数/格筛；
+              包括我们确实输的那一条也写在报告里。
+            </li>
+          </ul>
+        </div>
+
+        <div class="path">
+          <h3><span class="tag">B</span>60 秒：跑源码 / 发布包 / 演示脚本</h3>
+          <pre><code>git clone https://github.com/shine-gengar/cutoff &amp;&amp; cd cutoff
+moon run --target wasm-gc examples/recalc   # 最小可运行示例：重算/跳过计数 + 命名区间 + 求值过程
+moon test --target wasm-gc cutoff           # 127/127（JS 后端另跑 moon test --target js cutoff）
+node scripts/bench.mjs --check              # 5 组计数门禁，打印 GATE: ok
+node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言 + 生成 web/judge-demo.gif
+</code></pre>
+          <p class="note">
+            作为库使用：<code>moon add shine-gengar/cutoff</code>，在 <code>moon.pkg</code> 写
+            <code>import { "shine-gengar/cutoff/cutoff" @cutoff }</code>（发布包文档：
+            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.47）。
+            最小示例之外，还有 <code>moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41 --trace</code> 与独立的
+            <a href="https://github.com/shine-gengar/cutoff/tree/main/tools/xlsx-check">xlsx 模板体检工具</a>。
+          </p>
+        </div>
+
+        <div class="path">
+          <h3><span class="tag">C</span>60 秒：直接看证据链</h3>
+          <ul>
+            <li>
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/validation.md">docs/validation.md</a>：47 条真事，每条写「症状 → 谁先抓到 → 现在由谁守着」。
+              包括朴素 oracle 差分、跨引擎对拍、浏览器冒烟、生成 `.mbti` 头差异让格式门禁误报等。
+            </li>
+            <li>
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/interop.md">docs/interop.md</a> + 本页
+              <a href="./interop.html">对拍页</a>：6000 格语料的逐条记录与四类分歧，CI 的 <code>interop</code> job 每次重跑并守住逐条数字。
+            </li>
+            <li>
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/performance.md">docs/performance.md</a>：40 个 <code>moon bench cutoff</code> 场景、
+              单格成本拆分、被测量否决的优化（已回退并保留数据）。
+            </li>
+            <li>
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/CHANGELOG.md">CHANGELOG.md</a>：每次发布写清「改了什么 / 为什么 / 代价」；
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/scope.md">docs/scope.md</a>：范围三次调整、明确没做的、外部采用仍为 0；
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/publishing.md">docs/publishing.md</a>：发布与空目录 consumer 验证流程。
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <h2>评审维度对照</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>Cutoff 的证据（可点开 / 可复跑）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>原创与选题</td>
+            <td>
+              表格语义下的增量重算调度：<strong>区间依赖作为一等节点</strong>（<code>SUM(A1:A1000)</code> 存成一条矩形 + 列/行两级区间树，不是一千条边）、
+              <strong>early cutoff</strong>（值没变就停止向下游传播）、逐格 <code>why</code> / <code>stopped_by</code> / <code>error_source</code>；
+              与 mooncalc 是互补关系（它管算得对不对，这里管调度与解释），分工见
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/comparison.md">docs/comparison.md</a>。
+            </td>
+          </tr>
+          <tr>
+            <td>能运行 / 完成度</td>
+            <td>
+              已发布 <code>shine-gengar/cutoff@0.3.47</code>（295 KB / 79 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
+              一份内核同时编 wasm-gc 与 JS；页面、控制台、命令行、示例全部 MoonBit；另有线上验证台、Node 示例与
+              <code>tools/xlsx-check</code> GitHub Action。
+            </td>
+          </tr>
+          <tr>
+            <td>工作有效 / 验证</td>
+            <td>
+              127 个测试（wasm-gc + js 双后端），核心是与朴素全量实现的逐格差分 oracle、10 万轮随机编辑、1 万条序列收敛性不变式、10 万条解析器 fuzz；
+              70 项真实浏览器断言；6000 格跨引擎对拍 93.6%；<code>bench-gate</code> 同机同轮性能门禁 + 机器无关 open/alloc 比率；
+              线上 6 条断言；47 条抓错记录。不是只靠「测试多」，而是差分 / 不变式 / 跨实现 / 发布闭环这一整条链。
+            </td>
+          </tr>
+          <tr>
+            <td>边界与诚实</td>
+            <td>
+              公式语言是 42 个函数的子集（不追 498 个）；内核不做 xlsx、不做协同编辑/图表/条件格式/迭代计算/移动端；
+              外部人类采用仍是 0 主动写在 <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/scope.md">docs/scope.md</a>；
+              冷启动 <code>moon add</code> 可能几十秒到七分钟、被测量否决的优化回退、范围调整原因都公开写在
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/adoption.md">docs/adoption.md</a> 与 CHANGELOG 里。
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>60 秒演示</h2>
+      <p>
+        下面的 GIF 由 <code>node scripts/judge-demo.mjs</code> 驱动真实页面截帧生成，脚本同时对页面计数与文案做断言（跑不过就不会出图）。
+        口播稿与备用步骤在 <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/demo-script.md">docs/demo-script.md</a>；
+        需要离线演示时直接看这张图或打开 <a href="./?demo=chain&amp;edit=A1=42">固定 URL 场景</a>。
+      </p>
+      <img
+        class="shot"
+        src="./judge-demo.gif"
+        alt="Cutoff 60 秒演示：Cutoff 链的为什么面板与传播回放、10 万格编辑、382 格对拍分歧清单与评委验收页"
+      />
+
+      <h2>提前说清楚的边界</h2>
+      <div class="honest">
+        <ul>
+          <li><strong>不是完整 Excel</strong>：42 个函数、7 类错误、<code>A1:B3</code> 区间、无数组公式/没有 498 个函数；这是为了把「增量调度」讲清楚而主动收紧的子集。</li>
+          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；<code>tools/xlsx-check</code> 是独立模块（mbtexcel 读 xlsx → Cutoff 体检/切片/trace），不进发布包依赖图。</li>
+          <li><strong>外部人类采用仍为 0</strong>：仓库里如实记录，没有把它包装成「有人用了」；空目录 consumer 验证的是「拿到手能不能跑」的那一半。</li>
+          <li><strong>性能只在这份语料/形状上成立</strong>：改动的影响面等于全表时，增量反而比全量慢（同样写在 <code>docs/performance.md</code> 与 ADR-0008 里）。</li>
+        </ul>
+      </div>
+
+      <h2>直接点开的链接</h2>
+      <div class="links">
+        <a href="./">线上验证台</a>
+        <a href="./?demo=chain&amp;edit=A1=42">Cutoff 链</a>
+        <a href="./?demo=invoice">发票场景</a>
+        <a href="./?demo=grid">10 万格</a>
+        <a href="./interop.html">跨引擎对拍</a>
+        <a href="./disagreements.html">382 格清单</a>
+        <a href="https://github.com/shine-gengar/cutoff">GitHub</a>
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/README.en.md">English README</a>
+        <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes</a>
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/demo-script.md">演示口播稿</a>
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/validation.md">47 条抓错记录</a>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>引擎：<code>shine-gengar/cutoff</code> · 浏览器内运行 MoonBit 编译产物</span>
+      <span>
+        <a href="./">验证台</a> ·
+        <a href="./judge.html">评委验收</a> ·
+        <a href="./interop.html">对拍报告</a> ·
+        <a href="./disagreements.html">382 格清单</a> ·
+        <a href="./LICENSE.txt">Apache-2.0</a> · <a href="./NOTICE.txt">NOTICE</a>
+      </span>
+    </footer>
+  </body>
+</html>

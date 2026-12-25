@@ -6,6 +6,24 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 > **版本说明（2026-12）**：`0.3.17`–`0.3.47` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
+## [Unreleased]
+
+**改了什么**
+
+- **评委验收页 `web/judge.html`（线上 `/judge.html`）**：一页 3 分钟验收路径——四个头条数字（10 万格 7 格、93.6% 对拍、127 测试 / 70 浏览器断言 / 47 条抓错记录、0.3.47 发布包 295 KB）、三条可任选的验收方式（线上点开 / 60 秒跑源码与发布包 / 60 秒看证据链）、评审维度对照表、提前写明的边界与直达链接；控制台页脚、对拍页、382 格页与 README 都加了入口。页面复用 `style.css` 并在 430px 宽度下无横向溢出。
+- **60 秒演示脚本 `scripts/judge-demo.mjs` + 口播稿 `docs/demo-script.md`**：脚本启动本地服务与无头浏览器，走完「评委验收页 → Cutoff 链为什么/求值过程/回放 → 10 万格 D21 编辑 → 382 行清单筛选 → 对拍页」并对页面数字、文案、链接与窄屏溢出做 15 条断言，再用 `scripts/frames-to-gif.py` 生成 6 帧 `web/judge-demo.gif`（约 1 MB）；缺少浏览器时打印 SKIP 并退出 0，缺少 Pillow 时仍跑断言。口播稿含时间轴、30 秒极简版与 30 秒英文版。
+- **英文 README `README.en.md`**：完整镜像中文 README（快速开始、九项公开 API 示例、两分钟评审路径、MoonBit 运用、引擎设计、测试、性能、xlsx 体检工具、没做的、目录、AI 使用与验证、许可与第三方组件），两份 README 顶部互加语言切换；中文 README 的验收对照补上评委验收页入口，并明确 10 万格演示双击 D 列数字格（如 D21）得到 7 格（改 A1 会波及 11 格）。
+- **页脚与构建产物**：`webui/view.mbt` 页脚加入「评委验收」链接，重打 `web/vendor/*.mjs`（source hash `c3d2ed941fd5cad2`）；`docs/demo-script.md` 与 `README.en.md` 已加入仓库（下一次发布包会包含这两份文档）。
+- 文档门禁：CI 的「documents agree on the counts」步骤增加 `web/judge.html` 与 `README.en.md` 的关键数字/链接检查。
+
+**为什么**
+
+- 代码与证据链已经足够，但评委需要在 3 分钟内找到一个能点、能跑、能复核的入口；英文 README 面向非中文评审与更广的 MoonBit 社区。验收页、口播稿、自动演示 GIF 都由仓库脚本生成/检查，避免演示与产品漂移。
+
+**代价 / 边界**
+
+- 不改引擎 API、测试数（127）与 0.3.47 发布包；`web/judge-demo.gif` 增加约 1 MB 仓库体积（页面按需加载）；演示脚本依赖 Chromium 浏览器与 Python Pillow，不进 CI，缺少时按仓库惯例 SKIP。
+
 ## [0.3.47] - 2026-12
 
 **改了什么**

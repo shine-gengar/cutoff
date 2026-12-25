@@ -1,5 +1,7 @@
 # Cutoff
 
+简体中文 | [English](README.en.md) · [评委验收页](https://shine-gengar.github.io/cutoff/judge.html) · [60 秒演示脚本](docs/demo-script.md)
+
 Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「改一个格子之后，**重算了哪些、跳过了哪些、为什么在某一格停下**」。
 
 用 MoonBit 写的表格计算引擎，以及一个也用 MoonBit 写的可视化页面。引擎是增量重算库：改一格只重算受影响的格子，某格算出来和原来一样就停在那儿；页面把这次传播画出来，每一格都带原因（触发 / 输入变化 / cutoff 跳过 / 环）。默认打开的「Cutoff 链」就是这件事最短的演示：改 A1，重算 2 格、跳过 10 格。
@@ -11,6 +13,8 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 **[跨引擎对拍](https://shine-gengar.github.io/cutoff/interop.html)** 是上面那套说法的独立验证：同一批 6000 次求值同时交给本引擎和另一个实现 `buguoshixc/mooncalc`，一致率 93.6%；同一批 6000 次求值我们跑 15.9–16.6 ms、他们 42.7–48.0 ms（快 2.6–2.9 倍，批次吞吐，非门禁）；剩下 382 格按四类登记、每类配一个最小复现，并逐行写明「谁更接近 Excel」——包括我们确实输的那一条。不用装环境，点开就是那个页面；每一格都在 [`disagreements.html`](https://shine-gengar.github.io/cutoff/disagreements.html) 里可筛：382 行，按类别 / 函数 / 格查。
 
 ## 验收对照（给评审的一条捷径）
+
+**3 分钟网页版验收路径**：[`web/judge.html`](https://shine-gengar.github.io/cutoff/judge.html)（线上 `/judge.html`；自动演示脚本 `scripts/judge-demo.mjs`、口播稿 [`docs/demo-script.md`](docs/demo-script.md)）。
 
 **三层分工，一句话**：`buguoshixc/mooncalc` 管算得对不对（函数覆盖与 Excel 真值），`mhlagent/sheetsentry` 管把切片切出来复核，`cutoff` 管算哪些、按什么顺序、为什么停。本项目明确**不追函数数量、不做 xlsx、不做缓存聚合**——边界与「明确没做」的清单在 [`docs/scope.md`](docs/scope.md)。
 
@@ -95,7 +99,7 @@ node scripts/serve.mjs       # http://127.0.0.1:8787/
 
 1. **[首页](https://shine-gengar.github.io/cutoff/)** —— 打开就是 cutoff 链，A1 已被改成 42。右侧应显示 `visited=12 / recomputed=2 / skipped=10`：传播在 B1（`=A1-A1+5`，恒等于 5）处停住，C1…J1 全部灰掉，下面的传播子图就是这一次。不需要点任何按钮。顺手点一下 B1：「求值过程」把它拆成 `(A1-A1)+5`、`(A1-A1)`、`A1`、`A1`、`5` 五行，每行都有值——「恒等于 5」是看出来的，不是我说的。再点工具栏的「传播报告」：下载的 CSV 里 `B1` 那行是 `input_changed,5,=A1-A1+5,no,B1`，`C1` 起是 `cutoff`——「为什么停」被写成了文件，不用信我的描述。
 2. **[发票](https://shine-gengar.github.io/cutoff/?demo=invoice)** —— 双击 B2，把 4 改成 40，回车。应看到重算 7 格、值变化 6 格；再点工具栏的「全量重算 vs 增量」，同一格两种算法当场比一次。顺手看工作簿标题里的「渲染写入 N 格」：一次编辑只写变化的那几格。
-3. **[10 万格](https://shine-gengar.github.io/cutoff/?demo=grid)** —— 400 × 250 的工作表，改一格只重算 7 格、耗时为 0.1–0.3 ms，DOM 只写 1 格；同一格全量重算是 3–5 ms，倍率 ×18–26。
+3. **[10 万格](https://shine-gengar.github.io/cutoff/?demo=grid)** —— 400 × 250 的工作表，双击 D 列数字格（例如 D21）改成 101：只重算 7 格、耗时为 0.1–0.3 ms，DOM 只写 1 格；同一格全量重算是 3–5 ms，倍率 ×18–26。
 
 页面里的计数与耗时全部来自当次调用的返回值，没有预置数据；改坏公式会看到 `#CYCLE!` / `#REF!` 顺着依赖链往下传。
 
@@ -230,7 +234,7 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
 │   ├── csv.mbt          CSV 导入导出
 │   └── *_wbtest.mbt     测试
 ├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
-├── web/                 页面产物：index.html、interop.html、disagreements.html、style.css、vendor/*.mjs
+├── web/                 页面产物：index.html、interop.html、disagreements.html、judge.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）与 Node 消费者（node）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
 ├── tools/xlsx-check/    内部工具：mbtexcel 读 xlsx → Cutoff 体检 + 可解释重算（独立模块，不进发布包）
