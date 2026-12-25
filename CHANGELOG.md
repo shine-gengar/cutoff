@@ -14,7 +14,8 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 - **60 秒演示脚本 `scripts/judge-demo.mjs` + 口播稿 `docs/demo-script.md`**：脚本启动本地服务与无头浏览器，走完「评委验收页 → Cutoff 链为什么/求值过程/回放 → 10 万格 D21 编辑 → 382 行清单筛选 → 对拍页」并对页面数字、文案、链接与窄屏溢出做 15 条断言，再用 `scripts/frames-to-gif.py` 生成 6 帧 `web/judge-demo.gif`（约 1 MB）；缺少浏览器时打印 SKIP 并退出 0，缺少 Pillow 时仍跑断言。口播稿含时间轴、30 秒极简版与 30 秒英文版。
 - **英文 README `README.en.md`**：完整镜像中文 README（快速开始、九项公开 API 示例、两分钟评审路径、MoonBit 运用、引擎设计、测试、性能、xlsx 体检工具、没做的、目录、AI 使用与验证、许可与第三方组件），两份 README 顶部互加语言切换；中文 README 的验收对照补上评委验收页入口，并明确 10 万格演示双击 D 列数字格（如 D21）得到 7 格（改 A1 会波及 11 格）。
 - **页脚与构建产物**：`webui/view.mbt` 页脚加入「评委验收」链接，重打 `web/vendor/*.mjs`（source hash `c3d2ed941fd5cad2`）；`docs/demo-script.md` 与 `README.en.md` 已加入仓库（下一次发布包会包含这两份文档）。
-- 文档门禁：CI 的「documents agree on the counts」步骤增加 `web/judge.html` 与 `README.en.md` 的关键数字/链接检查。
+- **xlsx-check 独立成包与纯前端网页**：`tools/xlsx-check` 改名独立模块 `shine-gengar/xlsx-check`（0.1.0），拆成 `core/`（公开 `check_bytes`，无 Node 依赖）、根 CLI 与 `webui/` 浏览器入口；新增纯前端页面 `web/xlsx-check.html`（拖入 `.xlsx` → 报告，不上传）与 `web/vendor/xlsx-check.mjs`、公开案例（`budget-template.xlsx` 通过 / `sample.xlsx` 9 项问题）、`scripts/build-xlsx-web.mjs`、`scripts/xlsx-check-smoke.mjs`；工具 README、根中英文 README、评委页与控制台页脚改为以 xlsx 模板体检为成品入口。
+- 文档门禁：CI 的「documents agree on the counts」步骤增加 `web/judge.html`、`web/xlsx-check.html` 与 `README.en.md` 的关键数字/链接检查。
 
 **为什么**
 

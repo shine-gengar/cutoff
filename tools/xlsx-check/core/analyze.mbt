@@ -103,12 +103,6 @@ fn prepare_parse_probe(load : LoadInfo) -> @cutoff.Sheet {
 }
 
 ///|
-fn analyze(opts : Options, input_path : String) -> Analysis raise ToolError {
-  let prepared = load_workbook(input_path, opts.sheet)
-  analyze_prepared(opts, input_path, prepared)
-}
-
-///|
 fn analyze_prepared(
   opts : Options,
   input_path : String,

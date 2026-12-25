@@ -1,39 +1,71 @@
-# xlsx 模板体检 + 可解释重算（内部工具）
+# xlsx-check · xlsx 模板体检 + 可解释重算
 
-`tools/xlsx-check` 是一个独立的 MoonBit 命令行工具 / GitHub Action：用
-`moonbitlang/mbtexcel@0.4.1` 读取 `.xlsx` 模板，把选中的工作表交给
-`shine-gengar/cutoff@0.3.47` 重算，然后输出：
+> **MoonBit 里能对一个 `.xlsx` 模板做体检、用 Cutoff 做全量/增量重算并解释传播停点的检查器。**
 
-1. **模板体检**：Cutoff 的 `lint_sheet`（断行公式、引用出表、空命名区间、未使用名称）＋
-   所有公式解析错误、所有错误值（`#DIV/0!`、`#NAME?`、`#CYCLE!` 等，附 `error_source`
-   来源与环路径）＋ **不支持特性清单**（当前识别数组公式/数据表并从重算中跳过，避免被
-   当成普通公式静默算错）。
-2. **可解释重算**：`--edit A1=150 --trace` 做一次增量 sweep，给出
-   `visited / recomputed / skipped / changed / cycles` 与逐格
-   `cell,why,value,text,changed,stopped_by` trace（`cutoff@0.3.47` 的 `trace_csv`）。
-3. **依赖切片**：`--slice D1` 导出 `D1` 的依赖闭包为可重载的 `cell,text` CSV。
-4. **可复核产物**：Markdown 报告，以及按需写出的 `cells.csv`、`lint.csv`、`errors.csv`、
-   `trace.csv`、`slice_<CELL>.csv`、`summary.json`。
+English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads the workbook, Cutoff recomputes it, and the report explains lint findings, error cells, cycles, dependency slices and **where propagation stopped**. It runs as a pure-frontend web page (no upload), a CLI and a composite GitHub Action.
 
-这个工具**不进入**已发布的 `shine-gengar/cutoff` 包：它有自己的 `moon.mod`，依赖
-`moonbitlang/mbtexcel`（读/写 xlsx，纯 MoonBit）和已发布的 Cutoff 0.3.47；根目录
-`.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉
-xlsx 依赖，引擎本身仍然不做 xlsx I/O。
+- **纯前端网页版（拖入 xlsx → 报告，不上传）**：<https://shine-gengar.github.io/cutoff/xlsx-check.html>
+- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.0`，独立模块）
+- **GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`
 
-## 运行 CLI
+它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.47`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
 
-需要 MoonBit 工具链（`moon` 会把依赖下载到本目录的 `.mooncakes/`），以及 Node
-（`--target js` 由 `moon run` 调起；`mbtexcel` 支持 native/js/wasm，不支持 wasm-gc）。
+## 什么时候用它
 
-在仓库根目录：
+- 在 CI 里给 `.xlsx` 模板做体检门禁：lint（断行公式 / 引用出表 / 空命名区间 / 未用名称）、解析错误、错误值、环、数组公式/数据表等不支持特性；
+- 想知道「改一个格子之后 Cutoff 会重算哪些、跳过哪些、停在哪」：`--edit A1=150 --trace` 给出增量计数与逐格 trace；
+- 想复核一个格子的依赖闭包：`--slice D1` 导出排序、可重载的 `cell,text` CSV；
+- 想在不打开 Excel 的情况下看真实模板里的日期显示、共享公式、命名区间与公式方言（`$A$1` / 小写坐标）。
+
+## 真实模板案例
+
+| Fixture | 它是什么 | 体检结果 |
+| --- | --- | --- |
+| [`fixtures/budget-template.xlsx`](fixtures/budget-template.xlsx) | 真实风格预算模板：2 个工作表（预算表 / 说明），8 × 9，47 个单元格（16 公式、31 字面量），共享公式 `E3:E7` / `F3:F7` / `B7:D7`，命名区间 预算总额，日期样式（`01-15-26`），合并单元格，`IFERROR`/`MAX`/`IF` | **通过**（0 问题，退出码 0）：8 条公式方言归一化；共享公式经 `SharedFormulaMaster::translate_to` 展开；命名区间已载入；日期显示在 `cells.csv` 的 `xlsx_display` 列 |
+| [`fixtures/sample.xlsx`](fixtures/sample.xlsx) | 故意做坏的问题样例：18 个单元格（14 公式 / 4 字面量），2 个工作表 | **9 项问题**（退出码 1）：4 条 lint（B2 / G2 / E3 / A4，其中 E3 带 `$A$1+B3` 期望，按 Excel 语义校正）、1 条解析错误（I1 `=SUM(`）、4 个错误值（F1 `#DIV/0!`、G1/G2 `#CYCLE!` 环 `G1 → G2`、H1 `#NAME?`）；加 `--edit A1=150 --trace` 后 `visited=10 / recomputed=9 / skipped=1 / changed=8`，trace 停在 `B1`（`stopped_by=B1`），`--slice D1` 得到 3 个单元格 |
+
+网页版 `web/xlsx-check.html` 内置这两个 fixture 的一键运行与逐项说明；也可以在网页里拖入自己的 `.xlsx`（文件只在浏览器本地处理）。
+
+## 纯前端网页版
+
+打开 <https://shine-gengar.github.io/cutoff/xlsx-check.html>，把 `.xlsx` 拖进页面即可：
+
+- 由 `web/vendor/xlsx-check.mjs` 在浏览器里解析并重算（MoonBit 编译产物，`mbtexcel` + Cutoff 核心 + 检查逻辑，无 Node 内置依赖）；
+- 可填工作表、what-if 编辑（如 `A1=150`）、依赖切片（如 `D1`）与 trace 开关；
+- 输出概览卡片、Markdown 报告，以及 `report.md` / `summary.json` / `cells.csv` / `lint.csv` / `errors.csv` / `trace.csv` / `slice_<CELL>.csv` 下载；
+- 文件不上传，只做内存体检，不修改原 `.xlsx`。
+
+重新生成浏览器产物与冒烟测试（在仓库根目录）：
+
+```bash
+node scripts/build-xlsx-web.mjs          # 编译 tools/xlsx-check/webui → web/vendor/xlsx-check.mjs
+node scripts/build-xlsx-web.mjs --check  # 校验产物与源码 source-hash 一致
+node scripts/xlsx-check-smoke.mjs        # 浏览器冒烟：预算模板通过、样例 9 项、文件输入、430px 布局
+```
+
+## CLI
 
 ```bash
 cd tools/xlsx-check
 moon update
-moon run --target js . -- fixtures/clean.xlsx
-moon run --target js . -- fixtures/budget-template.xlsx --slice E7
+moon run --target js . -- fixtures/budget-template.xlsx
 moon run --target js . -- fixtures/sample.xlsx \
   --edit A1=150 --trace --slice D1 --out "$RUNNER_TEMP/xlsx-check-out"
+```
+
+也可以作为库使用（独立包 `shine-gengar/xlsx-check`）：
+
+```moonbit
+// moon.pkg: import { "shine-gengar/xlsx-check/core" @xlsxcheck }
+let result = @xlsxcheck.check_bytes(bytes, "template.xlsx", @xlsxcheck.CheckOptions::{
+  sheet: None,
+  edits: ["A1=150"],
+  slices: ["D1"],
+  want_trace: true,
+  has_out: false,
+  soft: false,
+})
+// result.report / result.summary / result.files / result.issues / result.status
 ```
 
 只体检不修改模板文件；`--edit` 只作用于内存里的 Cutoff 工作表。
@@ -70,8 +102,7 @@ moon run --target js . -- 模板.xlsx --out report/ || rc=$?
 
 ## 作为 GitHub Action 使用
 
-仓库里的 `tools/xlsx-check/action.yml` 是一个复合 Action，会安装 MoonBit 工具链、解析
-工具模块依赖并运行检查；输入路径/输出目录相对 `GITHUB_WORKSPACE`（也接受绝对路径）：
+仓库里的 `tools/xlsx-check/action.yml` 是一个复合 Action，会安装 MoonBit 工具链、解析工具模块依赖并运行检查；输入路径/输出目录相对 `GITHUB_WORKSPACE`（也接受绝对路径）：
 
 ```yaml
 - id: template
@@ -97,7 +128,7 @@ moon run --target js . -- 模板.xlsx --out report/ || rc=$?
 | `errors.csv` | `cell,value,kind,formula,source,detail`（解析错误详情/环路径） |
 | `trace.csv` | Cutoff 原样导出的 `cell,why,value,text,changed,stopped_by`（有 `--edit` 或 `--trace` 时） |
 | `slice_<CELL>.csv` | 每个 `--slice` 的依赖闭包 `cell,text`（最多 512 格，排序、可重载） |
-| `summary.json` | 机器可读摘要：尺寸、载入/公式/字面量数、全量计数、lint/错误/不支持特性数、edit/trace 摘要、切片、`status: pass/fail` |
+| `summary.json` | 机器可读摘要：尺寸、载入/公式/字面量数、全量计数、lint/错误/不支持特性数、edit/trace 摘要、切片、`issues`、`status: pass/fail` |
 
 不指定 `--out` 时只把 Markdown 报告打到 stdout；`--trace` 的完整 trace 与 `--slice`
 的完整 CSV 会嵌在报告里。
@@ -105,31 +136,14 @@ moon run --target js . -- 模板.xlsx --out report/ || rc=$?
 ## 从 xlsx 到 Cutoff 的转换规则（会写进报告）
 
 - **公式文本**：xlsx 里公式不带前导 `=`，工具补上 `=`；`original` 列保留原拼写。
-- **共享公式**：通过 mbtexcel 的 `SharedFormulaMaster::translate_to` 展开每个跟随格
-  （`kind=shared_formula`），再走同一套方言归一化与依赖图；`fixtures/budget-template.xlsx`
-  的 E/F/B7:D7 列就是这样生成的。
-- **`$` 绝对引用与大小写坐标**：Cutoff 公式语言不解析 `$A$1` / 小写 `a1`；工具在交给
-  Cutoff 前把它们归一化为 `A1`（求值结果不变）。原始公式与归一化公式都写进
-  `cells.csv` / `report.md`。
-- **填充模式 lint 修正**：Cutoff 的 `shift_formula` 把所有引用当作相对引用，带 `$` 的
-  正确填充会被误报；工具按原始公式做 Excel 语义的 `shift_formula_excel` 重新核对这一条
-  规则（`=$A$1+B2` 下拉到 `=$A$1+B3` 不报，真正的断行会给出带 `$` 的正确期望）。
-- **数组公式 / 数据表**：不展开成标量；检测到 `FormulaType::Array` / `DataTable` 时把
-  整个区域跳过，在“不支持的特性”里列出并计入问题（退出码 1），避免把数组公式当成普通
-  公式算出错误答案。
-- **命名区间**：读取工作簿级/当前表级定义名称，仅支持指向当前工作表单个单元格或
-  `A1:B2` 矩形的引用；其它工作表、内置 `_xlnm.*`、不支持的作用域/公式会列在“命名区间”
-  表里标为跳过。名称若超过 Cutoff 的 32 字符/字符集/保留字限制也会标出原因。
-- **字面量**：数字、布尔按类型写入；数字文本/布尔文本/以 `=` 开头的文本会包成
-  `="..."` 以保持文本语义（含双引号且必须包起来的极端情况会写入读入警告并跳过）；
-  字符串单元格按文本保留，公式单元格忽略 xlsx 缓存值由 Cutoff 重算。数字单元格另存
-  `xlsx_display`（例如 Excel 日期样式渲染成 `01-15-26`），但 Cutoff 仍用原始数值计算。
-- **工作表尺寸**：取已用单元格、命名区间与公式中出现的最大坐标；总格数超过 Cutoff
-  引擎上限 262144（或单边 >65535）时报错退出 2，而不是悄悄截断。
-- **范围**：一次检查一个工作表（默认活动工作表）；其它工作表不检查并在报告里列出。
-  Cutoff 当前公式语言是 42 个函数的子集：跨表引用（`Sheet2!A1`）会给出明确的“跨表/
-  外部引用，本工具一次只重算一个工作表”解析诊断；`INDIRECT`/`VLOOKUP` 等未实现的函数
-  按 `#NAME?` 报告，数组公式见上。
+- **共享公式**：通过 mbtexcel 的 `SharedFormulaMaster::translate_to` 展开每个跟随格（`kind=shared_formula`），再走同一套方言归一化与依赖图；`fixtures/budget-template.xlsx` 的 E/F/B7:D7 列就是这样生成的。
+- **`$` 绝对引用与大小写坐标**：Cutoff 公式语言不解析 `$A$1` / 小写 `a1`；工具在交给 Cutoff 前把它们归一化为 `A1`（求值结果不变）。原始公式与归一化公式都写进 `cells.csv` / `report.md`。
+- **填充模式 lint 修正**：Cutoff 的 `shift_formula` 把所有引用当作相对引用，带 `$` 的正确填充会被误报；工具按原始公式做 Excel 语义的 `shift_formula_excel` 重新核对这一条规则（`=$A$1+B2` 下拉到 `=$A$1+B3` 不报，真正的断行会给出带 `$` 的正确期望）。
+- **数组公式 / 数据表**：不展开成标量；检测到 `FormulaType::Array` / `DataTable` 时把整个区域跳过，在“不支持的特性”里列出并计入问题（退出码 1），避免把数组公式当成普通公式算出错误答案。
+- **命名区间**：读取工作簿级/当前表级定义名称，仅支持指向当前工作表单个单元格或 `A1:B2` 矩形的引用；其它工作表、内置 `_xlnm.*`、不支持的作用域/公式会列在“命名区间”表里标为跳过。名称若超过 Cutoff 的 32 字符/字符集/保留字限制也会标出原因。
+- **字面量**：数字、布尔按类型写入；数字文本/布尔文本/以 `=` 开头的文本会包成 `="..."` 以保持文本语义（含双引号且必须包起来的极端情况会写入读入警告并跳过）；字符串单元格按文本保留，公式单元格忽略 xlsx 缓存值由 Cutoff 重算。数字单元格另存 `xlsx_display`（例如 Excel 日期样式渲染成 `01-15-26`），但 Cutoff 仍用原始数值计算。
+- **工作表尺寸**：取已用单元格、命名区间与公式中出现的最大坐标；总格数超过 Cutoff 引擎上限 262144（或单边 >65535）时报错退出 2，而不是悄悄截断。
+- **范围**：一次检查一个工作表（默认活动工作表）；其它工作表不检查并在报告里列出。Cutoff 当前公式语言是 42 个函数的子集：跨表引用（`Sheet2!A1`）会给出明确的“跨表/外部引用，本工具一次只重算一个工作表”解析诊断；`INDIRECT`/`VLOOKUP` 等未实现的函数按 `#NAME?` 报告，数组公式见上。
 
 ## 开发与测试
 
@@ -140,6 +154,8 @@ moon check --deny-warn
 moon test --target js
 ```
 
+模块拆成三个包：`core/`（纯 MoonBit 检查逻辑 + `check_bytes`，无 Node 依赖，浏览器与 CLI 共用）、根包（CLI，负责文件读取/写出与参数解析）、`webui/`（`foreign_library`，导出浏览器函数 `xlsx_check`）。
+
 用**本地工作树里的 Cutoff**（而不是已发布 pin）跑工具测试：
 
 ```bash
@@ -147,20 +163,13 @@ moon test --target js
 cat > moon.work <<'EOF'
 members = [".", "./tools/xlsx-check"]
 EOF
-moon test --target js -p shine-gengar/cutoff-xlsx-check
+moon test --target js -p shine-gengar/xlsx-check
+moon test --target js -p shine-gengar/xlsx-check/core
 rm moon.work
 ```
 
-- `xlsx_check_wbtest.mbt` 是白盒测试（8 条）：Excel 方言归一化/移位、跨表诊断、从 xlsx
-  字节载入单元格/名称、共享公式展开、数组公式检测与“不支持特性”上报、完整分析与 lint
-  修正/错误归因/trace/切片/CSV/JSON、命令行参数解析、Windows 风格 `--out` 路径归一化与
-  文件写出、真实风格预算模板。
-- Fixtures：`clean.xlsx`（干净最小模板，退出 0）、`budget-template.xlsx`（多工作表 +
-  共享公式 + 命名区间 + 日期 + 合并单元格的真实风格预算模板，退出 0）、`sample.xlsx`
-  （故意包含 lint/错误/环/解析错误/文本布尔字面量，退出 1）。fixture 由 `mbtexcel` 生成，
-  仓库里直接读取，不需要运行生成脚本。
-- CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/本地引擎 workspace
-  测试/复合 Action 实测）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI
-  输出）。
-- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.47`）；引擎发布新版本后把这一行
-  同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
+- 测试 8 条：`core/xlsx_check_wbtest.mbt` 6 条（Excel 方言归一化/移位、从 xlsx 字节载入单元格/名称、完整分析/lint 修正/错误归因/trace/切片/CSV/JSON、共享公式与数组公式、跨表诊断、真实预算模板）与 `main_wbtest.mbt` 2 条（CLI 参数与 Windows 风格 `--out` 路径写出）。浏览器端另有 `scripts/xlsx-check-smoke.mjs`（真实标题页/按钮/文件输入/430px，预算模板通过、样例 9 项问题）。
+- Fixtures：`clean.xlsx`（干净最小模板，退出 0）、`budget-template.xlsx`（真实风格预算模板，退出 0）、`sample.xlsx`（故意包含 lint/错误/环/解析错误/文本布尔字面量，退出 1；带 `--edit A1=150` 时 9 项问题）。fixture 由 `mbtexcel` 生成，仓库里直接读取，不需要运行生成脚本。
+- CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/本地引擎 workspace 测试/复合 Action 实测/浏览器 bundle 校验与冒烟）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI 输出）。
+- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.47`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
+- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`。

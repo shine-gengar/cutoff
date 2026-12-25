@@ -1,0 +1,12 @@
+import {
+  "shine-gengar/cutoff/cutoff",
+  "moonbitlang/mbtexcel",
+  "moonbitlang/mbtexcel/xlsx",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonbitlang/x/fs" @xfs,
+} for "wbtest"
+
+supported_targets = "+js"

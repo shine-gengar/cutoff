@@ -1,4 +1,4 @@
-name = "shine-gengar/cutoff-xlsx-check"
+name = "shine-gengar/xlsx-check"
 
 version = "0.1.0"
 
@@ -6,7 +6,11 @@ license = "Apache-2.0"
 
 preferred_target = "js"
 
-description = "Internal template check tool: reads xlsx with mbtexcel, recomputes with Cutoff, and writes reviewable reports"
+description = "MoonBit xlsx template checker: mbtexcel reads xlsx, Cutoff recomputes and explains stop points"
+
+readme = "README.md"
+
+repository = "https://github.com/shine-gengar/cutoff"
 
 import {
   "shine-gengar/cutoff@0.3.47",

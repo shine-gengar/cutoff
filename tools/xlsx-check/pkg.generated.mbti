@@ -1,10 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "shine-gengar/cutoff-xlsx-check"
+package "shine-gengar/xlsx-check"
 
 // Values
 
 // Errors
-type ToolError
 
 // Types and methods
 

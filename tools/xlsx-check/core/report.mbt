@@ -374,7 +374,7 @@ fn render_summary_json(a : Analysis) -> String {
   let issues = issue_count(a)
   let sb = StringBuilder(capacity=768)
   sb.write_string("{\n")
-  sb.write_string("  \"tool\": \"cutoff-xlsx-check\",\n")
+  sb.write_string("  \"tool\": \"shine-gengar/xlsx-check\",\n")
   sb.write_string(
     "  \"cutoff_version\": \"\{json_escape(a.cutoff_version)}\",\n",
   )
@@ -451,115 +451,7 @@ fn render_summary_json(a : Analysis) -> String {
 }
 
 ///|
-fn slash_path(s : String) -> String {
-  let sb = StringBuilder(capacity=s.length())
-  for c in s {
-    sb.write_char(if c == '\\' { '/' } else { c })
-  }
-  sb.to_string()
-}
-
-///|
-/// The directories that must exist for `dir`, in creation order. Pure path
-/// arithmetic: backslashes are normalized to `/`, a Windows drive component
-/// such as `D:` is kept as a prefix but not emitted as a directory to create,
-/// and Unix absolute paths keep their leading `/`.
-fn out_path_steps(dir : String) -> Array[String] {
-  let norm = slash_path(dir)
-  let parts : Array[String] = norm.split("/").collect().map(p => p.to_owned())
-  let steps : Array[String] = []
-  let mut built = if norm.has_prefix("/") { "/" } else { "" }
-  for part in parts {
-    if part.length() == 0 || part == "." {
-      continue
-    }
-    if built.length() == 0 {
-      built = part
-    } else if built == "/" {
-      built = built + part
-    } else {
-      built = built + "/" + part
-    }
-    if !built.has_suffix(":") {
-      steps.push(built)
-    }
-  }
-  steps
-}
-
-///|
-/// Creates `dir` and any missing parents. Empty, relative and Windows drive
-/// paths all work without relying on a shell.
-fn mkdir_p(dir : String) -> Unit raise ToolError {
-  if dir.length() == 0 {
-    raise Failure("--out 目录不能为空")
-  }
-  for built in out_path_steps(dir) {
-    if !@xfs.path_exists(built) {
-      @xfs.create_dir(built) catch {
-        e =>
-          raise Failure(
-            "创建输出目录失败：\{built}（\{@debug.to_string(e)}）",
-          )
-      }
-    } else {
-      let is_dir = @xfs.is_dir(built) catch { _ => false }
-      if !is_dir {
-        raise Failure("输出路径已存在但不是目录：\{built}")
-      }
-    }
-  }
-}
-
-///|
-fn write_text_file(path : String, content : String) -> Unit raise ToolError {
-  @xfs.write_string_to_file(path, content) catch {
-    e =>
-      raise Failure("写入文件失败：\{path}（\{@debug.to_string(e)}）")
-  }
-}
-
-///|
-fn write_outputs(
-  a : Analysis,
-  opts : Options,
-  out_dir : String,
-) -> Array[String] raise ToolError {
-  let out = slash_path(out_dir)
-  mkdir_p(out)
-  let files : Array[String] = [
-    "report.md", "cells.csv", "lint.csv", "errors.csv", "summary.json",
-  ]
-  let trace_opt : TraceInfo? = match a.edit {
-    Some(e) => Some(e.trace)
-    None => a.full_trace
-  }
-  if trace_opt is Some(_) {
-    files.push("trace.csv")
-  }
-  for s in a.slices {
-    files.push("slice_\{@cutoff.cell_name(s.col, s.row)}.csv")
-  }
-  write_text_file(out + "/cells.csv", render_cells_csv(a))
-  write_text_file(out + "/lint.csv", render_lint_csv(a))
-  write_text_file(out + "/errors.csv", render_errors_csv(a))
-  write_text_file(out + "/summary.json", render_summary_json(a))
-  match trace_opt {
-    Some(t) => write_text_file(out + "/trace.csv", t.csv)
-    None => ()
-  }
-  for s in a.slices {
-    write_text_file(
-      out + "/slice_\{@cutoff.cell_name(s.col, s.row)}.csv",
-      s.csv,
-    )
-  }
-  write_text_file(out + "/report.md", render_report(a, opts, files))
-  files
-}
-
-///|
-fn usage_text() -> String {
+pub fn usage_text() -> String {
   let text =
     #|用法：moon run --target js . -- <模板.xlsx> [选项]
     #|

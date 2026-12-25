@@ -88,14 +88,11 @@ test "load reads cells, names and Excel spellings from xlsx bytes" {
 test "analyze reports lint, errors, slices and an explained edit" {
   let prep = load_workbook_bytes(make_test_workbook(), None)
   let opts = Options::{
-    input: "memory.xlsx",
-    sheet: None,
     edits: [Edit::{ col: 0, row: 0, raw: "150", text: "150", }],
     slices: [(3, 0)],
     want_trace: true,
     out_dir: None,
     soft: false,
-    help: false,
   }
   let a = analyze_prepared(opts, "memory.xlsx", prep)
   // E2 is a correct fill copy with `$A$1`; Cutoff's naive shift flags it, the
@@ -148,33 +145,6 @@ test "analyze reports lint, errors, slices and an explained edit" {
 }
 
 ///|
-test "parse_options accepts flags and rejects unknown options" {
-  let args : Array[String] = [
-    "template.xlsx", "--sheet=Sheet2", "--edit", "B1==$A$1*2", "--slice", "$D$1",
-    "--trace", "--soft", "--out", "out-dir",
-  ]
-  let opts = parse_options(args[:])
-  assert_eq(opts.input, "template.xlsx")
-  assert_eq(opts.sheet, Some("Sheet2"))
-  assert_eq(opts.edits.length(), 1)
-  assert_eq(opts.edits[0].raw, "=$A$1*2")
-  assert_eq(opts.edits[0].text, "=A1*2")
-  assert_eq(opts.slices.length(), 1)
-  assert_eq(opts.slices[0], (3, 0))
-  assert_true(opts.want_trace)
-  assert_true(opts.soft)
-  assert_eq(opts.out_dir, Some("out-dir"))
-  let failed = try {
-    let bad_args : Array[String] = ["template.xlsx", "--nope"]
-    ignore(parse_options(bad_args[:]))
-    false
-  } catch {
-    Failure(_) => true
-  }
-  assert_true(failed)
-}
-
-///|
 test "shared formulas translate and array formulas are flagged unsupported" {
   let wb = @mbtexcel.new_workbook()
   let ws = wb.add_sheet("Sheet1")
@@ -200,14 +170,11 @@ test "shared formulas translate and array formulas are flagged unsupported" {
   assert_true(prep.info.unsupported[0].contains("数组公式"))
   assert_true(prep.info.unsupported[0].contains("C1:D1"))
   let opts = Options::{
-    input: "memory.xlsx",
-    sheet: None,
     edits: [],
     slices: [],
     want_trace: false,
     out_dir: None,
     soft: false,
-    help: false,
   }
   let a = analyze_prepared(opts, "memory.xlsx", prep)
   assert_eq(issue_count(a), 1)
@@ -242,14 +209,11 @@ test "cross-sheet references get a clear diagnostic and not string literals" {
   ws.set_cell_formula("A2", "IF(1=1,\"a!b\",\"x\")", value="a!b")
   let prep = load_workbook_bytes(@mbtexcel.write(wb), None)
   let opts = Options::{
-    input: "memory.xlsx",
-    sheet: None,
     edits: [],
     slices: [],
     want_trace: false,
     out_dir: None,
     soft: false,
-    help: false,
   }
   let a = analyze_prepared(opts, "memory.xlsx", prep)
   assert_eq(a.errors.length(), 1)
@@ -267,39 +231,6 @@ test "cross-sheet references get a clear diagnostic and not string literals" {
 }
 
 ///|
-test "Windows-style output paths normalize and write reports" {
-  assert_eq(slash_path("a\\b\\c"), "a/b/c")
-  assert_eq(out_path_steps("D:\\work\\out"), ["D:/work", "D:/work/out"])
-  assert_eq(out_path_steps("out\\nested"), ["out", "out/nested"])
-  assert_eq(out_path_steps("/tmp/xlsx-out"), ["/tmp", "/tmp/xlsx-out"])
-  let prep = load_workbook_bytes(make_test_workbook(), None)
-  let opts = Options::{
-    input: "memory.xlsx",
-    sheet: None,
-    edits: [],
-    slices: [],
-    want_trace: false,
-    out_dir: None,
-    soft: false,
-    help: false,
-  }
-  let a = analyze_prepared(opts, "memory.xlsx", prep)
-  let out = "_build\\xlsx-check-test-out\\nested"
-  let files = write_outputs(a, opts, out)
-  assert_true(files.contains("report.md"))
-  assert_true(files.contains("summary.json"))
-  assert_true(@xfs.path_exists("_build/xlsx-check-test-out/nested/report.md"))
-  assert_true(
-    @xfs.path_exists("_build/xlsx-check-test-out/nested/summary.json"),
-  )
-  assert_true(
-    @xfs.read_file_to_string("_build/xlsx-check-test-out/nested/summary.json").contains(
-      "\"status\": \"fail\"",
-    ),
-  )
-}
-
-///|
 test "realistic budget template passes with shared formulas, name, date and merge" {
   let fixture_path = if @xfs.path_exists("fixtures/budget-template.xlsx") {
     "fixtures/budget-template.xlsx"
@@ -309,14 +240,11 @@ test "realistic budget template passes with shared formulas, name, date and merg
   let bytes = @xfs.read_file(fixture_path)
   let prep = load_workbook_bytes(bytes, None)
   let opts = Options::{
-    input: fixture_path,
-    sheet: None,
     edits: [],
     slices: [(4, 6)],
     want_trace: false,
     out_dir: None,
     soft: false,
-    help: false,
   }
   let a = analyze_prepared(opts, "fixtures/budget-template.xlsx", prep)
   assert_eq(a.load.sheet, "预算表")

@@ -1,7 +1,7 @@
 ///|
 /// A user-facing tool failure (bad arguments, unreadable workbook, I/O error).
 /// Usage/IO failures exit 2; template health issues exit 1 unless `--soft`.
-suberror ToolError {
+pub(all) suberror ToolError {
   Failure(String)
 }
 
@@ -18,14 +18,11 @@ priv struct Edit {
 ///|
 /// Parsed command line.
 priv struct Options {
-  input : String
-  sheet : String?
   edits : Array[Edit]
   slices : Array[(Int32, Int32)]
   want_trace : Bool
   out_dir : String?
   soft : Bool
-  help : Bool
 }
 
 ///|

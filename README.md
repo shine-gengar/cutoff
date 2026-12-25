@@ -2,6 +2,8 @@
 
 简体中文 | [English](README.en.md) · [评委验收页](https://shine-gengar.github.io/cutoff/judge.html) · [60 秒演示脚本](docs/demo-script.md)
 
+> **成品入口：[xlsx 模板体检（纯前端）](https://shine-gengar.github.io/cutoff/xlsx-check.html)** —— 把 `.xlsx` 拖进浏览器就能体检：lint / 解析错误 / 错误值 / 环、Cutoff 全量 + 增量重算与传播停点；文件不上传。独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（CLI + GitHub Action + 浏览器 bundle，源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)）。真实预算模板通过；9 项问题样例逐格可查。
+
 Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「改一个格子之后，**重算了哪些、跳过了哪些、为什么在某一格停下**」。
 
 用 MoonBit 写的表格计算引擎，以及一个也用 MoonBit 写的可视化页面。引擎是增量重算库：改一格只重算受影响的格子，某格算出来和原来一样就停在那儿；页面把这次传播画出来，每一格都带原因（触发 / 输入变化 / cutoff 跳过 / 环）。默认打开的「Cutoff 链」就是这件事最短的演示：改 A1，重算 2 格、跳过 10 格。
@@ -16,13 +18,13 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 **3 分钟网页版验收路径**：[`web/judge.html`](https://shine-gengar.github.io/cutoff/judge.html)（线上 `/judge.html`；自动演示脚本 `scripts/judge-demo.mjs`、口播稿 [`docs/demo-script.md`](docs/demo-script.md)）。
 
-**三层分工，一句话**：`buguoshixc/mooncalc` 管算得对不对（函数覆盖与 Excel 真值），`mhlagent/sheetsentry` 管把切片切出来复核，`cutoff` 管算哪些、按什么顺序、为什么停。本项目明确**不追函数数量、不做 xlsx、不做缓存聚合**——边界与「明确没做」的清单在 [`docs/scope.md`](docs/scope.md)。
+**三层分工，一句话**：`buguoshixc/mooncalc` 管算得对不对（函数覆盖与 Excel 真值），`mhlagent/sheetsentry` 管把切片切出来复核，`cutoff` 管算哪些、按什么顺序、为什么停。本项目明确**不追函数数量、内核不做 xlsx、不做缓存聚合**——边界与「明确没做」的清单在 [`docs/scope.md`](docs/scope.md)。
 
 | 官网验收标准 | 证据（点开 / 跑一下就能核） |
 | --- | --- |
 | **MoonBit 为主** | 引擎 `cutoff/*.mbt`、控制台 `webui/*.mbt`、命令行 `cmd/cutoff` 与 MoonBit 示例 `examples/recalc` 都是 MoonBit（`scripts/` 下的构建/验证脚本是 Node/Python）；`moon test --target wasm-gc cutoff` 127 条；页面产物 `web/vendor/*.mjs` 由 `moon build --target js --release` 生成（`scripts/build-web.mjs`）。 |
 | **仓库公开** | 本仓库（Apache-2.0），提交自 2026-11-28 连续；每个改动走 Issue → 分支 → PR → 自审合并（如 Issue #15 / PR #16），CI 记录在 Actions。 |
-| **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.47，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）。 |
+| **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.47，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）；纯前端 [xlsx 模板体检](https://shine-gengar.github.io/cutoff/xlsx-check.html)（独立包 `shine-gengar/xlsx-check`，CLI / GitHub Action）。 |
 | **工作有效（本期实质新增）** | 0.1.0 → 0.3.47 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 47 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
 | **开源合规** | Apache-2.0（[`LICENSE`](LICENSE)）；打包产物内含 MoonBit core，随附 [`NOTICE`](NOTICE) 与 `web/NOTICE.txt`、`web/LICENSE.txt`；未移植第三方代码，early cutoff / DFS 染色的参考思想注明在源文件与 [`docs/adr/`](docs/adr/)。 |
 | **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
@@ -191,23 +193,26 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 ![10 万格](https://shine-gengar.github.io/cutoff/grid.png)
 
-## 模板体检工具（`tools/xlsx-check/`）
+## xlsx 模板体检（独立包 `shine-gengar/xlsx-check`）
 
-引擎本身不做 xlsx I/O；仓库里另有一个独立的内部工具，把「模板体检 + 可解释重算」串起来：用 `moonbitlang/mbtexcel` 读 `.xlsx`、交给 Cutoff 重算，输出 lint（断行公式/出表引用/空命名区间/未用名称）、错误值及来源/环、`--edit` 的增量 trace 与 `--slice` 的依赖闭包。它有独立的 `moon.mod`，不在发布包依赖图里（`tools/` 已加入 `.moonignore`）。
+引擎本身不做 xlsx I/O；**xlsx 模板体检是一个独立作品**：独立包 `shine-gengar/xlsx-check`（独立 `moon.mod`，依赖 `mbtexcel` + 已发布的 Cutoff），不在引擎发布包依赖图里（根 `.moonignore` 排除 `tools/`）。它把「读真 xlsx → Cutoff 全量/增量重算 → 体检与解释传播停点」做成三种入口：
+
+- **纯前端网页版**：<https://shine-gengar.github.io/cutoff/xlsx-check.html> —— 把 `.xlsx` 拖进浏览器，本地完成解析与重算，输出概览、报告与 CSV/JSON 下载，文件不上传；
+- **CLI**（`tools/xlsx-check/`）：输出 `report.md`、`cells.csv`、`lint.csv`、`errors.csv`、`summary.json`、`trace.csv` 与 `slice_<CELL>.csv`，退出码 0 通过 / 1 体检发现问题 / 2 用法或读取失败；
+- **复合 GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`，输入 `xlsx` / `args` / `out` / `soft`，输出 `report` / `summary`。
+
+真实模板案例：`fixtures/budget-template.xlsx`（2 工作表、47 单元格、共享公式、命名区间、日期样式、合并单元格）**通过（0 问题）**；`fixtures/sample.xlsx` 检出 **9 项问题**（4 lint + 1 解析错误 + 4 错误值/环），加 `--edit A1=150 --trace --slice D1` 展示增量重算（`recomputed=9 / skipped=1`）与传播停在 `B1`。
 
 ```bash
 cd tools/xlsx-check
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
-# 退出码：0 通过 / 1 体检发现问题 / 2 用法或读取失败；--soft 可把 1 改回 0
 ```
 
-也可以作为 GitHub Action 直接复用：`uses: shine-gengar/cutoff/tools/xlsx-check@main`，传入 `xlsx`、可选的 `args`（如 `--edit A1=150 --trace --slice D1`）与 `out`，输出 `report` / `summary` 路径。
-
-工具细节、xlsx 公式到 Cutoff 的方言归一化（`$A$1`、小写坐标、命名区间、共享公式、数组公式/数据表检测、日期显示与边界）见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
+细节、方言归一化（`$A$1`、小写坐标、命名区间、共享公式、数组公式/数据表检测、日期显示与边界）见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
 
 ## 没做的
 
-不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端——窄屏会自动减少可见列数（最少 4 列），但这不是一个移动端产品。xlsx 读取只在独立的 [`tools/xlsx-check`](tools/xlsx-check/README.md) 内部工具里（通过 `mbtexcel`），不属于已发布的引擎包。
+不做协同编辑、xlsx 导入导出、图表、条件格式、迭代计算、移动端——窄屏会自动减少可见列数（最少 4 列），但这不是一个移动端产品。xlsx 读取不在内核里，而在独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)，通过 `mbtexcel`）里，不属于已发布的引擎包。
 
 公式语言是个子集：四则、比较、字符串、`A1:B3` 区间，42 个函数（SUM、AVERAGE、MIN、MAX、COUNT、COUNTA、SUMIF、SUMIFS、COUNTIF、COUNTIFS、AVERAGEIF、PRODUCT、MEDIAN、IF、IFERROR、AND、OR、NOT、ISERROR、ISBLANK、ISNUMBER、ISTEXT、ABS、ROUND、ROUNDUP、ROUNDDOWN、TRUNC、INT、MOD、POWER、SQRT、CHOOSE、FIND、SUBSTITUTE、LEN、LEFT、RIGHT、MID、UPPER、LOWER、TRIM、CONCAT；`AVG` 是 `AVERAGE` 的别名）。三条语义约定写下来而不是让人猜：`SUMIF`/`COUNTIF` 的判据只在同一类型里比较，异类型的格只满足 `<>`；`""` 数空格、`0` 数零；文本函数只转 ASCII，`LEN`/`LEFT`/`MID` 按 UTF-16 码元计数。`^` 的指数限定为整数且不超过 64（`POWER` 走同一条路径，限制一样）；`ROUND` 走 IEEE-754，`ROUND(2.345,2)` 得 2.34 而不是 2.35，这是浮点表示决定的，测试里用的都是能精确表示的输入。
 
@@ -234,11 +239,11 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
 │   ├── csv.mbt          CSV 导入导出
 │   └── *_wbtest.mbt     测试
 ├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
-├── web/                 页面产物：index.html、interop.html、disagreements.html、judge.html、style.css、vendor/*.mjs
+├── web/                 页面产物：index.html、interop.html、disagreements.html、judge.html、xlsx-check.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）与 Node 消费者（node）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告
-├── tools/xlsx-check/    内部工具：mbtexcel 读 xlsx → Cutoff 体检 + 可解释重算（独立模块，不进发布包）
-├── scripts/             build-web / serve / bench / bench-gate
+├── tools/xlsx-check/    独立包 shine-gengar/xlsx-check：mbtexcel 读 xlsx → Cutoff 体检/切片/trace（不进发布包）
+├── scripts/             build-web / build-xlsx-web / serve / bench / bench-gate
 ├── interop/             跟 mooncalc 对拍的模板（不进发布包，见 docs/interop.md）
 └── docs/                截图、设计说明、决策记录（adr/）、对比、本期范围、对拍结果、检查记录
 ```
