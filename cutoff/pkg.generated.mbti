@@ -182,6 +182,7 @@ pub enum ErrKind {
   EName
   EType
   EValue
+  ENa
 }
 
 pub struct ErrorSource {
