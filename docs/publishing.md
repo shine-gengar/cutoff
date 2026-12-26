@@ -23,6 +23,8 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.1` 已发布（2026-12）**：依赖 `shine-gengar/cutoff@0.3.48`（`INDEX`/`MATCH` 与 `#N/A`）；把全部工作表铺成一张虚拟 Cutoff 表以真正求值跨表引用/范围/命名区间与跨表环，新增 `--all-sheets` 合并报告与多工作表 fixture。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 26 个文件，解包后 `moon check` 通过。
 
+**独立模块 `shine-gengar/xlsx-check@0.1.2` 已发布（2026-12）**：面向消费者的修补——文首写明仅支持 js 后端（`mbtexcel` 只支持 js，`supported_targets = "+js"` 保留并说明 wasm-gc 不可用）、README 库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`、新增 CI 实测的 `examples/consumer/` 与不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs`（复用网页 bundle；根 `.moonignore` 排除 `bin/` 与 `package.json`）；依赖 `shine-gengar/cutoff@0.3.49`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（含 `examples/consumer/`），解包后 `moon check` 通过。
+
 ## 名字和版本
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
@@ -43,7 +45,7 @@ moon publish
 mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
 cp consumer/{main.mbt.in,moon.pkg.in,moon.mod.in} .   # 换成 main.mbt / moon.pkg / moon.mod
 moon add shine-gengar/cutoff
-moon run --target wasm-gc .        # consumer ok · cutoff 0.3.47
+moon run --target wasm-gc .        # consumer ok · cutoff 0.3.49
 ```
 
 CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么快**。一位外部使用者删掉缓存后量了六次：**29–448 秒**（取决于到 GitHub 的链路），`moon run --target wasm-gc .` 4 秒——而且那几分钟里 `moon add` 一行输出都没有，只在结束时空降两行。README 的「作为库使用」那句因此加了提醒，见 [`docs/adoption.md`](adoption.md)。

@@ -10,7 +10,7 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 **改了什么**
 
-- **xlsx-check 0.1.2（面向消费者的六处修补）**：文首明确 **仅支持 js 后端**（`mbtexcel` 只支持 js，`supported_targets = "+js"` 保留，`moon check --target wasm-gc` 会报依赖图不支持；引擎仍双后端）；工具 README 的库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`，新增 `examples/consumer/` 完整示例包（CI 构建并运行）；新增不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs` + 根 `package.json`（复用 `web/vendor/xlsx-check.mjs`，支持重复 `--edit`/`--slice`，Ubuntu/Windows CI 实测）；根中英文 README、`web/xlsx-check.html` 同步库用法、js 后端边界与 Node CLI，修复评委页遗留的 `v0.3.48` 徽标 → `v0.3.49`；工具 pin 升到 Cutoff `0.3.49`、版本 `0.1.2`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`），根 `.moonignore` 排除 `bin/` 与 `package.json`。
+- **xlsx-check 0.1.2（面向消费者的六处修补）**：文首明确 **仅支持 js 后端**（`mbtexcel` 只支持 js，`supported_targets = "+js"` 保留，`moon check --target wasm-gc` 会报依赖图不支持；引擎仍双后端）；工具 README 的库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`，新增 `examples/consumer/` 完整示例包（CI 构建并运行）；新增不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs` + 根 `package.json`（复用 `web/vendor/xlsx-check.mjs`，支持重复 `--edit`/`--slice`，Ubuntu/Windows CI 实测）；根中英文 README、`web/xlsx-check.html` 同步库用法、js 后端边界与 Node CLI，修复评委页遗留的 `v0.3.48` 徽标 → `v0.3.49`；工具 pin 升到 Cutoff `0.3.49`、版本 `0.1.2`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`），根 `.moonignore` 排除 `bin/` 与 `package.json`。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.2`，`moon publish` 200 OK，29 个文件含 `examples/consumer/`，解包后 `moon check` 通过）。
 
 **为什么**
 
