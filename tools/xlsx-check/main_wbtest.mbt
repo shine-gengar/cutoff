@@ -7,6 +7,10 @@ test "parse_options collects raw specs and rejects unknown options" {
   let opts = parse_options(args[:])
   assert_eq(opts.input, "template.xlsx")
   assert_eq(opts.sheet, Some("Sheet2"))
+  assert_false(opts.all_sheets)
+  let all_args : Array[String] = ["template.xlsx", "--all-sheets"]
+  let all_opts = parse_options(all_args[:])
+  assert_true(all_opts.all_sheets)
   assert_eq(opts.edits.length(), 1)
   assert_eq(opts.edits[0], "B1==$A$1*2")
   assert_eq(opts.slices.length(), 1)
@@ -38,6 +42,7 @@ test "Windows-style output paths normalize and write reports" {
   let bytes = @xfs.read_file(fixture)
   let opts = @core.CheckOptions::{
     sheet: None,
+    all_sheets: false,
     edits: [],
     slices: [],
     want_trace: false,

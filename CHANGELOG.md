@@ -6,6 +6,20 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 > **版本说明（2026-12）**：`0.3.17`–`0.3.48` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
+## [Unreleased]
+
+**改了什么**
+
+- **xlsx-check 0.1.1（独立包，多工作表 + INDEX/MATCH）**：`tools/xlsx-check` 把全部工作表按列偏移铺成一张虚拟 Cutoff 表（`Sheet2!A1`、`'My Sheet'!B2:C3`、跨表范围、工作簿级/工作表局部命名区间与跨表环都真正求值），错误来源/环/切片/trace 映射回 `Sheet!A1` 标签；新增 `--all-sheets`（CLI / `CheckOptions.all_sheets` / 浏览器「检查全部工作表」复选框）合并报告、CSV 多一列 `sheet`、`summary.json` 带 `sheets` 数组；新增多工作表 fixture `multisheet-template.xlsx`（3 表、15 单元格，跨表 + `INDEX`/`MATCH` 通过）；测试 8 → 10 条、浏览器冒烟 11 → 14 条；工具 pin 同步到 Cutoff `0.3.48`、版本 0.1.1；浏览器 bundle 重打（source hash `1df0e6c93affcfb1`），根 README/评委页补上多工作表与 `INDEX`/`MATCH` 案例。
+
+**为什么**
+
+- 外部维护者（t-ujiie-g/yxl#142）指出工作簿常见 `INDEX`/`MATCH` 与跨多个工作表：引擎侧在 0.3.48 补上 `INDEX`/`MATCH`/`#N/A`，独立包侧在 0.1.1 补上真正求值的跨表引用、全工作表模式与多表样例；默认仍只报告活动工作表以保持旧输出与脚本稳定。
+
+**代价 / 边界**
+
+- 多工作表合并后的虚拟网格仍受 Cutoff 262144 格上限约束（超出时提示 `--sheet` 分表检查）；`--all-sheets` 暂不能与 `--edit`/`--slice`/`--trace` 同用；外部工作簿引用（`[Book.xlsx]...`）、数组公式/数据表仍不展开；未实现的函数按 `#NAME?`。引擎包、公开 API 与 129 条引擎测试不变。
+
 ## [0.3.48] - 2026-12
 
 **改了什么**

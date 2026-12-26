@@ -4,6 +4,7 @@
 priv struct CliOptions {
   input : String
   sheet : String?
+  all_sheets : Bool
   edits : Array[String]
   slices : Array[String]
   want_trace : Bool
@@ -23,6 +24,7 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
   let slices : Array[String] = []
   let mut input = ""
   let mut sheet : String? = None
+  let mut all_sheets = false
   let mut want_trace = false
   let mut out_dir : String? = None
   let mut soft = false
@@ -33,6 +35,8 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
     let arg = args[i]
     if arg == "--help" || arg == "-h" {
       help = true
+    } else if arg == "--all-sheets" {
+      all_sheets = true
     } else if arg == "--trace" {
       want_trace = true
     } else if arg == "--soft" {
@@ -92,7 +96,17 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
       "缺少 xlsx 文件。\n" + @core.usage_text(),
     )
   }
-  CliOptions::{ input, sheet, edits, slices, want_trace, out_dir, soft, help, }
+  CliOptions::{
+    input,
+    sheet,
+    all_sheets,
+    edits,
+    slices,
+    want_trace,
+    out_dir,
+    soft,
+    help,
+  }
 }
 
 ///|
@@ -123,6 +137,7 @@ fn run() -> Int32 {
   }
   let core_opts = @core.CheckOptions::{
     sheet: opts.sheet,
+    all_sheets: opts.all_sheets,
     edits: opts.edits,
     slices: opts.slices,
     want_trace: opts.want_trace,

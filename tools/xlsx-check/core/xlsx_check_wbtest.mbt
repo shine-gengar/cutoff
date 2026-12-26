@@ -52,7 +52,7 @@ test "normalize Excel dialect strips anchors and preserves strings/functions" {
 ///|
 test "load reads cells, names and Excel spellings from xlsx bytes" {
   let prep = load_workbook_bytes(make_test_workbook(), None)
-  let info = prep.info
+  let info = prep.blocks[prep.selected].info
   assert_eq(info.sheet, "Sheet1")
   assert_eq(info.sheet_names.length(), 2)
   assert_eq(info.formulas, 14)
@@ -164,11 +164,13 @@ test "shared formulas translate and array formulas are flagged unsupported" {
     value="",
   )
   let prep = load_workbook_bytes(@mbtexcel.write(wb), None)
-  assert_eq(prep.info.formulas, 3)
-  assert_eq(prep.info.literals, 3)
-  assert_eq(prep.info.unsupported.length(), 1)
-  assert_true(prep.info.unsupported[0].contains("数组公式"))
-  assert_true(prep.info.unsupported[0].contains("C1:D1"))
+  assert_eq(prep.blocks[prep.selected].info.formulas, 3)
+  assert_eq(prep.blocks[prep.selected].info.literals, 3)
+  assert_eq(prep.blocks[prep.selected].info.unsupported.length(), 1)
+  assert_true(
+    prep.blocks[prep.selected].info.unsupported[0].contains("数组公式"),
+  )
+  assert_true(prep.blocks[prep.selected].info.unsupported[0].contains("C1:D1"))
   let opts = Options::{
     edits: [],
     slices: [],
@@ -201,12 +203,15 @@ test "shared formulas translate and array formulas are flagged unsupported" {
 }
 
 ///|
-test "cross-sheet references get a clear diagnostic and not string literals" {
+test "cross-sheet references evaluate and unknown sheets stay diagnosed" {
   let wb = @mbtexcel.new_workbook()
   let ws = wb.add_sheet("Sheet1")
-  ignore(wb.add_sheet("Sheet2"))
-  ws.set_cell_formula("A1", "Sheet2!A1", value="0")
+  let ws2 = wb.add_sheet("Sheet2")
+  ws2.set_cell_value("A1", @xlsx.CellValue::Numeric(7.0))
+  ws2.set_cell_formula("A2", "A1*2", value="14")
+  ws.set_cell_formula("A1", "Sheet2!A1+Sheet2!A2", value="21")
   ws.set_cell_formula("A2", "IF(1=1,\"a!b\",\"x\")", value="a!b")
+  ws.set_cell_formula("A3", "Missing!A1", value="0")
   let prep = load_workbook_bytes(@mbtexcel.write(wb), None)
   let opts = Options::{
     edits: [],
@@ -217,17 +222,99 @@ test "cross-sheet references get a clear diagnostic and not string literals" {
   }
   let a = analyze_prepared(opts, "memory.xlsx", prep)
   assert_eq(a.errors.length(), 1)
-  assert_true(a.errors[0].detail.contains("跨表"))
+  assert_true(a.errors[0].detail.contains("不存在的工作表"))
+  match find_cell_result(a, 0, 0) {
+    Some(c) => assert_eq(c.value, "21")
+    None => fail("A1 missing")
+  }
   match find_cell_result(a, 0, 1) {
     Some(c) => assert_eq(c.value, "a!b")
     None => fail("A2 missing")
   }
-  assert_true(has_cross_sheet_ref("=Sheet2!A1"))
-  assert_true(has_cross_sheet_ref("='My Sheet'!$A$1"))
-  assert_true(has_cross_sheet_ref("=[Book.xlsx]Sheet1!A1"))
-  assert_false(has_cross_sheet_ref("=\"Sheet2!A1\""))
-  assert_false(has_cross_sheet_ref("=#REF!"))
-  assert_false(has_cross_sheet_ref("=IF(A1>0,1,0)"))
+  assert_true(cross_sheet_problem("=Sheet2!A1", ["Sheet1", "Sheet2"]) is None)
+  match cross_sheet_problem("='My Sheet'!$A$1", ["Sheet1", "Sheet2"]) {
+    Some(msg) => assert_true(msg.contains("不存在的工作表"))
+    None => fail("quoted missing sheet not diagnosed")
+  }
+  match cross_sheet_problem("=[Book.xlsx]Sheet1!A1", ["Sheet1"]) {
+    Some(msg) => assert_true(msg.contains("外部工作簿"))
+    None => fail("external workbook not diagnosed")
+  }
+  assert_true(cross_sheet_problem("=\"Sheet2!A1\"", ["Sheet1"]) is None)
+  assert_true(cross_sheet_problem("=#REF!", ["Sheet1"]) is None)
+  assert_true(cross_sheet_problem("=IF(A1>0,1,0)", ["Sheet1"]) is None)
+}
+
+///|
+test "multi-sheet workbooks resolve cross-sheet refs, names and cycles" {
+  let wb = @mbtexcel.new_workbook()
+  let input = wb.add_sheet("Input")
+  let report = wb.add_sheet("Report")
+  input.set_cell_value("A1", @xlsx.CellValue::Numeric(10.0))
+  input.set_cell_value("A2", @xlsx.CellValue::Numeric(20.0))
+  input.set_cell_formula("B1", "SUM(A1:A2)", value="30")
+  wb.set_defined_name(@xlsx.DefinedName::new("Total", "Input!$B$1"))
+  report.set_cell_formula("A1", "Input!B1*2", value="60")
+  report.set_cell_formula(
+    "A2",
+    "INDEX(Input!A1:A2,MATCH(20,Input!A1:A2,0))",
+    value="20",
+  )
+  report.set_cell_formula("A3", "SUM(Total)", value="30")
+  report.set_cell_formula("B1", "Input!C1+1", value="0")
+  input.set_cell_formula("C1", "Report!B1+1", value="0")
+  let bytes = @mbtexcel.write(wb)
+  let prep = load_workbook_bytes(bytes, Some("Report"))
+  assert_eq(prep.blocks.length(), 2)
+  let opts = Options::{
+    edits: [],
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: false,
+  }
+  let a = analyze_prepared(opts, "memory.xlsx", prep)
+  match find_cell_result(a, 0, 0) {
+    Some(c) => assert_eq(c.value, "60")
+    None => fail("Report A1 missing")
+  }
+  match find_cell_result(a, 0, 1) {
+    Some(c) => assert_eq(c.value, "20")
+    None => fail("Report A2 missing")
+  }
+  match find_cell_result(a, 0, 2) {
+    Some(c) => assert_eq(c.value, "30")
+    None => fail("Report A3 missing")
+  }
+  // The cycle spans two sheets: Report!B1 -> Input!C1 -> Report!B1.
+  let mut found_cycle = false
+  for e in a.errors {
+    if e.col == 1 && e.row == 0 && e.kind == "cycle" {
+      found_cycle = true
+      assert_true(e.detail.contains("Input!C1"), msg=e.detail)
+    }
+  }
+  assert_true(found_cycle, msg="cross-sheet cycle missing")
+  assert_true(a.load.names[0].status == "已载入")
+  // --all-sheets aggregates both sheets and adds a sheet column to CSVs.
+  let all_opts = CheckOptions::{
+    sheet: None,
+    all_sheets: true,
+    edits: [],
+    slices: [],
+    want_trace: false,
+    has_out: false,
+    soft: true,
+  }
+  let all = check_bytes(bytes, "memory.xlsx", all_opts)
+  assert_true(all.summary.contains("\"mode\": \"all-sheets\""))
+  assert_true(all.summary.contains("\"sheet\": \"Input\""))
+  assert_true(all.summary.contains("\"sheet\": \"Report\""))
+  assert_true(all.cells_csv.has_prefix("sheet,cell,kind,"))
+  assert_true(all.cells_csv.contains("Report,A1,"))
+  assert_true(all.report.contains("工作表汇总"))
+  assert_true(all.report.contains("工作表：Report"))
+  assert_true(all.report.contains("工作表：Input"))
 }
 
 ///|
@@ -280,4 +367,61 @@ test "realistic budget template passes with shared formulas, name, date and merg
   let report = render_report(a, opts, [])
   assert_true(report.contains("**通过**"))
   assert_true(report.contains("未发现 lint 问题"))
+}
+
+///|
+test "multi-sheet fixture passes with cross-sheet INDEX/MATCH values" {
+  let fixture_path = if @xfs.path_exists("fixtures/multisheet-template.xlsx") {
+    "fixtures/multisheet-template.xlsx"
+  } else {
+    "tools/xlsx-check/fixtures/multisheet-template.xlsx"
+  }
+  let bytes = @xfs.read_file(fixture_path)
+  let prep = load_workbook_bytes(bytes, Some("Summary"))
+  let opts = Options::{
+    edits: [],
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: false,
+  }
+  let a = analyze_prepared(opts, "fixtures/multisheet-template.xlsx", prep)
+  assert_eq(issue_count(a), 0)
+  let expected : Array[(Int32, Int32, String)] = [
+    (0, 0, "120"),
+    (1, 0, "60"),
+    (2, 0, "20"),
+    (3, 0, "safe"),
+    (4, 0, "30"),
+    (5, 0, "60"),
+    (6, 0, "2"),
+    (7, 0, "20"),
+  ]
+  for item in expected {
+    match find_cell_result(a, item.0, item.1) {
+      Some(c) => assert_eq(c.value, item.2)
+      None => fail("Summary cell missing: \{item.0}, \{item.1}")
+    }
+  }
+  let all_opts = CheckOptions::{
+    sheet: None,
+    all_sheets: true,
+    edits: [],
+    slices: [],
+    want_trace: false,
+    has_out: false,
+    soft: true,
+  }
+  let all = check_bytes(bytes, "fixtures/multisheet-template.xlsx", all_opts)
+  assert_eq(all.status, "pass")
+  assert_eq(all.issues, 0)
+  assert_true(all.summary.contains("\"sheet_count\": 3"))
+  assert_true(all.summary.contains("\"sheet\": \"Inputs\""))
+  assert_true(all.summary.contains("\"sheet\": \"Summary\""))
+  assert_true(all.summary.contains("\"sheet\": \"Notes\""))
+  assert_true(
+    all.report.contains("# xlsx 模板体检报告（全部 3 个工作表）"),
+  )
+  assert_true(all.report.contains("工作表汇总"))
+  assert_true(all.report.contains("工作表：Summary"))
 }

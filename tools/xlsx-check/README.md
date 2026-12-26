@@ -2,13 +2,13 @@
 
 > **MoonBit 里能对一个 `.xlsx` 模板做体检、用 Cutoff 做全量/增量重算并解释传播停点的检查器。**
 
-English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads the workbook, Cutoff recomputes it, and the report explains lint findings, error cells, cycles, dependency slices and **where propagation stopped**. It runs as a pure-frontend web page (no upload), a CLI and a composite GitHub Action.
+English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads the workbook (all worksheets, cross-sheet references, `INDEX`/`MATCH`), Cutoff recomputes it, and the report explains lint findings, error cells, cycles, dependency slices and **where propagation stopped**. It runs as a pure-frontend web page (no upload), a CLI and a composite GitHub Action.
 
 - **纯前端网页版（拖入 xlsx → 报告，不上传）**：<https://shine-gengar.github.io/cutoff/xlsx-check.html>
-- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.0`，独立模块）
+- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.1`，独立模块）
 - **GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`
 
-它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.47`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
+它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.48`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
 
 ## 什么时候用它
 
@@ -23,15 +23,17 @@ English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads
 | --- | --- | --- |
 | [`fixtures/budget-template.xlsx`](fixtures/budget-template.xlsx) | 真实风格预算模板：2 个工作表（预算表 / 说明），8 × 9，47 个单元格（16 公式、31 字面量），共享公式 `E3:E7` / `F3:F7` / `B7:D7`，命名区间 预算总额，日期样式（`01-15-26`），合并单元格，`IFERROR`/`MAX`/`IF` | **通过**（0 问题，退出码 0）：8 条公式方言归一化；共享公式经 `SharedFormulaMaster::translate_to` 展开；命名区间已载入；日期显示在 `cells.csv` 的 `xlsx_display` 列 |
 | [`fixtures/sample.xlsx`](fixtures/sample.xlsx) | 故意做坏的问题样例：18 个单元格（14 公式 / 4 字面量），2 个工作表 | **9 项问题**（退出码 1）：4 条 lint（B2 / G2 / E3 / A4，其中 E3 带 `$A$1+B3` 期望，按 Excel 语义校正）、1 条解析错误（I1 `=SUM(`）、4 个错误值（F1 `#DIV/0!`、G1/G2 `#CYCLE!` 环 `G1 → G2`、H1 `#NAME?`）；加 `--edit A1=150 --trace` 后 `visited=10 / recomputed=9 / skipped=1 / changed=8`，trace 停在 `B1`（`stopped_by=B1`），`--slice D1` 得到 3 个单元格 |
+| [`fixtures/multisheet-template.xlsx`](fixtures/multisheet-template.xlsx) | 多工作表样例：3 个工作表（Inputs / Summary / Notes），15 个单元格；跨表引用 `Inputs!B1*2`、跨表范围 `COUNTIF(Inputs!A1:A3,">15")`、工作簿名称 `Prices`、工作表局部名称 `Inputs!InputTotal`、`INDEX(Inputs!A1:A3, MATCH(25, Inputs!A1:A3, 1))`、`IFERROR(1/0,"safe")` | **通过**（0 问题，退出码 0）：`--sheet Summary` 单表体检也解析跨表引用并得到 `120 / 60 / 20 / safe / 30 / 60 / 2 / 20`；`--all-sheets` 汇总 3 个工作表全部通过 |
 
-网页版 `web/xlsx-check.html` 内置这两个 fixture 的一键运行与逐项说明；也可以在网页里拖入自己的 `.xlsx`（文件只在浏览器本地处理）。
+网页版 `web/xlsx-check.html` 内置这三个 fixture 的一键运行与逐项说明；也可以在网页里拖入自己的 `.xlsx`（文件只在浏览器本地处理）。
 
 ## 纯前端网页版
 
 打开 <https://shine-gengar.github.io/cutoff/xlsx-check.html>，把 `.xlsx` 拖进页面即可：
 
 - 由 `web/vendor/xlsx-check.mjs` 在浏览器里解析并重算（MoonBit 编译产物，`mbtexcel` + Cutoff 核心 + 检查逻辑，无 Node 内置依赖）；
-- 可填工作表、what-if 编辑（如 `A1=150`）、依赖切片（如 `D1`）与 trace 开关；
+- 默认报告活动工作表（跨表引用始终求值）；可填工作表、what-if 编辑（如 `A1=150`）、依赖切片（如 `D1`）与 trace 开关；
+- 勾选「检查全部工作表」等价于 `--all-sheets`：一份报告汇总全部工作表（此时暂不支持编辑/切片/trace）；
 - 输出概览卡片、Markdown 报告，以及 `report.md` / `summary.json` / `cells.csv` / `lint.csv` / `errors.csv` / `trace.csv` / `slice_<CELL>.csv` 下载；
 - 文件不上传，只做内存体检，不修改原 `.xlsx`。
 
@@ -40,7 +42,7 @@ English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads
 ```bash
 node scripts/build-xlsx-web.mjs          # 编译 tools/xlsx-check/webui → web/vendor/xlsx-check.mjs
 node scripts/build-xlsx-web.mjs --check  # 校验产物与源码 source-hash 一致
-node scripts/xlsx-check-smoke.mjs        # 浏览器冒烟：预算模板通过、样例 9 项、文件输入、430px 布局
+node scripts/xlsx-check-smoke.mjs        # 浏览器冒烟：预算/样例/多工作表全部 3 表、文件输入、430px 布局
 ```
 
 ## CLI
@@ -49,6 +51,8 @@ node scripts/xlsx-check-smoke.mjs        # 浏览器冒烟：预算模板通过�
 cd tools/xlsx-check
 moon update
 moon run --target js . -- fixtures/budget-template.xlsx
+moon run --target js . -- fixtures/multisheet-template.xlsx --sheet Summary
+moon run --target js . -- fixtures/multisheet-template.xlsx --all-sheets
 moon run --target js . -- fixtures/sample.xlsx \
   --edit A1=150 --trace --slice D1 --out "$RUNNER_TEMP/xlsx-check-out"
 ```
@@ -59,6 +63,7 @@ moon run --target js . -- fixtures/sample.xlsx \
 // moon.pkg: import { "shine-gengar/xlsx-check/core" @xlsxcheck }
 let result = @xlsxcheck.check_bytes(bytes, "template.xlsx", @xlsxcheck.CheckOptions::{
   sheet: None,
+  all_sheets: false,
   edits: ["A1=150"],
   slices: ["D1"],
   want_trace: true,
@@ -75,9 +80,10 @@ let result = @xlsxcheck.check_bytes(bytes, "template.xlsx", @xlsxcheck.CheckOpti
 ```text
 用法：moon run --target js . -- <模板.xlsx> [选项]
 
-  --sheet <名称>     选择工作表（不指定时用活动工作表）
-  --edit A1=41       改一格做一次增量重算，可写公式：--edit B1==A1*2（可多次）
-  --slice D1         导出 D1 的依赖闭包（cell,text CSV，可多次）
+  --sheet <名称>     选择要报告的工作表（不指定时用活动工作表；跨表引用始终会求值）
+  --all-sheets       检查整个工作簿的所有工作表（合并报告；不能与 --edit/--slice/--trace 同用）
+  --edit A1=41       改当前表一格做一次增量重算，可写公式：--edit B1==A1*2（可多次）
+  --slice D1         导出当前表 D1 的依赖闭包（cell,text CSV，可多次；可跨表）
   --trace            在报告中展开逐格 trace（有 --edit 时总会在 --out 写 trace.csv）
   --out <目录>       写出 report.md、cells.csv、lint.csv、errors.csv、summary.json、
                      trace.csv（有编辑/trace 时）与 slice_<CELL>.csv
@@ -128,8 +134,9 @@ moon run --target js . -- 模板.xlsx --out report/ || rc=$?
 | `errors.csv` | `cell,value,kind,formula,source,detail`（解析错误详情/环路径） |
 | `trace.csv` | Cutoff 原样导出的 `cell,why,value,text,changed,stopped_by`（有 `--edit` 或 `--trace` 时） |
 | `slice_<CELL>.csv` | 每个 `--slice` 的依赖闭包 `cell,text`（最多 512 格，排序、可重载） |
-| `summary.json` | 机器可读摘要：尺寸、载入/公式/字面量数、全量计数、lint/错误/不支持特性数、edit/trace 摘要、切片、`issues`、`status: pass/fail` |
+| `summary.json` | 机器可读摘要：尺寸、载入/公式/字面量数、全量计数、lint/错误/不支持特性数、edit/trace 摘要、切片、`issues`、`status: pass/fail`；`--all-sheets` 时带 `mode: all-sheets` 与 `sheets` 数组 |
 
+`--all-sheets` 的 `cells.csv` / `lint.csv` / `errors.csv` 在首列多一个 `sheet`（单表模式列不变）。
 不指定 `--out` 时只把 Markdown 报告打到 stdout；`--trace` 的完整 trace 与 `--slice`
 的完整 CSV 会嵌在报告里。
 
@@ -140,10 +147,11 @@ moon run --target js . -- 模板.xlsx --out report/ || rc=$?
 - **`$` 绝对引用与大小写坐标**：Cutoff 公式语言不解析 `$A$1` / 小写 `a1`；工具在交给 Cutoff 前把它们归一化为 `A1`（求值结果不变）。原始公式与归一化公式都写进 `cells.csv` / `report.md`。
 - **填充模式 lint 修正**：Cutoff 的 `shift_formula` 把所有引用当作相对引用，带 `$` 的正确填充会被误报；工具按原始公式做 Excel 语义的 `shift_formula_excel` 重新核对这一条规则（`=$A$1+B2` 下拉到 `=$A$1+B3` 不报，真正的断行会给出带 `$` 的正确期望）。
 - **数组公式 / 数据表**：不展开成标量；检测到 `FormulaType::Array` / `DataTable` 时把整个区域跳过，在“不支持的特性”里列出并计入问题（退出码 1），避免把数组公式当成普通公式算出错误答案。
-- **命名区间**：读取工作簿级/当前表级定义名称，仅支持指向当前工作表单个单元格或 `A1:B2` 矩形的引用；其它工作表、内置 `_xlnm.*`、不支持的作用域/公式会列在“命名区间”表里标为跳过。名称若超过 Cutoff 的 32 字符/字符集/保留字限制也会标出原因。
+- **多工作表与跨表引用**：所有工作表按顺序排成一张虚拟 Cutoff 表（表与表之间隔一列空白），本地引用加上目标表的列偏移；`Sheet2!A1`、`'My Sheet'!B2:C3`、跨表命名区间与跨表环都真正求值；错误来源/环路径/切片/trace 会映射回 `Sheet!A1` 标签。外部工作簿引用（`[Book.xlsx]Sheet1!A1`）与不存在的工作表给出明确解析诊断。
+- **命名区间**：支持工作簿级与工作表局部定义名称，可指向任意工作表单个单元格或 `A1:B2` 矩形；同一名称在局部作用域优先于工作簿级；内置 `_xlnm.*`、外部/不存在工作表的引用与超过 Cutoff 32 字符/字符集/保留字限制的名称会列在“命名区间”表里标为跳过。
 - **字面量**：数字、布尔按类型写入；数字文本/布尔文本/以 `=` 开头的文本会包成 `="..."` 以保持文本语义（含双引号且必须包起来的极端情况会写入读入警告并跳过）；字符串单元格按文本保留，公式单元格忽略 xlsx 缓存值由 Cutoff 重算。数字单元格另存 `xlsx_display`（例如 Excel 日期样式渲染成 `01-15-26`），但 Cutoff 仍用原始数值计算。
-- **工作表尺寸**：取已用单元格、命名区间与公式中出现的最大坐标；总格数超过 Cutoff 引擎上限 262144（或单边 >65535）时报错退出 2，而不是悄悄截断。
-- **范围**：一次检查一个工作表（默认活动工作表）；其它工作表不检查并在报告里列出。Cutoff 当前公式语言是 42 个函数的子集：跨表引用（`Sheet2!A1`）会给出明确的“跨表/外部引用，本工具一次只重算一个工作表”解析诊断；`INDIRECT`/`VLOOKUP` 等未实现的函数按 `#NAME?` 报告，数组公式见上。
+- **工作表尺寸**：每张表取已用单元格、命名区间与公式中出现的最大坐标（含跨表引用）；合并后的虚拟表超过 Cutoff 引擎上限 262144（或单边 >65535）时报错退出 2，并提示用 `--sheet` 分表检查，而不是悄悄截断。
+- **范围**：默认只报告一个工作表（不加 `--sheet` 时为活动工作表），其它工作表作为跨表依赖载入；`--all-sheets` 汇总所有工作表（合并报告；CSV 多一列 `sheet`；暂不支持 `--edit`/`--slice`/`--trace`）。Cutoff 当前公式语言是 44 个函数的子集（含 `INDEX` / `MATCH`，新增第 8 类错误 `#N/A`）：`INDIRECT`/`VLOOKUP` 等未实现的函数按 `#NAME?` 报告，数组公式/数据表见上。
 
 ## 开发与测试
 
@@ -168,8 +176,8 @@ moon test --target js -p shine-gengar/xlsx-check/core
 rm moon.work
 ```
 
-- 测试 8 条：`core/xlsx_check_wbtest.mbt` 6 条（Excel 方言归一化/移位、从 xlsx 字节载入单元格/名称、完整分析/lint 修正/错误归因/trace/切片/CSV/JSON、共享公式与数组公式、跨表诊断、真实预算模板）与 `main_wbtest.mbt` 2 条（CLI 参数与 Windows 风格 `--out` 路径写出）。浏览器端另有 `scripts/xlsx-check-smoke.mjs`（真实标题页/按钮/文件输入/430px，预算模板通过、样例 9 项问题）。
-- Fixtures：`clean.xlsx`（干净最小模板，退出 0）、`budget-template.xlsx`（真实风格预算模板，退出 0）、`sample.xlsx`（故意包含 lint/错误/环/解析错误/文本布尔字面量，退出 1；带 `--edit A1=150` 时 9 项问题）。fixture 由 `mbtexcel` 生成，仓库里直接读取，不需要运行生成脚本。
-- CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/本地引擎 workspace 测试/复合 Action 实测/浏览器 bundle 校验与冒烟）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI 输出）。
-- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.47`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
-- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`（0.1.0 已按此发布，Server status 200 OK）。
+- 测试 10 条：`core/xlsx_check_wbtest.mbt` 8 条（Excel 方言归一化/移位、从 xlsx 字节载入单元格/名称、完整分析/lint 修正/错误归因/trace/切片/CSV/JSON、共享公式与数组公式、跨表引用与不存在工作表诊断、多工作表跨表/名称/跨表环、真实预算模板、多工作表 fixture）与 `main_wbtest.mbt` 2 条（CLI 参数与 Windows 风格 `--out` 路径写出）。浏览器端另有 `scripts/xlsx-check-smoke.mjs`（14 条：预算通过、样例 9 项、多工作表 `--all-sheets` 3 表、文件输入、430px）。
+- Fixtures：`clean.xlsx`（干净最小模板，退出 0）、`budget-template.xlsx`（真实风格预算模板，退出 0）、`multisheet-template.xlsx`（3 个表、跨表引用、命名区间与 INDEX/MATCH，退出 0）、`sample.xlsx`（故意包含 lint/错误/环/解析错误/文本布尔字面量，退出 1；带 `--edit A1=150` 时 9 项问题）。fixture 由 `mbtexcel` / openpyxl 生成，仓库里直接读取，不需要运行生成脚本。
+- CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/多工作表/本地引擎 workspace 测试/复合 Action 实测/浏览器 bundle 校验与冒烟）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI 输出）。
+- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.48`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
+- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`（0.1.0 与 0.1.1 均按此发布，Server status 200 OK）。
