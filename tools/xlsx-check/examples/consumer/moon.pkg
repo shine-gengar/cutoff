@@ -1,0 +1,9 @@
+import {
+  "shine-gengar/xlsx-check/core" @xlsxcheck,
+  "moonbitlang/x/fs" @xfs,
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+js"
+
+pkgtype(kind: "executable")

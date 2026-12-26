@@ -139,11 +139,24 @@ jobs:
           grep -q "47 条" web/judge.html
           grep -q "321 KB" web/judge.html
           grep -q "0.3.49" web/judge.html
+          grep -q "v0.3.49" web/judge.html
           grep -q "README.en.md" web/judge.html
           test -s web/xlsx-check.html
           grep -q "9 项问题" web/xlsx-check.html
           grep -q "budget-template.xlsx" web/xlsx-check.html
           grep -q "multisheet-template.xlsx" web/xlsx-check.html
+          grep -q "node bin/xlsx-check.mjs" web/xlsx-check.html
+          test -s bin/xlsx-check.mjs
+          test -s package.json
+          grep -q "仅支持 js 后端" tools/xlsx-check/README.md
+          grep -q 'supported_targets = "+js"' tools/xlsx-check/core/moon.pkg
+          grep -q 'supported_targets = "+js"' tools/xlsx-check/moon.pkg
+          grep -q 'supported_targets = "+js"' tools/xlsx-check/examples/consumer/moon.pkg
+          grep -q "moon add moonbitlang/x" tools/xlsx-check/README.md
+          grep -q "xlsxcheck.Failure" tools/xlsx-check/README.md
+          grep -q "node bin/xlsx-check.mjs" tools/xlsx-check/README.md
+          grep -q "node bin/xlsx-check.mjs" README.md
+          grep -q "node bin/xlsx-check.mjs" README.en.md
           grep -q "xlsx-check.html" README.md
           grep -q "xlsx-check.html" README.en.md
           test -s README.en.md
@@ -358,6 +371,39 @@ jobs:
           grep -qF 'B9,literal,46037,46037,46037,,,01-15-26' "$out/cells.csv"
           grep -qF '预算总额' "$out/report.md"
 
+      - name: README consumer example builds and runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd tools/xlsx-check
+          moon run --target js examples/consumer -- fixtures/budget-template.xlsx > "$RUNNER_TEMP/xlsx-example.txt"
+          grep -q "未发现 lint 问题" "$RUNNER_TEMP/xlsx-example.txt"
+
+      - name: Node one-line CLI over the committed bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s bin/xlsx-check.mjs
+          node bin/xlsx-check.mjs --help > /dev/null
+          out="$RUNNER_TEMP/xlsx-node-cli"
+          rc=0
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx \
+            --edit A1=150 --trace --slice D1 --slice B1 --out "$out" || rc=$?
+          test "$rc" -eq 1
+          test -s "$out/report.md"
+          test -s "$out/summary.json"
+          test -s "$out/trace.csv"
+          test -s "$out/slice_D1.csv"
+          test -s "$out/slice_B1.csv"
+          grep -q '"status": "fail"' "$out/summary.json"
+          grep -qF 'B2,cutoff,10,=B1*2,no,B1' "$out/trace.csv"
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --soft > /dev/null
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/budget-template.xlsx > /dev/null
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/multisheet-template.xlsx \
+            --all-sheets --out "$RUNNER_TEMP/xlsx-node-multi"
+          grep -q '"mode": "all-sheets"' "$RUNNER_TEMP/xlsx-node-multi/summary.json"
+          grep -q '"sheet_count": 3' "$RUNNER_TEMP/xlsx-node-multi/summary.json"
+
       - name: white-box tests against the local working-tree Cutoff
         shell: bash
         run: |
@@ -401,6 +447,21 @@ jobs:
 
       - name: Install MoonBit toolchain
         uses: moonbit-community/setup-moonbit@04293a8a813bfd4b6c2fce22701b52ae1050d100
+
+      - name: Node one-line CLI over the committed bundle (Windows)
+        shell: pwsh
+        run: |
+          node bin/xlsx-check.mjs --help | Out-Null
+          $out = Join-Path $env:RUNNER_TEMP "xlsx-node-win"
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out $out
+          if ($LASTEXITCODE -ne 1) { throw "expected exit 1, got $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $out "summary.json"))) { throw "summary.json missing" }
+          if (-not (Test-Path (Join-Path $out "trace.csv"))) { throw "trace.csv missing" }
+          if (-not (Test-Path (Join-Path $out "slice_D1.csv"))) { throw "slice_D1.csv missing" }
+          $summary = Get-Content (Join-Path $out "summary.json") -Raw
+          if ($summary -notmatch '"status": "fail"') { throw "expected fail status" }
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/budget-template.xlsx | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "budget template failed: $LASTEXITCODE" }
 
       - name: Windows path output, shared/array tests and CLI smoke
         shell: pwsh

@@ -42,6 +42,23 @@ fn error_json(message : String) -> String {
 }
 
 ///|
+/// The browser page sends one spec; the Node CLI joins repeated `--edit` /
+/// `--slice` flags with U+001F. Both arrive here as one string.
+fn split_specs(text : String) -> Array[String] {
+  let out : Array[String] = []
+  if text.length() == 0 {
+    return out
+  }
+  for part in text.split("\u{1F}") {
+    let item = "\{part}"
+    if item.length() > 0 {
+      out.push(item)
+    }
+  }
+  out
+}
+
+///|
 #export_name("xlsx_check")
 pub fn xlsx_check(
   data_b64 : String,
@@ -55,14 +72,8 @@ pub fn xlsx_check(
   let bytes = @base64.decode(data_b64[:]) catch {
     _ => return error_json("无法解码文件内容（base64 无效）")
   }
-  let edits : Array[String] = []
-  if edit.length() > 0 {
-    edits.push(edit)
-  }
-  let slices : Array[String] = []
-  if slice.length() > 0 {
-    slices.push(slice)
-  }
+  let edits = split_specs(edit)
+  let slices = split_specs(slice)
   let opts = @core.CheckOptions::{
     sheet: if sheet.length() == 0 {
       None
@@ -77,8 +88,7 @@ pub fn xlsx_check(
     soft: true,
   }
   let result = @core.check_bytes(bytes, file_name, opts) catch {
-    _ =>
-      return error_json("检查失败：无法读取或分析该 xlsx 文件")
+    @core.Failure(msg) => return error_json(msg)
   }
   let sb = StringBuilder(
     capacity=result.report.length() +

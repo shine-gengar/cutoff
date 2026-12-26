@@ -660,16 +660,24 @@
       <pre><code>cd tools/xlsx-check
 moon update
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
+
+# 不需要 MoonBit 工具链：同一份 bundle 在仓库根目录一行跑
+node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
 # 退出码：0 通过 / 1 体检发现问题 / 2 用法或读取失败（--soft 把 1 改回 0）</code></pre>
       <p>
         在别的仓库里可以直接用复合 Action：<code>uses: shine-gengar/cutoff/tools/xlsx-check@main</code>，
-        传入 <code>xlsx</code>、<code>args</code>、<code>out</code>；完整 CLI / Action 文档在
+        传入 <code>xlsx</code>、<code>args</code>、<code>out</code>；作为库使用是
+        <code>moon add shine-gengar/xlsx-check</code> + <code>moon add moonbitlang/x</code>（示例用 <code>moonbitlang/x/fs</code> 读文件）；
+        完整 CLI / Action / 库示例文档在
         <a href="https://github.com/shine-gengar/cutoff/blob/main/tools/xlsx-check/README.md">tools/xlsx-check/README.md</a>，
         包在 <a href="https://mooncakes.io/docs/shine-gengar/xlsx-check">mooncakes.io/docs/shine-gengar/xlsx-check</a>。
       </p>
 
       <h2>边界（同样提前写清楚）</h2>
       <ul>
+        <li><strong>仅 js 后端：</strong>读取 xlsx 的 <code>mbtexcel</code> 目前只支持 js，网页 bundle、MoonBit CLI 与示例都声明
+          <code>supported_targets = "+js"</code>（请用 <code>--target js</code> 或 <code>node bin/xlsx-check.mjs</code>；
+          <code>--target wasm-gc</code> 会报依赖图不支持）；引擎 <code>shine-gengar/cutoff</code> 本身仍同时支持 wasm-gc 与 js；</li>
         <li>默认只报告活动工作表（其它表作为跨表依赖载入）；勾选「检查全部工作表」或加 <code>--all-sheets</code> 汇总所有工作表，
           此时 CSV 多一列 <code>sheet</code>，暂不支持与 <code>--edit</code>/<code>--slice</code>/<code>--trace</code> 同用；</li>
         <li>支持本工作簿内的跨表引用（<code>Sheet2!A1</code>、<code>'My Sheet'!B2:C3</code>、跨表命名区间与跨表环）；
