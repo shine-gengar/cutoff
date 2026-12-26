@@ -137,8 +137,8 @@ jobs:
           grep -q "93.6%" web/judge.html
           grep -q "129 个测试" web/judge.html
           grep -q "47 条" web/judge.html
-          grep -q "320 KB" web/judge.html
-          grep -q "0.3.48" web/judge.html
+          grep -q "321 KB" web/judge.html
+          grep -q "0.3.49" web/judge.html
           grep -q "README.en.md" web/judge.html
           test -s web/xlsx-check.html
           grep -q "9 项问题" web/xlsx-check.html
@@ -153,9 +153,9 @@ jobs:
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -qF "## [0.3.48]" CHANGELOG.md
-          grep -q "0.3.48" docs/comparison.md
-          grep -q "0.3.48" docs/publishing.md
+          grep -qF "## [0.3.49]" CHANGELOG.md
+          grep -q "0.3.49" docs/comparison.md
+          grep -q "0.3.49" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)

@@ -4,13 +4,15 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.48` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.49` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
-## [Unreleased]
+## [0.3.49] - 2026-12
 
 **改了什么**
 
 - **xlsx-check 0.1.1（独立包，多工作表 + INDEX/MATCH）**：`tools/xlsx-check` 把全部工作表按列偏移铺成一张虚拟 Cutoff 表（`Sheet2!A1`、`'My Sheet'!B2:C3`、跨表范围、工作簿级/工作表局部命名区间与跨表环都真正求值），错误来源/环/切片/trace 映射回 `Sheet!A1` 标签；新增 `--all-sheets`（CLI / `CheckOptions.all_sheets` / 浏览器「检查全部工作表」复选框）合并报告、CSV 多一列 `sheet`、`summary.json` 带 `sheets` 数组；新增多工作表 fixture `multisheet-template.xlsx`（3 表、15 单元格，跨表 + `INDEX`/`MATCH` 通过）；测试 8 → 10 条、浏览器冒烟 11 → 14 条；工具 pin 同步到 Cutoff `0.3.48`、版本 0.1.1；浏览器 bundle 重打（source hash `1df0e6c93affcfb1`），根 README/评委页补上多工作表与 `INDEX`/`MATCH` 案例。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.1`，`moon publish` 200 OK，26 个文件，解包后 `moon check` 通过）。
+
+- **偏好后端统一**：根 `moon.mod` 的 `preferred_target` 从 `js` 改为 `wasm-gc`，与 `consumer/moon.mod.in` 和 README 的 `--target wasm-gc` 一致（只是消费默认偏好；引擎与包本身仍双后端，无 API/测试变化）。
 
 **为什么**
 

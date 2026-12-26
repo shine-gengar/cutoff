@@ -30,13 +30,13 @@
 1. 打开 <https://shine-gengar.github.io/cutoff/>：`重算 2 / 跳过 10`，点 C1 看「为什么」；
 2. 打开 `/?demo=grid` 改 D21：`重算 7 / 渲染写入 1 格`；
 3. 打开 `disagreements.html`：93.6%、382 行逐行可筛；
-4. 收尾一句：129 个测试 + 70 项浏览器断言 + 47 条抓错记录，0.3.48 发布包 320 KB，空目录 `moon add` 可运行。
+4. 收尾一句：129 个测试 + 70 项浏览器断言 + 47 条抓错记录，0.3.49 发布包 321 KB，空目录 `moon add` 可运行。
 
 ## 自动演示脚本会检查什么
 
 `node scripts/judge-demo.mjs` 会启动本地静态服务与无头浏览器，走完上面的主要页面，并对以下事实做断言（任何一条不成立就退出非零，不会生成一张与产品不符的图）：
 
-- 评委验收页可打开、引用的数字与链接（`93.6%`、`129 个测试`、`47 条`、`320 KB`、`0.3.48`、`README.en.md`、`demo-script.md`、`judge-demo.gif`）存在，430px 宽度无横向溢出；
+- 评委验收页可打开、引用的数字与链接（`93.6%`、`129 个测试`、`47 条`、`321 KB`、`0.3.49`、`README.en.md`、`demo-script.md`、`judge-demo.gif`）存在，430px 宽度无横向溢出；
 - 控制台页脚有「评委验收」链接；默认 Cutoff 链是 12 × 6、跳过 10；B1 的求值过程至少 5 步；点 C1 的「为什么」包含 B1、`=A1-A1+5`、跳过；回放结束在「重算 2 / 跳过 10」；
 - 10 万格场景标题包含 `100,000`，编辑 D21 后不触发整表重建、渲染写入不超过 20 格，计数器里 `recomputed` 为 7；
 - 382 行分歧页行数为 382，按「数值不同」筛选后计数为 `15 / 382`；
@@ -47,4 +47,4 @@
 1. Open <https://shine-gengar.github.io/cutoff/judge.html> and the live console. The default Cutoff chain shows `recomputed=2 / skipped=10`; click C1 to see why propagation stopped at B1 and replay the 12-step trace.
 2. Open `/?demo=invoice`, change B2 from 4 to 40: 7 cells recompute. Open `/?demo=grid` (400 × 250, 100,000 cells) and edit a literal in column D (e.g. D21): 7 cells recompute in ~0.1–0.3 ms and the renderer writes 1 cell.
 3. Open `interop.html` / `disagreements.html`: 6000 evaluations vs mooncalc, 93.6% agreement, all 382 disagreements listed and classified.
-4. Close with the evidence chain: 129 tests on both wasm-gc and JS, 70 real-browser assertions, 47 validation rows, 0.3.48 package 320 KB / 81 files, empty-directory `moon add` verified in CI.
+4. Close with the evidence chain: 129 tests on both wasm-gc and JS, 70 real-browser assertions, 47 validation rows, 0.3.49 package 321 KB / 81 files, empty-directory `moon add` verified in CI.
