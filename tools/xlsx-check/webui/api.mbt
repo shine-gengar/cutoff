@@ -74,19 +74,19 @@ pub fn xlsx_check(
   }
   let edits = split_specs(edit)
   let slices = split_specs(slice)
-  let opts = @core.CheckOptions::{
-    sheet: if sheet.length() == 0 {
-      None
-    } else {
-      Some(sheet)
-    },
-    all_sheets,
-    edits,
-    slices,
-    want_trace,
-    has_out: false,
-    soft: true,
+  let mut opts = @core.CheckOptions::default()
+    .with_edits(edits)
+    .with_slices(slices)
+  if sheet.length() > 0 {
+    opts = opts.with_sheet(sheet)
   }
+  if all_sheets {
+    opts = opts.with_all_sheets()
+  }
+  if want_trace {
+    opts = opts.with_trace()
+  }
+  opts = opts.with_soft()
   let result = @core.check_bytes(bytes, file_name, opts) catch {
     @core.Failure(msg) => return error_json(msg)
   }

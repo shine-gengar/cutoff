@@ -14,6 +14,166 @@ pub(all) struct CheckOptions {
 }
 
 ///|
+/// Overall template health. Use `Status::name()` for the JSON/report spelling
+/// (`"pass"` / `"fail"`); match on the enum instead of comparing strings.
+pub enum Status {
+  Pass
+  Fail
+}
+
+///|
+pub fn Status::name(self : Status) -> String {
+  match self {
+    Pass => "pass"
+    Fail => "fail"
+  }
+}
+
+///|
+/// The kind of a template issue returned by `check_issues`.
+pub enum IssueKind {
+  Lint
+  ParseError
+  ErrorValue
+  Unsupported
+  EditParse
+}
+
+///|
+pub fn IssueKind::name(self : IssueKind) -> String {
+  match self {
+    Lint => "lint"
+    ParseError => "parse_error"
+    ErrorValue => "error"
+    Unsupported => "unsupported"
+    EditParse => "edit"
+  }
+}
+
+///|
+/// One template problem without any rendered report text: the cheap path for
+/// callers that only need to fail a CI gate or list cells to fix.
+pub(all) struct Issue {
+  kind : IssueKind
+  sheet : String
+  cell : String
+  message : String
+}
+
+///|
+pub fn CheckOptions::default() -> CheckOptions {
+  CheckOptions::{
+    sheet: None,
+    all_sheets: false,
+    edits: [],
+    slices: [],
+    want_trace: false,
+    has_out: false,
+    soft: false,
+  }
+}
+
+///|
+pub fn CheckOptions::with_sheet(
+  self : CheckOptions,
+  sheet : String,
+) -> CheckOptions {
+  CheckOptions::{
+    sheet: Some(sheet),
+    all_sheets: self.all_sheets,
+    edits: self.edits,
+    slices: self.slices,
+    want_trace: self.want_trace,
+    has_out: self.has_out,
+    soft: self.soft,
+  }
+}
+
+///|
+pub fn CheckOptions::with_all_sheets(self : CheckOptions) -> CheckOptions {
+  CheckOptions::{
+    sheet: self.sheet,
+    all_sheets: true,
+    edits: self.edits,
+    slices: self.slices,
+    want_trace: self.want_trace,
+    has_out: self.has_out,
+    soft: self.soft,
+  }
+}
+
+///|
+pub fn CheckOptions::with_edits(
+  self : CheckOptions,
+  edits : Array[String],
+) -> CheckOptions {
+  CheckOptions::{
+    sheet: self.sheet,
+    all_sheets: self.all_sheets,
+    edits,
+    slices: self.slices,
+    want_trace: self.want_trace,
+    has_out: self.has_out,
+    soft: self.soft,
+  }
+}
+
+///|
+pub fn CheckOptions::with_slices(
+  self : CheckOptions,
+  slices : Array[String],
+) -> CheckOptions {
+  CheckOptions::{
+    sheet: self.sheet,
+    all_sheets: self.all_sheets,
+    edits: self.edits,
+    slices,
+    want_trace: self.want_trace,
+    has_out: self.has_out,
+    soft: self.soft,
+  }
+}
+
+///|
+pub fn CheckOptions::with_trace(self : CheckOptions) -> CheckOptions {
+  CheckOptions::{
+    sheet: self.sheet,
+    all_sheets: self.all_sheets,
+    edits: self.edits,
+    slices: self.slices,
+    want_trace: true,
+    has_out: self.has_out,
+    soft: self.soft,
+  }
+}
+
+///|
+pub fn CheckOptions::with_out(self : CheckOptions) -> CheckOptions {
+  CheckOptions::{
+    sheet: self.sheet,
+    all_sheets: self.all_sheets,
+    edits: self.edits,
+    slices: self.slices,
+    want_trace: self.want_trace,
+    has_out: true,
+    soft: self.soft,
+  }
+}
+
+///|
+pub fn CheckOptions::with_soft(self : CheckOptions) -> CheckOptions {
+  CheckOptions::{
+    sheet: self.sheet,
+    all_sheets: self.all_sheets,
+    edits: self.edits,
+    slices: self.slices,
+    want_trace: self.want_trace,
+    has_out: self.has_out,
+    soft: true,
+  }
+}
+
+///|
 pub(all) struct CheckResult {
   report : String
   summary : String
@@ -24,7 +184,7 @@ pub(all) struct CheckResult {
   slices : Array[(String, String)]
   files : Array[(String, String)]
   issues : Int32
-  status : String
+  status : Status
 }
 
 ///|
@@ -142,9 +302,9 @@ pub fn check_bytes(
       files,
       issues: total_issues,
       status: if total_issues == 0 {
-        "pass"
+        Pass
       } else {
-        "fail"
+        Fail
       },
     }
   }
@@ -203,9 +363,108 @@ pub fn check_bytes(
     files,
     issues,
     status: if issues == 0 {
-      "pass"
+      Pass
     } else {
-      "fail"
+      Fail
     },
   }
+}
+
+///|
+/// Turns one analysis into its flat issue list (no rendered report text).
+fn issues_of_analysis(a : Analysis) -> Array[Issue] {
+  let sheet = a.load.sheet
+  let out : Array[Issue] = []
+  for f in a.lint {
+    out.push(Issue::{
+      kind: Lint,
+      sheet,
+      cell: @cutoff.cell_name(f.col, f.row),
+      message: f.msg,
+    })
+  }
+  for e in a.errors {
+    let kind = if e.kind == "parse" { ParseError } else { ErrorValue }
+    let cell = @cutoff.cell_name(e.col, e.row)
+    let mut message = if e.detail.length() > 0 {
+      if kind is ParseError {
+        "解析失败：" + e.detail
+      } else {
+        e.value + "：" + e.detail
+      }
+    } else {
+      e.value
+    }
+    if e.source.length() > 0 {
+      message = message + "；" + e.source
+    }
+    out.push(Issue::{ kind, sheet, cell, message, })
+  }
+  for item in a.load.unsupported {
+    out.push(Issue::{ kind: Unsupported, sheet, cell: "", message: item, })
+  }
+  match a.edit {
+    Some(e) =>
+      if e.parse_msg.length() > 0 {
+        out.push(Issue::{
+          kind: EditParse,
+          sheet,
+          cell: "",
+          message: e.parse_msg,
+        })
+      }
+    None => ()
+  }
+  out
+}
+
+///|
+/// Checks a workbook and returns only the issue list — the cheap path for CI
+/// gates and scripts that do not need the Markdown report or CSV/JSON exports.
+/// Honours `sheet`, `all_sheets` and `edits`; `slices`, `want_trace` and `has_out`
+/// are ignored (no report text is rendered).
+pub fn check_issues(
+  bytes : Bytes,
+  file_label : String,
+  req : CheckOptions,
+) -> Array[Issue] raise ToolError {
+  let edits : Array[Edit] = []
+  for spec in req.edits {
+    edits.push(parse_edit_arg(spec))
+  }
+  for spec in req.slices {
+    match parse_cell_arg(spec) {
+      Some(_) => ()
+      None => raise Failure("--slice 的单元格坐标无效：\{spec}")
+    }
+  }
+  let opts = Options::{
+    edits,
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: req.soft,
+  }
+  if req.all_sheets {
+    if req.sheet is Some(_) {
+      raise Failure("--sheet 与 --all-sheets 不能同时使用")
+    }
+    if edits.length() > 0 || req.slices.length() > 0 || req.want_trace {
+      raise Failure(
+        "--all-sheets 目前不能与 --edit / --slice / --trace 同用；先用 --all-sheets 体检整个工作簿，再用 --sheet 对单表做 what-if",
+      )
+    }
+    let prepared = load_workbook_bytes(bytes, None, source_label=file_label)
+    let analyses = analyze_all_sheets(file_label, prepared)
+    let out : Array[Issue] = []
+    for a in analyses {
+      for issue in issues_of_analysis(a) {
+        out.push(issue)
+      }
+    }
+    return out
+  }
+  let prepared = load_workbook_bytes(bytes, req.sheet, source_label=file_label)
+  let a = analyze_prepared(opts, file_label, prepared)
+  issues_of_analysis(a)
 }

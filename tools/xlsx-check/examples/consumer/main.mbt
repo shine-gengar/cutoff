@@ -26,15 +26,10 @@ fn main {
       @env.exit(2)
     }
   }
-  let opts = @xlsxcheck.CheckOptions::{
-    sheet: None,
-    all_sheets: false,
-    edits: ["A1=150"],
-    slices: ["D1"],
-    want_trace: true,
-    has_out: false,
-    soft: false,
-  }
+  let opts = @xlsxcheck.CheckOptions::default()
+    .with_edits(["A1=150"])
+    .with_slices(["D1"])
+    .with_trace()
   let result = @xlsxcheck.check_bytes(bytes, path, opts) catch {
     @xlsxcheck.Failure(msg) => {
       println("xlsx-check example failed: \{msg}")
