@@ -1,10 +1,10 @@
 name = "shine-gengar/cutoff"
 
-version = "0.3.48"
+version = "0.3.49"
 
 license = "Apache-2.0"
 
-preferred_target = "js"
+preferred_target = "wasm-gc"
 
 description = "Incremental spreadsheet calculation engine with dependency-graph tracing and early cutoff"
 
