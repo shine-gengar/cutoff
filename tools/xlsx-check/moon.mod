@@ -1,6 +1,6 @@
 name = "shine-gengar/xlsx-check"
 
-version = "0.1.0"
+version = "0.1.1"
 
 license = "Apache-2.0"
 
@@ -13,7 +13,7 @@ readme = "README.md"
 repository = "https://github.com/shine-gengar/cutoff"
 
 import {
-  "shine-gengar/cutoff@0.3.47",
+  "shine-gengar/cutoff@0.3.48",
   "moonbitlang/mbtexcel@0.4.1",
   "moonbitlang/x@0.5.10",
 }

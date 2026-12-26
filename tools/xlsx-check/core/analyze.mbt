@@ -55,10 +55,7 @@ fn make_trace(prepared : Prepared, report : @cutoff.RecalcReport) -> TraceInfo {
   TraceInfo::{
     rows: @cutoff.trace_rows(report),
     truncated: @cutoff.trace_truncated(report),
-    csv: remap_trace_csv(
-      prepared,
-      @cutoff.trace_csv(prepared.sheet, report),
-    ),
+    csv: remap_trace_csv(prepared, @cutoff.trace_csv(prepared.sheet, report)),
   }
 }
 
@@ -82,10 +79,7 @@ fn prepare_parse_probe(load : LoadInfo) -> @cutoff.Sheet {
 
 ///|
 fn is_name_start_char(c : Char) -> Bool {
-  (c >= 'A' && c <= 'Z') ||
-  (c >= 'a' && c <= 'z') ||
-  c == '_' ||
-  c > '\u{7F}'
+  (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c > '\u{7F}'
 }
 
 ///|
@@ -318,7 +312,11 @@ fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
       continue
     }
     let flat_text = flatten_formula(
-      c.original, block_idx, sheet_names, col_bases, prepared.all_names,
+      c.original,
+      block_idx,
+      sheet_names,
+      col_bases,
+      prepared.all_names,
     )
     match @cutoff.parse_formula(flat_text) {
       Err(_) => continue
@@ -479,10 +477,12 @@ fn analyze_block(
       )
     }
     if block_idx != prepared.selected {
-      raise Failure("--slice 只支持单工作表模式（--sheet 或 --all-sheets 不配 --slice）")
+      raise Failure(
+        "--slice 只支持单工作表模式（--sheet 或 --all-sheets 不配 --slice）",
+      )
     }
     let (count, csv) = slice_csv_mapped(view, pos.0, pos.1)
-    slices.push(SliceResult::{ col: pos.0, row: pos.1, count, csv })
+    slices.push(SliceResult::{ col: pos.0, row: pos.1, count, csv, })
   }
   // ---- optional what-if edit ----------------------------------------------
   let mut edit_result : EditResult? = None
@@ -498,7 +498,11 @@ fn analyze_block(
       }
       let flat_text = if e.text.has_prefix("=") {
         flatten_formula(
-          e.text, block_idx, info.sheet_names, col_bases, prepared.all_names,
+          e.text,
+          block_idx,
+          info.sheet_names,
+          col_bases,
+          prepared.all_names,
         )
       } else {
         e.text

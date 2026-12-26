@@ -143,6 +143,7 @@ jobs:
           test -s web/xlsx-check.html
           grep -q "9 项问题" web/xlsx-check.html
           grep -q "budget-template.xlsx" web/xlsx-check.html
+          grep -q "multisheet-template.xlsx" web/xlsx-check.html
           grep -q "xlsx-check.html" README.md
           grep -q "xlsx-check.html" README.en.md
           test -s README.en.md
@@ -314,6 +315,11 @@ jobs:
           grep -q '"status": "pass"' "$out/summary.json"
           grep -q "未发现 lint 问题" "$out/report.md"
           grep -q '"cells_loaded": 4' "$out/summary.json"
+          out2="$RUNNER_TEMP/xlsx-multisheet"
+          moon run --target js . -- fixtures/multisheet-template.xlsx --all-sheets --out "$out2"
+          grep -q '"mode": "all-sheets"' "$out2/summary.json"
+          grep -q '"sheet_count": 3' "$out2/summary.json"
+          grep -q '"sheet": "Summary"' "$out2/summary.json"
 
       - name: unhealthy fixture fails with exit 1, explains the edit and exports slices
         shell: bash

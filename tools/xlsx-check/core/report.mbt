@@ -47,7 +47,9 @@ fn write_report_lines(
         others.push(name)
       }
     }
-    sb.write_string("，其它工作表：\{others.join("、")}（作为跨表依赖载入）")
+    sb.write_string(
+      "，其它工作表：\{others.join("、")}（作为跨表依赖载入）",
+    )
   }
   sb.write_string("\n")
   sb.write_string(
@@ -485,10 +487,7 @@ pub fn usage_text() -> String {
 
 ///|
 /// Workbook-level summary of every worksheet (used by `--all-sheets`).
-fn write_sheet_summary_object(
-  sb : StringBuilder,
-  a : Analysis,
-) -> Unit {
+fn write_sheet_summary_object(sb : StringBuilder, a : Analysis) -> Unit {
   let info = a.load
   let issues = issue_count(a)
   sb.write_string("{\"sheet\": \"\{json_escape(info.sheet)}\", \"status\": \"")
@@ -496,7 +495,9 @@ fn write_sheet_summary_object(
   sb.write_string("\", \"issues\": \{issues}, ")
   sb.write_string("\"cols\": \{info.cols}, \"rows\": \{info.rows}, ")
   sb.write_string("\"cells_loaded\": \{info.cells.length()}, ")
-  sb.write_string("\"formulas\": \{info.formulas}, \"literals\": \{info.literals}, ")
+  sb.write_string(
+    "\"formulas\": \{info.formulas}, \"literals\": \{info.literals}, ",
+  )
   sb.write_string("\"lint_findings\": \{a.lint.length()}, ")
   sb.write_string("\"parse_errors\": \{a.parse_errors}, ")
   sb.write_string("\"error_cells\": \{a.errors.length()}, ")
@@ -530,11 +531,15 @@ fn render_workbook_report(
     version = a.cutoff_version
   }
   sb.write_string("- 文件：`\{md_cell(file)}`\n")
-  sb.write_string("- 模式：全部工作表（--all-sheets）；工作簿共 \{n} 个工作表\n")
+  sb.write_string(
+    "- 模式：全部工作表（--all-sheets）；工作簿共 \{n} 个工作表\n",
+  )
   sb.write_string("- 引擎：Cutoff \{version}\n")
   sb.write_string("- 结论：")
   if total_issues == 0 {
-    sb.write_string("**通过**（所有工作表未发现 lint / 公式错误 / 不支持特性）\n")
+    sb.write_string(
+      "**通过**（所有工作表未发现 lint / 公式错误 / 不支持特性）\n",
+    )
   } else {
     sb.write_string(
       "**发现问题**（\{total_issues} 项：lint \{total_lint}，错误/解析 \{total_errors}，解析错误 \{total_parse}，不支持特性 \{total_unsupported}）\n",

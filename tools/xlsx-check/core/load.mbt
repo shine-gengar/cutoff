@@ -75,7 +75,12 @@ fn parse_defined_name_target(
               match @cutoff.parse_cell_name(body) {
                 Some(p) =>
                   (Some(target_idx), Some((p.0, p.1, p.0, p.1)), "已载入")
-                None => (None, None, "不是单个单元格或矩形引用：\{refers_to}")
+                None =>
+                  (
+                    None,
+                    None,
+                    "不是单个单元格或矩形引用：\{refers_to}",
+                  )
               }
             Some(colon) => {
               let a = owned_trim(body[:colon].to_owned())
@@ -89,7 +94,11 @@ fn parse_defined_name_target(
                   (Some(target_idx), Some((c1, r1, c2, r2)), "已载入")
                 }
                 _ =>
-                  (None, None, "不是单个单元格或矩形引用：\{refers_to}")
+                  (
+                    None,
+                    None,
+                    "不是单个单元格或矩形引用：\{refers_to}",
+                  )
               }
             }
           }
@@ -229,8 +238,7 @@ fn parse_all_names(
       }
     }
     let (target_sheet, rect, base_status) = parse_defined_name_target(
-      refers_to,
-      sheet_names,
+      refers_to, sheet_names,
     )
     let status = if base_status == "已载入" {
       let name_err : @cutoff.NameError? = try {
@@ -542,7 +550,12 @@ fn load_workbook_bytes(
     for c in cells_by_sheet[si] {
       if c.kind != "literal" && c.original.length() > 0 {
         scan_formula_bounds(
-          c.original, si, sheet_names, all_names, max_cols, max_rows,
+          c.original,
+          si,
+          sheet_names,
+          all_names,
+          max_cols,
+          max_rows,
         )
       }
     }
@@ -596,9 +609,7 @@ fn load_workbook_bytes(
       let flat_text = if c.kind == "literal" {
         local_text
       } else {
-        flatten_formula(
-          c.original, si, sheet_names, col_bases, all_names,
-        )
+        flatten_formula(c.original, si, sheet_names, col_bases, all_names)
       }
       new_cells.push(CellInput::{
         col: c.col,
@@ -631,11 +642,7 @@ fn load_workbook_bytes(
       formulas: formula_count,
       literals: literal_count,
     }
-    blocks.push(SheetBlock::{
-      info,
-      col_base: col_bases[si],
-      local_texts,
-    })
+    blocks.push(SheetBlock::{ info, col_base: col_bases[si], local_texts, })
   }
   ignore(@cutoff.load_cells(flat_sheet, pairs))
   let _ = flat_rows

@@ -167,7 +167,9 @@ test "shared formulas translate and array formulas are flagged unsupported" {
   assert_eq(prep.blocks[prep.selected].info.formulas, 3)
   assert_eq(prep.blocks[prep.selected].info.literals, 3)
   assert_eq(prep.blocks[prep.selected].info.unsupported.length(), 1)
-  assert_true(prep.blocks[prep.selected].info.unsupported[0].contains("数组公式"))
+  assert_true(
+    prep.blocks[prep.selected].info.unsupported[0].contains("数组公式"),
+  )
   assert_true(prep.blocks[prep.selected].info.unsupported[0].contains("C1:D1"))
   let opts = Options::{
     edits: [],
@@ -386,8 +388,14 @@ test "multi-sheet fixture passes with cross-sheet INDEX/MATCH values" {
   let a = analyze_prepared(opts, "fixtures/multisheet-template.xlsx", prep)
   assert_eq(issue_count(a), 0)
   let expected : Array[(Int32, Int32, String)] = [
-    (0, 0, "120"), (1, 0, "60"), (2, 0, "20"), (3, 0, "safe"),
-    (4, 0, "30"), (5, 0, "60"), (6, 0, "2"), (7, 0, "20"),
+    (0, 0, "120"),
+    (1, 0, "60"),
+    (2, 0, "20"),
+    (3, 0, "safe"),
+    (4, 0, "30"),
+    (5, 0, "60"),
+    (6, 0, "2"),
+    (7, 0, "20"),
   ]
   for item in expected {
     match find_cell_result(a, item.0, item.1) {
@@ -411,7 +419,9 @@ test "multi-sheet fixture passes with cross-sheet INDEX/MATCH values" {
   assert_true(all.summary.contains("\"sheet\": \"Inputs\""))
   assert_true(all.summary.contains("\"sheet\": \"Summary\""))
   assert_true(all.summary.contains("\"sheet\": \"Notes\""))
-  assert_true(all.report.contains("# xlsx 模板体检报告（全部 3 个工作表）"))
+  assert_true(
+    all.report.contains("# xlsx 模板体检报告（全部 3 个工作表）"),
+  )
   assert_true(all.report.contains("工作表汇总"))
   assert_true(all.report.contains("工作表：Summary"))
 }

@@ -197,15 +197,16 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 引擎本身不做 xlsx I/O；**xlsx 模板体检是一个独立作品**：独立包 `shine-gengar/xlsx-check`（独立 `moon.mod`，依赖 `mbtexcel` + 已发布的 Cutoff），不在引擎发布包依赖图里（根 `.moonignore` 排除 `tools/`）。它把「读真 xlsx → Cutoff 全量/增量重算 → 体检与解释传播停点」做成三种入口：
 
-- **纯前端网页版**：<https://shine-gengar.github.io/cutoff/xlsx-check.html> —— 把 `.xlsx` 拖进浏览器，本地完成解析与重算，输出概览、报告与 CSV/JSON 下载，文件不上传；
+- **纯前端网页版**：<https://shine-gengar.github.io/cutoff/xlsx-check.html> —— 把 `.xlsx` 拖进浏览器，本地完成解析与重算（支持多工作表、跨表引用与 `INDEX`/`MATCH`），输出概览、报告与 CSV/JSON 下载，文件不上传；
 - **CLI**（`tools/xlsx-check/`）：输出 `report.md`、`cells.csv`、`lint.csv`、`errors.csv`、`summary.json`、`trace.csv` 与 `slice_<CELL>.csv`，退出码 0 通过 / 1 体检发现问题 / 2 用法或读取失败；
 - **复合 GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`，输入 `xlsx` / `args` / `out` / `soft`，输出 `report` / `summary`。
 
-真实模板案例：`fixtures/budget-template.xlsx`（2 工作表、47 单元格、共享公式、命名区间、日期样式、合并单元格）**通过（0 问题）**；`fixtures/sample.xlsx` 检出 **9 项问题**（4 lint + 1 解析错误 + 4 错误值/环），加 `--edit A1=150 --trace --slice D1` 展示增量重算（`recomputed=9 / skipped=1`）与传播停在 `B1`。
+真实模板案例：`fixtures/budget-template.xlsx`（2 工作表、47 单元格、共享公式、命名区间、日期样式、合并单元格）**通过（0 问题）**；`fixtures/sample.xlsx` 检出 **9 项问题**（4 lint + 1 解析错误 + 4 错误值/环），加 `--edit A1=150 --trace --slice D1` 展示增量重算（`recomputed=9 / skipped=1`）与传播停在 `B1`；`fixtures/multisheet-template.xlsx`（3 工作表、跨表引用、工作簿/局部命名区间、`INDEX`/`MATCH`）在 `--sheet Summary` 与 `--all-sheets` 下均**通过（0 问题）**。
 
 ```bash
 cd tools/xlsx-check
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
+moon run --target js . -- fixtures/multisheet-template.xlsx --all-sheets
 ```
 
 细节、方言归一化（`$A$1`、小写坐标、命名区间、共享公式、数组公式/数据表检测、日期显示与边界）见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。

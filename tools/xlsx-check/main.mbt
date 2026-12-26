@@ -97,7 +97,15 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
     )
   }
   CliOptions::{
-    input, sheet, all_sheets, edits, slices, want_trace, out_dir, soft, help,
+    input,
+    sheet,
+    all_sheets,
+    edits,
+    slices,
+    want_trace,
+    out_dir,
+    soft,
+    help,
   }
 }
 

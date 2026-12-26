@@ -196,15 +196,16 @@ Two accounting notes so the numbers do not look too good: full recalculation rec
 
 The engine itself does no xlsx I/O; **xlsx template checking is its own product**: the standalone package `shine-gengar/xlsx-check` (own `moon.mod`, depends on `mbtexcel` + published Cutoff), outside the engine package's dependency graph (root `.moonignore` excludes `tools/`). It turns "read a real xlsx → Cutoff full/incremental recalculation → template check and stop explanation" into three entry points:
 
-- **Pure-frontend web page**: <https://shine-gengar.github.io/cutoff/xlsx-check.html> — drag an `.xlsx` into the browser; parsing and recalculation happen locally, with overview cards, a report and CSV/JSON downloads; the file is never uploaded;
+- **Pure-frontend web page**: <https://shine-gengar.github.io/cutoff/xlsx-check.html> — drag an `.xlsx` into the browser; parsing and recalculation happen locally (multi-sheet workbooks, cross-sheet references and `INDEX`/`MATCH` supported), with overview cards, a report and CSV/JSON downloads; the file is never uploaded;
 - **CLI** (`tools/xlsx-check/`): writes `report.md`, `cells.csv`, `lint.csv`, `errors.csv`, `summary.json`, `trace.csv` and `slice_<CELL>.csv`; exit codes 0 pass / 1 findings / 2 usage or read failure;
 - **Composite GitHub Action**: `uses: shine-gengar/cutoff/tools/xlsx-check@main`, inputs `xlsx` / `args` / `out` / `soft`, outputs `report` / `summary`.
 
-Real-template case: `fixtures/budget-template.xlsx` (2 sheets, 47 cells, shared formulas, named range, date style, merged cell) **passes (0 issues)**; `fixtures/sample.xlsx` reports **9 issues** (4 lint + 1 parse error + 4 error values/cycles), and `--edit A1=150 --trace --slice D1` shows the incremental recalculation (`recomputed=9 / skipped=1`) stopping at `B1`.
+Real-template case: `fixtures/budget-template.xlsx` (2 sheets, 47 cells, shared formulas, named range, date style, merged cell) **passes (0 issues)**; `fixtures/sample.xlsx` reports **9 issues** (4 lint + 1 parse error + 4 error values/cycles), and `--edit A1=150 --trace --slice D1` shows the incremental recalculation (`recomputed=9 / skipped=1`) stopping at `B1`; `fixtures/multisheet-template.xlsx` (3 sheets, cross-sheet references, workbook/sheet-scoped names, `INDEX`/`MATCH`) **passes (0 issues)** with both `--sheet Summary` and `--all-sheets`.
 
 ```bash
 cd tools/xlsx-check
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
+moon run --target js . -- fixtures/multisheet-template.xlsx --all-sheets
 ```
 
 Details and dialect normalization from xlsx formulas to Cutoff (`$A$1`, lowercase coordinates, named ranges, shared formulas, array/data-table detection, date display and boundaries) are documented in [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md).

@@ -115,7 +115,9 @@ pub fn check_bytes(
     let lint_csv = render_workbook_lint_csv(analyses)
     let errors_csv = render_workbook_errors_csv(analyses)
     let summary = render_workbook_summary_json(
-      analyses, prepared.all_names, file_label,
+      analyses,
+      prepared.all_names,
+      file_label,
     )
     let mut total_issues = 0
     for a in analyses {

@@ -489,7 +489,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
       <div class="honest">
         <ul>
           <li><strong>不是完整 Excel</strong>：44 个函数、8 类错误、<code>A1:B3</code> 区间、无数组公式/没有 498 个函数；这是为了把「增量调度」讲清楚而主动收紧的子集。</li>
-          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；它是独立包 <code>shine-gengar/xlsx-check</code>（mbtexcel 读 xlsx → Cutoff 体检/切片/trace，纯前端 / CLI / GitHub Action），不进发布包依赖图；<a href="./xlsx-check.html">纯前端网页版</a>可以直接拖入模板。</li>
+          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；它是独立包 <code>shine-gengar/xlsx-check</code>（mbtexcel 读 xlsx → Cutoff 体检/切片/trace，支持多工作表、跨表引用与 <code>INDEX</code>/<code>MATCH</code>，纯前端 / CLI / GitHub Action），不进发布包依赖图；<a href="./xlsx-check.html">纯前端网页版</a>可以直接拖入模板。</li>
           <li><strong>外部人类采用仍为 0</strong>：仓库里如实记录，没有把它包装成「有人用了」；空目录 consumer 验证的是「拿到手能不能跑」的那一半。</li>
           <li><strong>性能只在这份语料/形状上成立</strong>：改动的影响面等于全表时，增量反而比全量慢（同样写在 <code>docs/performance.md</code> 与 ADR-0008 里）。</li>
         </ul>

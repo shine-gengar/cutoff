@@ -112,14 +112,8 @@ fn visible_name(
   for nm in all_names {
     if nm.status == "已载入" && upper_ascii(nm.name) == key {
       match (nm.scope_sheet, nm.target_sheet, nm.rect) {
-        (Some(s), Some(_), Some(_)) =>
-          if s == sheet_idx {
-            found = Some(nm)
-          }
-        (None, Some(_), Some(_)) =>
-          if found is None {
-            found = Some(nm)
-          }
+        (Some(s), Some(_), Some(_)) => if s == sheet_idx { found = Some(nm) }
+        (None, Some(_), Some(_)) => if found is None { found = Some(nm) }
         _ => ()
       }
     }
@@ -128,7 +122,12 @@ fn visible_name(
 }
 
 ///|
-fn flat_cell_text(col_bases : Array[Int32], target : Int32, col : Int32, row : Int32) -> String {
+fn flat_cell_text(
+  col_bases : Array[Int32],
+  target : Int32,
+  col : Int32,
+  row : Int32,
+) -> String {
   @cutoff.cell_name(col + col_bases[target], row)
 }
 
@@ -207,10 +206,22 @@ fn process_ref(
             Some((j2, r2)) => {
               if !build {
                 note_ref_bounds(
-                  target, r1.col, r1.row, r1.col, r1.row, max_cols, max_rows,
+                  target,
+                  r1.col,
+                  r1.row,
+                  r1.col,
+                  r1.row,
+                  max_cols,
+                  max_rows,
                 )
                 note_ref_bounds(
-                  target2, r2.col, r2.row, r2.col, r2.row, max_cols, max_rows,
+                  target2,
+                  r2.col,
+                  r2.row,
+                  r2.col,
+                  r2.row,
+                  max_cols,
+                  max_rows,
                 )
               }
               if build {
@@ -230,7 +241,13 @@ fn process_ref(
       }
       if !build {
         note_ref_bounds(
-          target, r1.col, r1.row, r1.col, r1.row, max_cols, max_rows,
+          target,
+          r1.col,
+          r1.row,
+          r1.col,
+          r1.row,
+          max_cols,
+          max_rows,
         )
       }
       if build {
@@ -288,8 +305,15 @@ fn process_formula(
             match sheet_lookup(sheet_names, name) {
               Some(target) => {
                 let (new_i, ok) = process_ref(
-                  text, after + 1, target, sheet_names, col_bases, max_cols,
-                  max_rows, build, sb,
+                  text,
+                  after + 1,
+                  target,
+                  sheet_names,
+                  col_bases,
+                  max_cols,
+                  max_rows,
+                  build,
+                  sb,
                 )
                 if ok {
                   i = new_i
@@ -333,8 +357,15 @@ fn process_formula(
         match sheet_lookup(sheet_names, token) {
           Some(target) => {
             let (new_i, ok) = process_ref(
-              text, j + 1, target, sheet_names, col_bases, max_cols, max_rows,
-              build, sb,
+              text,
+              j + 1,
+              target,
+              sheet_names,
+              col_bases,
+              max_cols,
+              max_rows,
+              build,
+              sb,
             )
             if ok {
               i = new_i
@@ -386,8 +417,8 @@ fn process_formula(
         match parse_excel_ref_token(token) {
           Some(_) => {
             let (new_i, ok) = process_ref(
-              text, start, current_idx, sheet_names, col_bases, max_cols,
-              max_rows, build, sb,
+              text, start, current_idx, sheet_names, col_bases, max_cols, max_rows,
+              build, sb,
             )
             if ok && new_i > start {
               i = new_i
@@ -485,8 +516,7 @@ fn scan_formula_bounds(
   }
   ignore(
     process_formula(
-      text, current_idx, sheet_names, dummy, all_names, max_cols, max_rows,
-      false,
+      text, current_idx, sheet_names, dummy, all_names, max_cols, max_rows, false,
     ),
   )
 }
@@ -511,7 +541,9 @@ fn cross_sheet_problem(text : String, sheet_names : Array[String]) -> String? {
       }
       i = j
     } else if c == '[' {
-      return Some("包含外部工作簿引用（[Book.xlsx]Sheet!A1），本工具只检查当前工作簿")
+      return Some(
+        "包含外部工作簿引用（[Book.xlsx]Sheet!A1），本工具只检查当前工作簿",
+      )
     } else if c == '\'' {
       match parse_quoted_sheet_at(text, i) {
         Some(pair) => {
@@ -585,11 +617,7 @@ fn block_of_flat(
 ///|
 /// Displays a flat coordinate the way a reviewer expects: `A1` when it is on
 /// the selected sheet, `Sheet2!A1` otherwise.
-fn flat_label(
-  prepared : Prepared,
-  col : Int32,
-  row : Int32,
-) -> String {
+fn flat_label(prepared : Prepared, col : Int32, row : Int32) -> String {
   match block_of_flat(prepared.blocks, col, row) {
     Some(bi) => {
       let b = prepared.blocks[bi]
@@ -674,7 +702,8 @@ fn remap_trace_csv(prepared : Prepared, csv : String) -> String {
       let cell = row[ci]
       if ci == 0 || (ci == 5 && cell.length() > 0) {
         match @cutoff.parse_cell_name(cell) {
-          Some(pos) => sb.write_string(csv_field(flat_label(prepared, pos.0, pos.1)))
+          Some(pos) =>
+            sb.write_string(csv_field(flat_label(prepared, pos.0, pos.1)))
           None => sb.write_string(csv_field(cell))
         }
       } else if ci == 3 && cell.length() > 0 {
@@ -700,7 +729,11 @@ fn remap_trace_csv(prepared : Prepared, csv : String) -> String {
 
 ///|
 /// Builds a slice CSV with sheet-aware labels and local source text.
-fn slice_csv_mapped(prepared : Prepared, col : Int32, row : Int32) -> (Int32, String) {
+fn slice_csv_mapped(
+  prepared : Prepared,
+  col : Int32,
+  row : Int32,
+) -> (Int32, String) {
   let block_idx = prepared.selected
   let block = prepared.blocks[block_idx]
   let flat_col = block.col_base + col
