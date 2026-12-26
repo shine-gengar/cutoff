@@ -42,4 +42,7 @@ fn main {
     }
   }
   println(result.report)
+  if result.issues > 0 && !opts.soft {
+    @env.exit(1)
+  }
 }

@@ -330,6 +330,13 @@
         the wave stopped. Full English README:
         <a href="https://github.com/shine-gengar/cutoff/blob/main/README.en.md">README.en.md</a>.
       </p>
+      <p class="lead note">
+        如果本站出现 GitHub Pages 边缘 503（稍等刷新即可），可直接走不依赖它的入口：
+        <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes 文档</a> ·
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/demo-script.md">60 秒演示脚本</a> ·
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/consumer/README.md">空目录 60 秒跑发布包</a> ·
+        <a href="https://github.com/shine-gengar/cutoff/blob/main/README.md">README</a>。
+      </p>
       <p class="lead">
         <strong>成品入口：<a href="./xlsx-check.html">xlsx 模板体检（纯前端）</a></strong> —— 把 <code>.xlsx</code> 拖进浏览器就能体检
         lint / 解析错误 / 错误值 / 环，并用 Cutoff 展示增量重算与传播停点；真实预算模板通过、9 项问题样例逐格可查；同一份核心也提供 CLI 与 GitHub Action（独立包 <code>shine-gengar/xlsx-check</code>）。
@@ -390,7 +397,7 @@
           <h3><span class="tag">B</span>60 秒：跑源码 / 发布包 / 演示脚本</h3>
           <pre><code>git clone https://github.com/shine-gengar/cutoff &amp;&amp; cd cutoff
 moon run --target wasm-gc examples/recalc   # 最小可运行示例：重算/跳过计数 + 命名区间 + 求值过程
-moon test --target wasm-gc cutoff           # 127/127（JS 后端另跑 moon test --target js cutoff）
+moon test --target wasm-gc cutoff           # 129/129（JS 后端另跑 moon test --target js cutoff）
 node scripts/bench.mjs --check              # 5 组计数门禁，打印 GATE: ok
 node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言 + 生成 web/judge-demo.gif
 </code></pre>

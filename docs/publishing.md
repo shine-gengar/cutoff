@@ -23,7 +23,7 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.1` 已发布（2026-12）**：依赖 `shine-gengar/cutoff@0.3.48`（`INDEX`/`MATCH` 与 `#N/A`）；把全部工作表铺成一张虚拟 Cutoff 表以真正求值跨表引用/范围/命名区间与跨表环，新增 `--all-sheets` 合并报告与多工作表 fixture。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 26 个文件，解包后 `moon check` 通过。
 
-**独立模块 `shine-gengar/xlsx-check@0.1.2` 已发布（2026-12）**：面向消费者的修补——文首写明仅支持 js 后端（`mbtexcel` 只支持 js，`supported_targets = "+js"` 保留并说明 wasm-gc 不可用）、README 库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`、新增 CI 实测的 `examples/consumer/` 与不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs`（复用网页 bundle；根 `.moonignore` 排除 `bin/` 与 `package.json`）；依赖 `shine-gengar/cutoff@0.3.49`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（含 `examples/consumer/`），解包后 `moon check` 通过。
+**独立模块 `shine-gengar/xlsx-check@0.1.2` 已发布（2026-12）**：面向消费者的修补——文首写明 CLI/示例/网页限 js 后端（当时 `core/` 也声明 `+js`；`mbtexcel` 支持 native+js+wasm、只是不支持 wasm-gc，0.1.3 更正并放宽 `core/`）、README 库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`、新增 CI 实测的 `examples/consumer/` 与不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs`（复用网页 bundle；根 `.moonignore` 排除 `bin/` 与 `package.json`）；依赖 `shine-gengar/cutoff@0.3.49`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（含 `examples/consumer/`），解包后 `moon check` 通过。
 
 ## 名字和版本
 

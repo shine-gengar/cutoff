@@ -141,6 +141,9 @@ jobs:
           grep -q "0.3.49" web/judge.html
           grep -q "v0.3.49" web/judge.html
           grep -q "README.en.md" web/judge.html
+          grep -q "mooncakes.io/docs/shine-gengar/cutoff" web/judge.html
+          grep -q "demo-script.md" web/judge.html
+          grep -q "503" web/judge.html
           test -s web/xlsx-check.html
           grep -q "9 项问题" web/xlsx-check.html
           grep -q "budget-template.xlsx" web/xlsx-check.html
@@ -148,10 +151,17 @@ jobs:
           grep -q "node bin/xlsx-check.mjs" web/xlsx-check.html
           test -s bin/xlsx-check.mjs
           test -s package.json
-          grep -q "仅支持 js 后端" tools/xlsx-check/README.md
-          grep -q 'supported_targets = "+js"' tools/xlsx-check/core/moon.pkg
+          grep -q "不支持 wasm-gc" tools/xlsx-check/README.md
+          grep -q "native+js+wasm" tools/xlsx-check/README.md
+          grep -q 'supported_targets = "native+js+wasm"' tools/xlsx-check/core/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/examples/consumer/moon.pkg
+          grep -q "result.issues > 0" tools/xlsx-check/examples/consumer/main.mbt
+          grep -q "@env.exit(1)" tools/xlsx-check/examples/consumer/main.mbt
+          grep -q "退出码 1" tools/xlsx-check/README.md
+          grep -q "503" README.md
+          grep -q "503" README.en.md
+          grep -q "Service Temporarily Unavailable" scripts/verify-live.mjs
           grep -q "moon add moonbitlang/x" tools/xlsx-check/README.md
           grep -q "xlsxcheck.Failure" tools/xlsx-check/README.md
           grep -q "node bin/xlsx-check.mjs" tools/xlsx-check/README.md
@@ -315,6 +325,8 @@ jobs:
           git diff --exit-code -- . ':(exclude)**/pkg.generated.mbti'
           moon check --deny-warn
           moon test --target js
+          moon check --target native ./core
+          moon check --target wasm ./core
 
       - name: clean fixture passes and writes a reviewable report
         shell: bash
@@ -378,6 +390,10 @@ jobs:
           cd tools/xlsx-check
           moon run --target js examples/consumer -- fixtures/budget-template.xlsx > "$RUNNER_TEMP/xlsx-example.txt"
           grep -q "未发现 lint 问题" "$RUNNER_TEMP/xlsx-example.txt"
+          rc=0
+          moon run --target js examples/consumer -- fixtures/sample.xlsx > "$RUNNER_TEMP/xlsx-example-sample.txt" || rc=$?
+          test "$rc" -eq 1
+          grep -q "发现问题" "$RUNNER_TEMP/xlsx-example-sample.txt"
 
       - name: Node one-line CLI over the committed bundle
         shell: bash
