@@ -10,7 +10,7 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 **改了什么**
 
-- **xlsx-check 0.1.1（独立包，多工作表 + INDEX/MATCH）**：`tools/xlsx-check` 把全部工作表按列偏移铺成一张虚拟 Cutoff 表（`Sheet2!A1`、`'My Sheet'!B2:C3`、跨表范围、工作簿级/工作表局部命名区间与跨表环都真正求值），错误来源/环/切片/trace 映射回 `Sheet!A1` 标签；新增 `--all-sheets`（CLI / `CheckOptions.all_sheets` / 浏览器「检查全部工作表」复选框）合并报告、CSV 多一列 `sheet`、`summary.json` 带 `sheets` 数组；新增多工作表 fixture `multisheet-template.xlsx`（3 表、15 单元格，跨表 + `INDEX`/`MATCH` 通过）；测试 8 → 10 条、浏览器冒烟 11 → 14 条；工具 pin 同步到 Cutoff `0.3.48`、版本 0.1.1；浏览器 bundle 重打（source hash `1df0e6c93affcfb1`），根 README/评委页补上多工作表与 `INDEX`/`MATCH` 案例。
+- **xlsx-check 0.1.1（独立包，多工作表 + INDEX/MATCH）**：`tools/xlsx-check` 把全部工作表按列偏移铺成一张虚拟 Cutoff 表（`Sheet2!A1`、`'My Sheet'!B2:C3`、跨表范围、工作簿级/工作表局部命名区间与跨表环都真正求值），错误来源/环/切片/trace 映射回 `Sheet!A1` 标签；新增 `--all-sheets`（CLI / `CheckOptions.all_sheets` / 浏览器「检查全部工作表」复选框）合并报告、CSV 多一列 `sheet`、`summary.json` 带 `sheets` 数组；新增多工作表 fixture `multisheet-template.xlsx`（3 表、15 单元格，跨表 + `INDEX`/`MATCH` 通过）；测试 8 → 10 条、浏览器冒烟 11 → 14 条；工具 pin 同步到 Cutoff `0.3.48`、版本 0.1.1；浏览器 bundle 重打（source hash `1df0e6c93affcfb1`），根 README/评委页补上多工作表与 `INDEX`/`MATCH` 案例。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.1`，`moon publish` 200 OK，26 个文件，解包后 `moon check` 通过）。
 
 **为什么**
 

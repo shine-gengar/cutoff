@@ -21,6 +21,8 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.0` 已发布（2026-12）**：xlsx 模板体检的 CLI + GitHub Action + 浏览器 bundle 独立成包，依赖 `shine-gengar/cutoff@0.3.47` 与 `moonbitlang/mbtexcel@0.4.1`。发布时把 `tools/xlsx-check` 复制到仓库外干净目录再 `moon publish`（仓库内会继承根 `.moonignore` 的 `tools/` 排除规则，打出空包）；`--dry-run` 返回 202、正式发布 200 OK，包内 24 个文件（含 `webui/`），解包后 `moon check` 通过。
 
+**独立模块 `shine-gengar/xlsx-check@0.1.1` 已发布（2026-12）**：依赖 `shine-gengar/cutoff@0.3.48`（`INDEX`/`MATCH` 与 `#N/A`）；把全部工作表铺成一张虚拟 Cutoff 表以真正求值跨表引用/范围/命名区间与跨表环，新增 `--all-sheets` 合并报告与多工作表 fixture。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 26 个文件，解包后 `moon check` 通过。
+
 ## 名字和版本
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
