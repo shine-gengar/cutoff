@@ -13,7 +13,7 @@
 | 区间依赖作为一等节点 | `cutoff/engine.mbt`、[ADR-0001](adr/0001-range-dependencies-as-rectangles.md) | `SUM(A1:A1000)` 是一条矩形 + 两个方向的反向索引 |
 | 摘除矩形按格子计费 | [ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) | 0.3.2 墓碑 + 压缩把 287 µs 降到 8.3 µs；0.3.32 改为直接删除 + 槽位复用，去掉墓碑/压缩 |
 | early cutoff + 逐格 reason | `engine.mbt` 的 `TraceWhy`、页面传播子图 | 报告 `visited / recomputed / skipped / changed`，每格带 why |
-| 公式语言 42 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 本期从 26 个加到 42 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER、CHOOSE/FIND/SUBSTITUTE/SQRT，每一个都进对拍语料 |
+| 公式语言 44 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 从 26 个加到 42 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER、CHOOSE/FIND/SUBSTITUTE/SQRT，每一个都进对拍语料；0.3.48 再加 `INDEX` / `MATCH` 与第 8 类错误 `#N/A`（MATCH 的未找到） |
 | CSV 的 BOM 与裸 CR | `cutoff/csv.mbt`、`csv_wbtest.mbt` | Excel 导出的文件与老 Mac 换行不再被静默吃掉 |
 | 与朴素实现逐格对拍 | `cutoff/oracle.mbt`、`diff_wbtest.mbt` | 语料现在也会生成 SUMIF 与 LEFT，覆盖新函数的依赖边 |
 | `moon bench` 40 个场景 | `cutoff/bench_engine_wbtest.mbt` | 不需要 Node 就能复现性能数字，CI 每次跑 |
@@ -42,18 +42,18 @@
 | 没做 | 为什么 | 什么情况下值得做 |
 | --- | --- | --- |
 | xlsx 读写（内核） | 引擎本身不做 xlsx I/O；xlsx 体检在独立包 `shine-gengar/xlsx-check`（`tools/xlsx-check/`）里：用 `mbtexcel` 读 xlsx 再交给引擎，有纯前端网页 / CLI / GitHub Action，不在发布包依赖图里（`.moonignore` 排除 `tools/`） | 内核不做；独立包负责 |
-| Excel 语义完整度（498 函数） | `mooncalc` 在那条路上，42 个函数已经够把「调度」讲清楚 | 不做 |
+| Excel 语义完整度（498 函数） | `mooncalc` 在那条路上，44 个函数已经够把「调度」讲清楚 | 不做 |
 | bundle minify | 实测 minify 只再省约 10 KB 传输（Pages 已经 gzip，765 KB → 95 KB），代价是引入构建依赖、并丢掉「产物就是编译器输出」这个卖点 | 首屏预算成为约束时 |
 | 在 CI 里自动发布 | 需要把 credentials 放进 GitHub Secret，多一条能拿令牌的流水线 | 一年发多次时 |
 | 迭代计算（环的数值解） | 本项目的环语义是「向下游污染」，这是与朴素实现对拍能成立的前提；改掉会破坏这条不变量 | 作为可选模式单独加 |
 | 移动端布局 | 窄屏会自动减列（最少 4 列），但它不是移动端产品 | 不做 |
-| 完整的 Excel 兼容错误码 | 七类错误够表达「值 / 语法 / 引用 / 类型 / 除零 / 环」，再加只会稀释语义 | 不做 |
+| 完整的 Excel 兼容错误码 | 八类错误够表达「值 / 语法 / 引用 / 类型 / 除零 / 环 / #N/A」，再加只会稀释语义 | 不做 |
 
 ## 四、仍然薄弱的地方
 
 - **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人用过它；
 - **区间索引是列/行两级区间树**：矩形只存一次、点查询 `direct_dependents` 与矩形交叠查询 `ranges_overlapping` 都走树剪枝、删除直接释放槽位；只覆盖轴对齐矩形查询，任意非轴对齐/几何查询不在公开 API 里（[ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) / [ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
-- **42 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 / 0.2.0 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
+- **44 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 / 0.2.0 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
 - **首屏字节数没有优化**：`ui.mjs` 765 KB（gzip 后 95 KB），没有 minify，理由见上表。
 
 ## 五、下一步（按性价比）

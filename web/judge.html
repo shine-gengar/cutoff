@@ -6,7 +6,7 @@
     <title>Cutoff · 评委验收捷径</title>
     <meta
       name="description"
-      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，127 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.47 发布包 295 KB。"
+      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，129 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.48 发布包 320 KB。"
     />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
@@ -313,7 +313,7 @@
         </div>
       </div>
       <div class="badges">
-        <span class="badge">v0.3.47</span>
+        <span class="badge">v0.3.48</span>
         <span class="badge">3 分钟验收</span>
         <a class="badge ghost" href="./">← 回到验证台</a>
       </div>
@@ -347,14 +347,14 @@
           <span class="sub">与 <code>buguoshixc/mooncalc</code> 对拍 5618 / 6000 一致；382 格分歧逐行可筛、每类配最小复现。</span>
         </div>
         <div class="metric">
-          <span class="big">127 测试</span>
+          <span class="big">129 测试</span>
           <span class="label">wasm-gc + JS 双后端</span>
           <span class="sub">另有 70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
         </div>
         <div class="metric">
-          <span class="big">295 KB</span>
-          <span class="label">0.3.47 已发布包</span>
-          <span class="sub">解压 762 KB / 79 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
+          <span class="big">320 KB</span>
+          <span class="label">0.3.48 已发布包</span>
+          <span class="sub">解压 825 KB / 81 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
         </div>
       </div>
 
@@ -397,7 +397,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <p class="note">
             作为库使用：<code>moon add shine-gengar/cutoff</code>，在 <code>moon.pkg</code> 写
             <code>import { "shine-gengar/cutoff/cutoff" @cutoff }</code>（发布包文档：
-            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.47）。
+            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.48）。
             最小示例之外，还有 <code>moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41 --trace</code> 与独立的
             <a href="https://github.com/shine-gengar/cutoff/tree/main/tools/xlsx-check">xlsx 模板体检工具</a>。
           </p>
@@ -448,7 +448,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <tr>
             <td>能运行 / 完成度</td>
             <td>
-              已发布 <code>shine-gengar/cutoff@0.3.47</code>（295 KB / 79 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
+              已发布 <code>shine-gengar/cutoff@0.3.48</code>（320 KB / 81 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
               一份内核同时编 wasm-gc 与 JS；页面、控制台、命令行、示例全部 MoonBit；另有线上验证台、Node 示例与
               <code>tools/xlsx-check</code> GitHub Action。
             </td>
@@ -456,7 +456,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <tr>
             <td>工作有效 / 验证</td>
             <td>
-              127 个测试（wasm-gc + js 双后端），核心是与朴素全量实现的逐格差分 oracle、10 万轮随机编辑、1 万条序列收敛性不变式、10 万条解析器 fuzz；
+              129 个测试（wasm-gc + js 双后端），核心是与朴素全量实现的逐格差分 oracle、10 万轮随机编辑、1 万条序列收敛性不变式、10 万条解析器 fuzz；
               70 项真实浏览器断言；6000 格跨引擎对拍 93.6%；<code>bench-gate</code> 同机同轮性能门禁 + 机器无关 open/alloc 比率；
               线上 6 条断言；47 条抓错记录。不是只靠「测试多」，而是差分 / 不变式 / 跨实现 / 发布闭环这一整条链。
             </td>
@@ -464,7 +464,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <tr>
             <td>边界与诚实</td>
             <td>
-              公式语言是 42 个函数的子集（不追 498 个）；内核不做 xlsx、不做协同编辑/图表/条件格式/迭代计算/移动端；
+              公式语言是 44 个函数的子集（不追 498 个）；内核不做 xlsx、不做协同编辑/图表/条件格式/迭代计算/移动端；
               外部人类采用仍是 0 主动写在 <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/scope.md">docs/scope.md</a>；
               冷启动 <code>moon add</code> 可能几十秒到七分钟、被测量否决的优化回退、范围调整原因都公开写在
               <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/adoption.md">docs/adoption.md</a> 与 CHANGELOG 里。
@@ -488,7 +488,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
       <h2>提前说清楚的边界</h2>
       <div class="honest">
         <ul>
-          <li><strong>不是完整 Excel</strong>：42 个函数、7 类错误、<code>A1:B3</code> 区间、无数组公式/没有 498 个函数；这是为了把「增量调度」讲清楚而主动收紧的子集。</li>
+          <li><strong>不是完整 Excel</strong>：44 个函数、8 类错误、<code>A1:B3</code> 区间、无数组公式/没有 498 个函数；这是为了把「增量调度」讲清楚而主动收紧的子集。</li>
           <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；它是独立包 <code>shine-gengar/xlsx-check</code>（mbtexcel 读 xlsx → Cutoff 体检/切片/trace，纯前端 / CLI / GitHub Action），不进发布包依赖图；<a href="./xlsx-check.html">纯前端网页版</a>可以直接拖入模板。</li>
           <li><strong>外部人类采用仍为 0</strong>：仓库里如实记录，没有把它包装成「有人用了」；空目录 consumer 验证的是「拿到手能不能跑」的那一半。</li>
           <li><strong>性能只在这份语料/形状上成立</strong>：改动的影响面等于全表时，增量反而比全量慢（同样写在 <code>docs/performance.md</code> 与 ADR-0008 里）。</li>

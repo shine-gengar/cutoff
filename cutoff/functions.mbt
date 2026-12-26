@@ -758,7 +758,7 @@ fn eval_is(
 ///
 /// Same collection rules as the other numeric aggregates: text from a cell is
 /// skipped, a text *literal* is a type error, errors propagate. With no numbers
-/// at all Excel answers `#NUM!`; this engine has seven error codes and not that
+/// at all Excel answers `#NUM!`; this engine has eight error codes and not that
 /// one, so it answers `#DIV/0!` — the same complaint `AVERAGE` makes about an
 /// empty input. That is a documented gap, not an oversight.
 fn eval_median(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
@@ -1328,7 +1328,7 @@ fn eval_substitute(
 
 ///|
 /// `SQRT(x)`. A negative argument is `#VALUE!` here where Excel and mooncalc say
-/// `#NUM!`: this engine has seven error codes and not that one, and inventing an
+/// `#NUM!`: this engine has eight error codes and not that one, and inventing an
 /// eighth for a single function would dilute the meaning of the other seven.
 fn eval_sqrt(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
   if args.length() != 1 {
@@ -1362,7 +1362,11 @@ fn range_bounds_of(arg : Ast) -> (Int32, Int32, Int32, Int32)? {
 ///|
 /// One integer index argument for `INDEX`/`MATCH`. Excel truncates a fractional
 /// index; NaN and values outside the Int32-safe range are `#VALUE!`.
-fn index_arg(arg : Ast, values : Array[Value], cols : Int32) -> Result[Int32, ErrKind] {
+fn index_arg(
+  arg : Ast,
+  values : Array[Value],
+  cols : Int32,
+) -> Result[Int32, ErrKind] {
   match to_num(eval_ast(arg, values, cols)) {
     Err(e) => Err(e)
     Ok(x) =>
@@ -1431,18 +1435,8 @@ fn eval_index(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
 fn match_cmp(a : Value, b : Value) -> Int32? {
   match (a, b) {
     (VNum(x), VNum(y)) => Some(order_of(x, y))
-    (VStr(x), VStr(y)) =>
-      Some(str_cmp(map_case(x, false), map_case(y, false)))
-    (VBool(x), VBool(y)) =>
-      Some(
-        if x == y {
-          0
-        } else if x {
-          1
-        } else {
-          -1
-        },
-      )
+    (VStr(x), VStr(y)) => Some(str_cmp(map_case(x, false), map_case(y, false)))
+    (VBool(x), VBool(y)) => Some(if x == y { 0 } else if x { 1 } else { -1 })
     (VBlank, VBlank) => Some(0)
     _ => None
   }

@@ -191,7 +191,7 @@ try {
   check("judge page is served with its headline", judgeBody.includes("3 分钟怎么验"));
   check(
     "judge page quotes the gated numbers",
-    ["93.6%", "127 个测试", "47 条", "295 KB", "0.3.47"].every((s) => judgeBody.includes(s)),
+    ["93.6%", "129 个测试", "47 条", "320 KB", "0.3.48"].every((s) => judgeBody.includes(s)),
   );
   check(
     "judge page links the English README, demo script and GIF",
