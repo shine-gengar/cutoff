@@ -25,7 +25,7 @@
 | sweep/DFS 局部缓存与直连传播标记 | 0.3.46 起 `collect_affected`/`dfs_order*`/`sweep` 缓存数组引用；`dfs_order_direct` 对已无未完成前驱的节点直接完成不入栈；sweep 中值变化的节点把直接依赖者的 `seen` 低两位标 3，范围依赖仍由 `any_range_precedent_changed` 的列水位回答；`eval_ast` 内联 `ARef`/`ALit` 叶子，`eval_formula` 吸收 `eval_sum_range`；`find_all` 缓存最近数字显示文本，`MEDIAN` 全等（非 NaN）跳过 quickselect | `seen` 低两位 3 只在本次 sweep 内有效（下一 sweep 高代际位覆盖）；范围依赖仍是列水位过近似；`MEDIAN` 全等快路径对 NaN 不生效（回退旧排序） |
 | 协议 JSON 直写与小表 trace 稠密索引 | 0.3.45 起所有 `cutoff_api` 响应直写单 `StringBuilder`（`jobj`/`jpair` 等 helper 已删），`find_all` 用 `contains_ci` 零分配匹配；`stoppers_with`/`trace_edges`/`cutoff_reason` 在 `sheet.n <= 8192 && sheet.n <= trace 长度 × 8` 时用稠密数组查 trace 下标/why，否则回退 `Map` | 稠密表上限约 32 KB 内存；`write_json_string` 转义集仍是 `"`/`\`/`\n`/`\r`/`\t`；`value_json` 虽只测试使用仍保留为测试 helper |
 | 一张表最多 262144 格 | `new_sheet` 统一夹紧，页面、导入、恢复都受约束 | 调 `MAX_CELLS`；六条 per-cell 列（values / formulas / texts / seen / in_cycle / root_gen，0.3.44 起按行高水位惰性增长），其余依赖索引按 256 格/页惰性分配 |
-| 公式语言是收敛的子集 | 42 个函数、`A1:B3` 区间、7 类错误，无绝对引用/命名区域/数组公式 | 语义越窄，差分对拍越容易做干净。加函数要先想「朴素实现怎么写」 |
+| 公式语言是收敛的子集 | 44 个函数、`A1:B3` 区间、8 类错误，无绝对引用/命名区域/数组公式 | 语义越窄，差分对拍越容易做干净。加函数要先想「朴素实现怎么写」 |
 | `^` 的指数限定为整数且 \|n\| ≤ 64 | 避免大指数把 double 打到 Inf 后被当成普通值 | `eval.mbt` 的幂运算分支 |
 | 解析器嵌套深度上限 128 层 | 超出直接 `#PARSE!`，而不是爆栈 | `parser.mbt` 的深度计数 |
 | 单线程、无持久化格式 | 快照是「格子文本列表」，页面自己存 localStorage | 二进制快照要另立一份 ADR：格式一旦发布就要向后兼容 |

@@ -125,20 +125,20 @@ jobs:
       - name: the documents agree on the counts
         if: matrix.os == 'ubuntu-latest'
         run: |
-          grep -q "42 个函数" README.md
-          grep -q "42 个函数" docs/comparison.md
-          grep -q "42 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "127 个测试" README.md
-          grep -q "127 个测试" docs/onepager.md
+          grep -q "44 个函数" README.md
+          grep -q "44 个函数" docs/comparison.md
+          grep -q "44 个函数" docs/adr/0008-known-limits-and-where-to-change.md
+          grep -q "129 个测试" README.md
+          grep -q "129 个测试" docs/onepager.md
           grep -q "70 项" README.md
           # The judge acceptance page and the English README quote the same
           # counts as the Chinese documents; keep the entry points honest.
           test -s web/judge.html
           grep -q "93.6%" web/judge.html
-          grep -q "127 个测试" web/judge.html
+          grep -q "129 个测试" web/judge.html
           grep -q "47 条" web/judge.html
-          grep -q "295 KB" web/judge.html
-          grep -q "0.3.47" web/judge.html
+          grep -q "320 KB" web/judge.html
+          grep -q "0.3.48" web/judge.html
           grep -q "README.en.md" web/judge.html
           test -s web/xlsx-check.html
           grep -q "9 项问题" web/xlsx-check.html
@@ -147,14 +147,14 @@ jobs:
           grep -q "xlsx-check.html" README.en.md
           test -s README.en.md
           grep -q "93.6%" README.en.md
-          grep -q "127" README.en.md
+          grep -q "129" README.en.md
           grep -q "47" README.en.md
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -qF "## [0.3.47]" CHANGELOG.md
-          grep -q "0.3.47" docs/comparison.md
-          grep -q "0.3.47" docs/publishing.md
+          grep -qF "## [0.3.48]" CHANGELOG.md
+          grep -q "0.3.48" docs/comparison.md
+          grep -q "0.3.48" docs/publishing.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)

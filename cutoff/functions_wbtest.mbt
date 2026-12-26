@@ -368,3 +368,63 @@ test "an omitted text argument is empty, not zero" {
   want_num(sheet, "=IF(1>0,,5)", 0.0)
   want_num(sheet, "=SUM(1,,2)", 3.0)
 }
+
+///|
+test "INDEX picks cells from a range by one-based row and column" {
+  let sheet = fixture()
+  ignore(set_cell(sheet, 1, 0, "10"))
+  ignore(set_cell(sheet, 2, 0, "20"))
+  ignore(set_cell(sheet, 1, 1, "30"))
+  ignore(set_cell(sheet, 2, 1, "40"))
+  // Single-column range: the second argument is the row.
+  want_num(sheet, "=INDEX(A1:A3,2)", 2.0)
+  // Single-row range: the second argument is the column.
+  want_num(sheet, "=INDEX(B1:C1,2)", 20.0)
+  // Two-dimensional range with both indices.
+  want_num(sheet, "=INDEX(B1:C2,2,1)", 30.0)
+  want_num(sheet, "=INDEX(B1:C2,1,2)", 20.0)
+  want_num(sheet, "=INDEX(B1:C2,2,2)", 40.0)
+  want_str(sheet, "=INDEX(A1:A5,4)", "x")
+  want_err(sheet, "=INDEX(A1:A3,0)", EValue)
+  want_err(sheet, "=INDEX(A1:A3,-1)", EValue)
+  want_err(sheet, "=INDEX(A1:A3,4)", ERef)
+  want_err(sheet, "=INDEX(B1:C2,2)", EValue)
+  want_err(sheet, "=INDEX(B1:C2,1,3)", ERef)
+  want_err(sheet, "=INDEX(1,1)", EValue)
+}
+
+///|
+test "MATCH finds one-based positions and composes with INDEX" {
+  let sheet = fixture()
+  // A1:A3 holds 1, 2, 3 (ascending).
+  want_num(sheet, "=MATCH(2,A1:A3,0)", 2.0)
+  want_num(sheet, "=MATCH(1,A1:A3)", 1.0)
+  want_num(sheet, "=MATCH(2.5,A1:A3,1)", 2.0)
+  want_num(sheet, "=MATCH(3,A1:A3,1)", 3.0)
+  want_err(sheet, "=MATCH(0,A1:A3,1)", ENa)
+  // Descending range for match_type -1.
+  ignore(set_cell(sheet, 1, 0, "30"))
+  ignore(set_cell(sheet, 1, 1, "20"))
+  ignore(set_cell(sheet, 1, 2, "10"))
+  want_num(sheet, "=MATCH(15,B1:B3,-1)", 2.0)
+  want_num(sheet, "=MATCH(20,B1:B3,-1)", 2.0)
+  want_num(sheet, "=MATCH(5,B1:B3,-1)", 3.0)
+  want_err(sheet, "=MATCH(35,B1:B3,-1)", ENa)
+  // Text comparison is ASCII case-insensitive.
+  ignore(set_cell(sheet, 2, 3, "alpha"))
+  ignore(set_cell(sheet, 2, 4, "Beta"))
+  want_num(sheet, "=MATCH(\"ALPHA\",C4:C5,0)", 1.0)
+  // The standard INDEX/MATCH pair.
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "2"))
+  ignore(set_cell(sheet, 0, 2, "3"))
+  ignore(set_cell(sheet, 3, 0, "100"))
+  ignore(set_cell(sheet, 3, 1, "200"))
+  ignore(set_cell(sheet, 3, 2, "300"))
+  want_num(sheet, "=INDEX(D1:D3,MATCH(2,A1:A3,0))", 200.0)
+  want_err(sheet, "=MATCH(9,A1:A3,0)", ENa)
+  want_err(sheet, "=MATCH(1,D1:E3,0)", ENa)
+  want_err(sheet, "=MATCH(1,A1:A3,0,1)", EValue)
+  want_err(sheet, "=MATCH(1/0,A1:A3,0)", EDiv0)
+  want_err(sheet, "=INDEX(D1:D3,MATCH(9,A1:A3,0))", ENa)
+}

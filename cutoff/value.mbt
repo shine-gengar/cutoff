@@ -3,7 +3,7 @@
 // path and the naive oracle cannot drift apart.
 
 ///|
-/// The seven error values a cell can hold; `err_code` renders the spreadsheet spelling.
+/// The eight error values a cell can hold; `err_code` renders the spreadsheet spelling.
 pub enum ErrKind {
   EParse
   ERef
@@ -12,6 +12,7 @@ pub enum ErrKind {
   EName
   EType
   EValue
+  ENa
 }
 
 ///|
@@ -24,6 +25,7 @@ fn err_eq(a : ErrKind, b : ErrKind) -> Bool {
     (EName, EName) => true
     (EType, EType) => true
     (EValue, EValue) => true
+    (ENa, ENa) => true
     _ => false
   }
 }
@@ -39,6 +41,7 @@ pub fn err_code(e : ErrKind) -> String {
     EName => "#NAME?"
     EType => "#TYPE!"
     EValue => "#VALUE!"
+    ENa => "#N/A"
   }
 }
 
@@ -53,6 +56,7 @@ pub fn err_name(e : ErrKind) -> String {
     EName => "name"
     EType => "type"
     EValue => "value"
+    ENa => "na"
   }
 }
 
