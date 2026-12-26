@@ -86,6 +86,8 @@ pub fn recompute_all_untraced(Sheet) -> RecalcReport
 
 pub fn remove_name(Sheet, String) -> Bool
 
+pub fn set_a1(Sheet, String, String) -> RecalcReport
+
 pub fn set_cell(Sheet, Int32, Int32, String) -> RecalcReport
 
 pub fn set_cell_untraced(Sheet, Int32, Int32, String) -> RecalcReport
@@ -118,6 +120,8 @@ pub fn trace_csv(Sheet, RecalcReport) -> String
 
 pub fn trace_edges(Sheet, RecalcReport) -> Array[(Int32, Int32)]
 
+pub fn trace_entries(RecalcReport) -> Array[TraceEntry]
+
 pub fn trace_html(Sheet, RecalcReport) -> String
 
 pub fn trace_rows(RecalcReport) -> Int32
@@ -125,6 +129,8 @@ pub fn trace_rows(RecalcReport) -> Int32
 pub fn trace_truncated(RecalcReport) -> Bool
 
 pub fn trace_why_name(TraceWhy) -> String
+
+pub fn value_a1(Sheet, String) -> Value
 
 pub fn value_at(Sheet, Int32, Int32) -> Value
 

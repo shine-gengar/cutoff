@@ -6,7 +6,7 @@
     <title>Cutoff · 评委验收捷径</title>
     <meta
       name="description"
-      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，129 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.49 发布包 321 KB。"
+      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，130 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.50 发布包 326 KB。"
     />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
@@ -313,7 +313,7 @@
         </div>
       </div>
       <div class="badges">
-        <span class="badge">v0.3.49</span>
+        <span class="badge">v0.3.50</span>
         <span class="badge">3 分钟验收</span>
         <a class="badge ghost" href="./">← 回到验证台</a>
       </div>
@@ -354,14 +354,14 @@
           <span class="sub">与 <code>buguoshixc/mooncalc</code> 对拍 5618 / 6000 一致；382 格分歧逐行可筛、每类配最小复现。</span>
         </div>
         <div class="metric">
-          <span class="big">129 测试</span>
+          <span class="big">130 测试</span>
           <span class="label">wasm-gc + JS 双后端</span>
-          <span class="sub">另有 70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
+          <span class="sub">另有 1 条 nightly 50,000 序列收敛测试（<code>--include-skipped</code>，共 131）、70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
         </div>
         <div class="metric">
-          <span class="big">321 KB</span>
-          <span class="label">0.3.49 已发布包</span>
-          <span class="sub">解压 829 KB / 81 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
+          <span class="big">326 KB</span>
+          <span class="label">0.3.50 已发布包</span>
+          <span class="sub">解压 842 KB / 81 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
         </div>
       </div>
 
@@ -397,14 +397,14 @@
           <h3><span class="tag">B</span>60 秒：跑源码 / 发布包 / 演示脚本</h3>
           <pre><code>git clone https://github.com/shine-gengar/cutoff &amp;&amp; cd cutoff
 moon run --target wasm-gc examples/recalc   # 最小可运行示例：重算/跳过计数 + 命名区间 + 求值过程
-moon test --target wasm-gc cutoff           # 129/129（JS 后端另跑 moon test --target js cutoff）
+moon test --target wasm-gc cutoff           # 130/130（JS 后端另跑 moon test --target js cutoff；--include-skipped 共 131）
 node scripts/bench.mjs --check              # 5 组计数门禁，打印 GATE: ok
 node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言 + 生成 web/judge-demo.gif
 </code></pre>
           <p class="note">
             作为库使用：<code>moon add shine-gengar/cutoff</code>，在 <code>moon.pkg</code> 写
             <code>import { "shine-gengar/cutoff/cutoff" @cutoff }</code>（发布包文档：
-            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.49）。
+            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.50）。
             最小示例之外，还有 <code>moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41 --trace</code> 与独立的
             <a href="https://github.com/shine-gengar/cutoff/tree/main/tools/xlsx-check">xlsx 模板体检工具</a>。
           </p>
@@ -422,7 +422,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
               <a href="./interop.html">对拍页</a>：6000 格语料的逐条记录与四类分歧，CI 的 <code>interop</code> job 每次重跑并守住逐条数字。
             </li>
             <li>
-              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/performance.md">docs/performance.md</a>：40 个 <code>moon bench cutoff</code> 场景、
+              <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/performance.md">docs/performance.md</a>：41 个 <code>moon bench cutoff</code> 场景、
               单格成本拆分、被测量否决的优化（已回退并保留数据）。
             </li>
             <li>
@@ -455,7 +455,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <tr>
             <td>能运行 / 完成度</td>
             <td>
-              已发布 <code>shine-gengar/cutoff@0.3.49</code>（321 KB / 81 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
+              已发布 <code>shine-gengar/cutoff@0.3.50</code>（326 KB / 解压 842 KB / 81 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
               一份内核同时编 wasm-gc 与 JS；页面、控制台、命令行、示例全部 MoonBit；另有线上验证台、Node 示例与
               <code>tools/xlsx-check</code> GitHub Action。
             </td>
@@ -463,8 +463,8 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <tr>
             <td>工作有效 / 验证</td>
             <td>
-              129 个测试（wasm-gc + js 双后端），核心是与朴素全量实现的逐格差分 oracle、10 万轮随机编辑、1 万条序列收敛性不变式、10 万条解析器 fuzz；
-              70 项真实浏览器断言；6000 格跨引擎对拍 93.6%；<code>bench-gate</code> 同机同轮性能门禁 + 机器无关 open/alloc 比率；
+              130 个测试（wasm-gc + js 双后端；另有 1 条 nightly 50,000 序列收敛测试，<code>--include-skipped</code> 共 131），核心是与朴素全量实现的逐格差分 oracle、10 万轮随机编辑、1 万条序列收敛性不变式、10 万条解析器 fuzz；
+              70 项真实浏览器断言；6000 格跨引擎对拍 93.6%；<code>bench-gate</code> 同机同轮性能门禁 + 机器无关 open+末行首次编辑/alloc 比率；
               线上 6 条断言；47 条抓错记录。不是只靠「测试多」，而是差分 / 不变式 / 跨实现 / 发布闭环这一整条链。
             </td>
           </tr>

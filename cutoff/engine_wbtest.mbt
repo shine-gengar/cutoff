@@ -164,3 +164,35 @@ test "new_sheet clamps the cell budget" {
   assert_eq(probe2.values.length(), 12)
   assert_true(value_eq(value_at(probe2, 0, 0), VNum(0.0)))
 }
+
+///|
+test "A1 address API and structured trace entries" {
+  let sheet = new_sheet(4, 4)
+  let rep = set_a1(sheet, "A1", "5")
+  assert_eq(rep.recomputed, 1)
+  ignore(set_a1(sheet, "C1", "=A1*2"))
+  assert_true(value_eq(value_a1(sheet, "C1"), VNum(10.0)))
+  assert_eq(text_at(sheet, 2, 0), "=A1*2")
+  assert_true(value_eq(value_a1(sheet, "B2"), VBlank))
+  let empty = set_a1(sheet, "not-a-cell", "9")
+  assert_eq(empty.visited, 0)
+  match value_a1(sheet, "not-a-cell") {
+    VErr(ERef) => ()
+    _ => fail("invalid A1 should be #REF!")
+  }
+  match value_a1(sheet, "Z999") {
+    VErr(ERef) => ()
+    _ => fail("out-of-sheet A1 should be #REF!")
+  }
+  let trace = set_a1(sheet, "A1", "7")
+  let entries = trace_entries(trace)
+  assert_eq(entries.length(), trace_rows(trace))
+  match entries[0].why {
+    TRoot => ()
+    _ => fail("first traced cell should be the root")
+  }
+  match trace_why_name(entries[0].why) {
+    "root" => ()
+    _ => fail("trace_why_name")
+  }
+}

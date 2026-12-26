@@ -42,6 +42,18 @@ pub struct TraceEntry {
 }
 
 ///|
+/// The sweep's per-cell trace with structured `TraceWhy` reasons (the rows
+/// `trace_csv` formats as text), copied so callers cannot mutate the report.
+pub fn trace_entries(report : RecalcReport) -> Array[TraceEntry] {
+  let out : Array[TraceEntry] = []
+  out.reserve_capacity(report.trace.length())
+  for e in report.trace {
+    out.push(e)
+  }
+  out
+}
+
+///|
 /// What one recalculation did: four counters (`visited`, `recomputed`, `skipped`,
 /// `changed`), the per-cell trace, and the parse error if the edit did not parse.
 pub struct RecalcReport {
@@ -441,6 +453,16 @@ fn idx_of(sheet : Sheet, col : Int32, row : Int32) -> Int32? {
 pub fn value_at(sheet : Sheet, col : Int32, row : Int32) -> Value {
   match idx_of(sheet, col, row) {
     Some(i) => value_at_index(sheet, i)
+    None => VErr(ERef)
+  }
+}
+
+///|
+/// Reads a cell addressed as A1 (`"C1"`). Invalid or out-of-sheet addresses
+/// return `VErr(ERef)`, same as `value_at`.
+pub fn value_a1(sheet : Sheet, cell : String) -> Value {
+  match parse_cell_name(cell) {
+    Some(pos) => value_at(sheet, pos.0, pos.1)
     None => VErr(ERef)
   }
 }
@@ -2205,6 +2227,17 @@ pub fn set_cell(
   text : String,
 ) -> RecalcReport {
   set_cell_with(sheet, col, row, text, true)
+}
+
+///|
+/// Writes a cell addressed as A1 (`"C1"`): the same as `set_cell` with the
+/// column/row parsed from the name. Invalid addresses change nothing and return
+/// an empty report.
+pub fn set_a1(sheet : Sheet, cell : String, text : String) -> RecalcReport {
+  match parse_cell_name(cell) {
+    Some(pos) => set_cell(sheet, pos.0, pos.1, text)
+    None => empty_report()
+  }
 }
 
 ///|

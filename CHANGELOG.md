@@ -4,7 +4,7 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.49` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.50` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`、0.3.50 新增 `set_a1` / `value_a1` / `trace_entries` 并让控制台的 `why` 使用 `TraceWhy` 枚举）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
 ## [Unreleased]
 
@@ -23,6 +23,22 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 - **xlsx-check 0.1.3（复核修补）**：`examples/consumer` 体检有问题时以**退出码 1**退出（之前只有 0/2，照抄搭 CI 门禁会让坏模板静默通过；预算模板仍 0、读取失败 2）；`core/` 的 `supported_targets` 从 `"+js"` 放宽为 `"native+js+wasm"`，CI 增 `moon check --target native ./core` 与 `--target wasm ./core`（wasm-gc 仍缺 `mbtexcel` 上游声明）；更正文档归因：`mbtexcel@0.4.1` 支持 native+js+wasm、只是不支持 wasm-gc，不是「只支持 js」；`web/judge.html` 与中英文 README 首屏补不依赖 GitHub Pages 的入口（mooncakes 文档、60 秒演示脚本、空目录跑发布包），`scripts/verify-live.mjs` 对 503 增加重试；修正 judge 页残留的 `127/127` 为 `129/129`；版本 0.1.3、pin Cutoff 0.3.49、bundle 重打（source hash `3916ef231359e1e0`）。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.3`，`moon publish` 200 OK，29 个文件，解包后 `moon check` 通过）。
 
 - **xlsx-check 0.1.4（文档与体量校准）**：明确 Node 一行 CLI `bin/xlsx-check.mjs` 与 `web/vendor/xlsx-check.mjs` 在仓库根目录、被根 `.moonignore` 排除，不随 mooncakes 包发布（使用前需 clone 仓库），同步工具/根中英文 README、`web/xlsx-check.html` 与 CLI 帮助；工具 README 补 native / wasm 的 CI 证据（`moon check --target native ./core`、`--target wasm ./core` 及实测日志）；评委页补 xlsx-check 独立包体量（约 240 KB / 24 个文件、支持 native/js/wasm）；版本 0.1.4、pin Cutoff 0.3.49、bundle 重打（source hash `28db61159b7e032f`）。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.4`，`moon publish` 200 OK，29 个文件，解包后 `moon check` 通过）。
+
+## [0.3.50] - 2026-12
+
+**改了什么**
+
+- **A1 地址 API 与结构化 trace（非破坏性新增）**：`set_a1(sheet, "C1", "=A1*2")` / `value_a1(sheet, "C1")` 按 A1 地址读写（无效地址写入不改动并返回空报告，读取返回 `VErr(ERef)`）；`trace_entries(report) -> Array[TraceEntry]` 把一次重算的逐格 trace 以结构化 `TraceWhy`（`TRoot` / `TInput` / `TCutoff` / `TCycle`）返回，与 `trace_csv` 同一份行。控制台 `webui/view.mbt` 的 `GNode.why`、「为什么」面板与回放文案（`webui/main.mbt` 的 `replay_caption`）改用 `TraceWhy` 比较而不是字符串比较。
+- **性能门禁对齐**：新增 `moon bench` 场景「open and first edit the last row of a 400 x 250 sheet」（2.24 ms；共 41 个场景），`scripts/bench-gate.mjs` 的机器无关门禁从 `open a 400 x 250 sheet` / `allocate 100000 Int32`（实测 0.025、上限 1.0，约 40× 冗余）换成 open+末行首次编辑/alloc（实测约 11.6、上限 20）。
+- **文档测试数对齐**：`moon test` 默认 130 条（`--include-skipped` 额外跑 `cutoff/convergence_wbtest.mbt` 的 nightly 50,000 序列收敛测试，共 131）；README / onepager / judge 页 / CI 门禁统一写 130，并写明那条 `#skip("nightly only: …")` 测试。发布包 0.3.50 为 81 文件 / 压缩 326 KB / 解压 842 KB。
+
+**为什么**
+
+- 外部评审指出按 A1 地址读写与结构化 `why` 更顺手（`status: String`、字符串 `why` 同样该是枚举）；0.3.49 的 open/alloc 门禁余量太大、抓不到真实退化；README 写 129 个测试而 CI 打印 130，是因为 nightly 收敛测试的 `#skip` 让数字差了一条。
+
+**代价 / 边界**
+
+- 只做非破坏性新增，引擎语义与 130 条默认测试的判定不变；A1 地址 API 复用 `parse_cell_name`，无效输入不抛错；`trace_entries` 复制 trace 数组（与 `trace_records` 上限一致，最多 512 行）；open+末行首次编辑门禁的 20× 上限是机器无关的粗粒度界限，其余场景仍走同机同轮 15% 回归对比。
 
 ## [0.3.49] - 2026-12
 
