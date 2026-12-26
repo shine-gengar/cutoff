@@ -27,6 +27,8 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.3` 已发布（2026-12）**：复核修补——`examples/consumer` 体检有问题时退出 1（`opts.soft` 跳过；预算 0、读取失败 2），`core/` 的 `supported_targets` 放宽为 `native+js+wasm`（CI 检查 native 与 wasm；wasm-gc 仍缺 `mbtexcel` 上游声明），文档归因更正为 `mbtexcel` 支持 native+js+wasm、只是不支持 wasm-gc，judge 页与中英文 README 首屏给出不依赖 GitHub Pages 的入口（mooncakes 文档、60 秒演示脚本、空目录跑发布包），`scripts/verify-live.mjs` 对 503 重试；依赖 `shine-gengar/cutoff@0.3.49`，bundle 重打（source hash `3916ef231359e1e0`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（含 `examples/consumer/`），解包后 `moon check` 通过。
 
+**独立模块 `shine-gengar/xlsx-check@0.1.4` 已发布（2026-12）**：文档与体量校准——明确 Node 一行 CLI `bin/xlsx-check.mjs` 与 `web/vendor/xlsx-check.mjs` 在仓库根目录、被 `.moonignore` 排除，不随包发布（需 clone 仓库）；工具 README 补 native / wasm CI 证据（`moon check --target native ./core`、`--target wasm ./core` 日志）；评委页补独立包体量（约 240 KB / 24 个文件）与 native/js/wasm 说明；依赖 `shine-gengar/cutoff@0.3.49`，bundle 重打（source hash `28db61159b7e032f`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 70 KB / 解压 180 KB），解包后 `moon check` 通过。
+
 ## 名字和版本
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
