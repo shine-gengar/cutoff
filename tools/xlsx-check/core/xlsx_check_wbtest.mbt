@@ -297,15 +297,7 @@ test "multi-sheet workbooks resolve cross-sheet refs, names and cycles" {
   assert_true(found_cycle, msg="cross-sheet cycle missing")
   assert_true(a.load.names[0].status == "已载入")
   // --all-sheets aggregates both sheets and adds a sheet column to CSVs.
-  let all_opts = CheckOptions::{
-    sheet: None,
-    all_sheets: true,
-    edits: [],
-    slices: [],
-    want_trace: false,
-    has_out: false,
-    soft: true,
-  }
+  let all_opts = CheckOptions::default().with_all_sheets().with_soft()
   let all = check_bytes(bytes, "memory.xlsx", all_opts)
   assert_true(all.summary.contains("\"mode\": \"all-sheets\""))
   assert_true(all.summary.contains("\"sheet\": \"Input\""))
@@ -403,17 +395,9 @@ test "multi-sheet fixture passes with cross-sheet INDEX/MATCH values" {
       None => fail("Summary cell missing: \{item.0}, \{item.1}")
     }
   }
-  let all_opts = CheckOptions::{
-    sheet: None,
-    all_sheets: true,
-    edits: [],
-    slices: [],
-    want_trace: false,
-    has_out: false,
-    soft: true,
-  }
+  let all_opts = CheckOptions::default().with_all_sheets().with_soft()
   let all = check_bytes(bytes, "fixtures/multisheet-template.xlsx", all_opts)
-  assert_eq(all.status, "pass")
+  assert_eq(all.status.name(), "pass")
   assert_eq(all.issues, 0)
   assert_true(all.summary.contains("\"sheet_count\": 3"))
   assert_true(all.summary.contains("\"sheet\": \"Inputs\""))
@@ -424,4 +408,82 @@ test "multi-sheet fixture passes with cross-sheet INDEX/MATCH values" {
   )
   assert_true(all.report.contains("工作表汇总"))
   assert_true(all.report.contains("工作表：Summary"))
+}
+
+///|
+test "CheckOptions default/builders, Status enum and check_issues" {
+  let base = CheckOptions::default()
+  assert_eq(base.sheet, None)
+  assert_false(base.all_sheets)
+  assert_eq(base.edits.length(), 0)
+  assert_eq(base.slices.length(), 0)
+  assert_false(base.want_trace)
+  assert_false(base.has_out)
+  assert_false(base.soft)
+  let opts = base
+    .with_sheet("Sheet1")
+    .with_all_sheets()
+    .with_edits(["A1=150"])
+    .with_slices(["D1"])
+    .with_trace()
+    .with_out()
+    .with_soft()
+  assert_eq(opts.sheet, Some("Sheet1"))
+  assert_true(opts.all_sheets)
+  assert_eq(opts.edits, ["A1=150"])
+  assert_eq(opts.slices, ["D1"])
+  assert_true(opts.want_trace)
+  assert_true(opts.has_out)
+  assert_true(opts.soft)
+  // Builders return a new value; the original is untouched.
+  assert_eq(base.edits.length(), 0)
+  assert_false(base.all_sheets)
+  assert_eq(Status::Pass.name(), "pass")
+  assert_eq(Status::Fail.name(), "fail")
+  let wb = @mbtexcel.new_workbook()
+  let ws = wb.add_sheet("Sheet1")
+  ws.set_cell_value("A1", @xlsx.CellValue::Numeric(5.0))
+  ws.set_cell_formula("B1", "A1*2", value="10")
+  let clean_bytes = @mbtexcel.write(wb)
+  let clean = check_bytes(clean_bytes, "clean.xlsx", CheckOptions::default())
+  assert_eq(clean.issues, 0)
+  assert_eq(clean.status.name(), "pass")
+  assert_eq(
+    check_issues(clean_bytes, "clean.xlsx", CheckOptions::default()).length(),
+    0,
+  )
+  let bytes = make_test_workbook()
+  let full = check_bytes(
+    bytes,
+    "memory.xlsx",
+    CheckOptions::default().with_soft(),
+  )
+  assert_true(full.issues > 0)
+  assert_eq(full.status.name(), "fail")
+  let issues = check_issues(bytes, "memory.xlsx", CheckOptions::default())
+  assert_eq(issues.length(), full.issues.to_int())
+  let kind_names : Array[String] = []
+  let cells : Array[String] = []
+  for issue in issues {
+    kind_names.push(issue.kind.name())
+    cells.push(issue.cell)
+  }
+  assert_true(kind_names.contains("lint"))
+  assert_true(kind_names.contains("parse_error"))
+  assert_true(kind_names.contains("error"))
+  assert_true(cells.contains("E3"))
+  assert_true(cells.contains("I1"))
+  assert_true(cells.contains("G1"))
+  let multi_path = if @xfs.path_exists("fixtures/multisheet-template.xlsx") {
+    "fixtures/multisheet-template.xlsx"
+  } else {
+    "tools/xlsx-check/fixtures/multisheet-template.xlsx"
+  }
+  let multi = @xfs.read_file(multi_path)
+  let all_issues = check_issues(
+    multi,
+    "multisheet-template.xlsx",
+    CheckOptions::default().with_all_sheets(),
+  )
+  assert_eq(all_issues.length(), 0)
 }

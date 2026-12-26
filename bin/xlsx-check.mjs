@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // One-line Node CLI over the committed browser bundle (web/vendor/xlsx-check.mjs).
 // No MoonBit toolchain required: `node bin/xlsx-check.mjs template.xlsx`.
-// Run from a clone of the repository: the mooncakes package does not ship
-// `bin/` or `web/vendor/xlsx-check.mjs`.
+// This copy runs from a clone of the repository (the mooncakes package does not
+// ship `bin/` or `web/vendor/xlsx-check.mjs`); the single-file release asset is
+// built from this file by `scripts/build-xlsx-cli.mjs` and runs standalone.
 // Flags / exit codes mirror tools/xlsx-check: 0 pass, 1 findings, 2 usage/read failure.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { xlsx_check } from "../web/vendor/xlsx-check.mjs";
 
-const USAGE = `用法: node bin/xlsx-check.mjs <模板.xlsx> [选项]
+const USAGE = `用法: node xlsx-check.mjs <模板.xlsx> [选项]
 
   --sheet <名称>     选择要报告的工作表（不指定时用活动工作表；跨表引用始终会求值）
   --all-sheets       检查整个工作簿的所有工作表（合并报告；不能与 --edit/--slice/--trace 同用）
@@ -21,8 +22,8 @@ const USAGE = `用法: node bin/xlsx-check.mjs <模板.xlsx> [选项]
   --soft             体检发现问题时也以 0 退出（默认：有问题 1，用法/读取失败 2）
   -h, --help         显示本帮助
 
-说明：直接复用纯前端 bundle（web/vendor/xlsx-check.mjs），Node 即可运行，不需要 MoonBit 工具链；
-      需在 clone 的仓库根目录运行（mooncakes 包不含 bin/ 与 web/vendor/xlsx-check.mjs）；
+说明：Node 即可运行，不需要 MoonBit 工具链；GitHub Release 的单文件 xlsx-check.mjs 可直接下载运行，
+      仓库里的 bin/xlsx-check.mjs 复用 web/vendor/xlsx-check.mjs（需在 clone 的仓库根目录运行）；
       网页/CLI 限定 js 后端（mbtexcel 暂不支持 wasm-gc；core 库支持 native/js/wasm），
       本脚本与网页/CLI 的体检结果一致。`;
 

@@ -4,6 +4,8 @@ package "shine-gengar/xlsx-check/core"
 // Values
 pub fn check_bytes(Bytes, String, CheckOptions) -> CheckResult raise ToolError
 
+pub fn check_issues(Bytes, String, CheckOptions) -> Array[Issue] raise ToolError
+
 pub fn usage_text() -> String
 
 // Errors
@@ -21,6 +23,14 @@ pub(all) struct CheckOptions {
   has_out : Bool
   soft : Bool
 }
+pub fn CheckOptions::default() -> Self
+pub fn CheckOptions::with_all_sheets(Self) -> Self
+pub fn CheckOptions::with_edits(Self, Array[String]) -> Self
+pub fn CheckOptions::with_out(Self) -> Self
+pub fn CheckOptions::with_sheet(Self, String) -> Self
+pub fn CheckOptions::with_slices(Self, Array[String]) -> Self
+pub fn CheckOptions::with_soft(Self) -> Self
+pub fn CheckOptions::with_trace(Self) -> Self
 
 pub(all) struct CheckResult {
   report : String
@@ -32,8 +42,30 @@ pub(all) struct CheckResult {
   slices : Array[(String, String)]
   files : Array[(String, String)]
   issues : Int32
-  status : String
+  status : Status
 }
+
+pub(all) struct Issue {
+  kind : IssueKind
+  sheet : String
+  cell : String
+  message : String
+}
+
+pub enum IssueKind {
+  Lint
+  ParseError
+  ErrorValue
+  Unsupported
+  EditParse
+}
+pub fn IssueKind::name(Self) -> String
+
+pub enum Status {
+  Pass
+  Fail
+}
+pub fn Status::name(Self) -> String
 
 // Type aliases
 

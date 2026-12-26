@@ -661,7 +661,10 @@
 moon update
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
 
-# 不需要 MoonBit 工具链：同一份 bundle 在仓库根目录一行跑（需 clone 仓库；包内不含 bin/ 与 web/vendor/）
+# 不需要 MoonBit 工具链，也不需要 clone：GitHub Release 单文件（sha256 与 bundle 同源）
+curl -fsSLO https://github.com/shine-gengar/cutoff/releases/latest/download/xlsx-check.mjs
+node xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
+# 仓库内副本（需 clone 仓库；包内不含 bin/ 与 web/vendor/）
 node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
 # 退出码：0 通过 / 1 体检发现问题 / 2 用法或读取失败（--soft 把 1 改回 0）</code></pre>
       <p>
@@ -670,7 +673,9 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
         <code>moon add shine-gengar/xlsx-check</code> + <code>moon add moonbitlang/x</code>（示例用 <code>moonbitlang/x/fs</code> 读文件）；
         完整 CLI / Action / 库示例文档在
         <a href="https://github.com/shine-gengar/cutoff/blob/main/tools/xlsx-check/README.md">tools/xlsx-check/README.md</a>，
-        包在 <a href="https://mooncakes.io/docs/shine-gengar/xlsx-check">mooncakes.io/docs/shine-gengar/xlsx-check</a>。
+        包在 <a href="https://mooncakes.io/docs/shine-gengar/xlsx-check">mooncakes.io/docs/shine-gengar/xlsx-check</a>（当前 0.1.5）。
+        库 API 的 <code>CheckOptions::default()</code>（<code>with_edits</code> / <code>with_slices</code> / <code>with_all_sheets</code> 等）、
+        <code>check_issues(...) -&gt; Array[Issue]</code> 与 <code>Status</code> 枚举也写在 README 里。
       </p>
 
       <h2>边界（同样提前写清楚）</h2>
@@ -679,7 +684,7 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
           <code>supported_targets = "native+js+wasm"</code>；CI 每轮跑 <code>moon check --target native ./core</code> 与 <code>--target wasm ./core</code>，
           日志见工具 README）；<strong>wasm-gc 暂不支持</strong>（<code>mbtexcel</code> 上游声明里没有它；
           把 <code>core</code> 的声明加上 <code>wasm-gc</code> 后，<code>moon check --target wasm-gc</code> 仍会报依赖图不支持）。网页 bundle、MoonBit CLI 与示例声明
-          <code>supported_targets = "+js"</code>（请用 <code>--target js</code> 或 <code>node bin/xlsx-check.mjs</code>）；
+          <code>supported_targets = "+js"</code>（请用 <code>--target js</code> 或 <code>node xlsx-check.mjs</code> / <code>node bin/xlsx-check.mjs</code>）；
           引擎 <code>shine-gengar/cutoff</code> 本身仍同时支持 wasm-gc 与 js；</li>
         <li>默认只报告活动工作表（其它表作为跨表依赖载入）；勾选「检查全部工作表」或加 <code>--all-sheets</code> 汇总所有工作表，
           此时 CSV 多一列 <code>sheet</code>，暂不支持与 <code>--edit</code>/<code>--slice</code>/<code>--trace</code> 同用；</li>
