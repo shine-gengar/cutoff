@@ -986,27 +986,24 @@ fn replay_mark(col : Int32, row : Int32, now_on : Bool) -> Unit {
 ///|
 /// The one-line caption for a replay step: the cell, what happened to it, and
 /// — when it is a stop or a skipped cell — the upstream cell that caused it.
-fn replay_caption(a : App, node : Int32, why : String) -> String {
+fn replay_caption(a : App, node : Int32, why : @engine.TraceWhy) -> String {
   let col = node % a.sheet.cols
   let row = node / a.sheet.cols
   let at = @engine.cell_name(col, row)
-  if why == "cutoff" {
-    match @engine.cutoff_reason(a.sheet, a.report, col, row) {
-      Some(reason) =>
-        "\{at} 被跳过（停点 \{@engine.cell_name(reason.col, reason.row)}）"
-      None => "\{at} 被跳过"
-    }
-  } else if why == "input_changed" {
-    match @engine.cutoff_reason(a.sheet, a.report, col, row) {
-      Some(reason) => "\{at} 重算后仍是 \{reason.value} → 传播停止"
-      None => "\{at} 重算，值变了 → 继续"
-    }
-  } else if why == "root" {
-    "触发格 \{at}"
-  } else if why == "cycle" {
-    "\{at} 在环上"
-  } else {
-    at
+  match why {
+    @engine.TCutoff =>
+      match @engine.cutoff_reason(a.sheet, a.report, col, row) {
+        Some(reason) =>
+          "\{at} 被跳过（停点 \{@engine.cell_name(reason.col, reason.row)}）"
+        None => "\{at} 被跳过"
+      }
+    @engine.TInput =>
+      match @engine.cutoff_reason(a.sheet, a.report, col, row) {
+        Some(reason) => "\{at} 重算后仍是 \{reason.value} → 传播停止"
+        None => "\{at} 重算，值变了 → 继续"
+      }
+    @engine.TRoot => "触发格 \{at}"
+    @engine.TCycle => "\{at} 在环上"
   }
 }
 
@@ -1062,8 +1059,7 @@ fn replay_step(gen : Int32, step : Int32) -> Unit {
   let col = node % a.sheet.cols
   let row = node / a.sheet.cols
   replay_mark(col, row, true)
-  let why = @engine.trace_why_name(entry.why)
-  let note = "<strong>回放 \{step + 1}/\{total}</strong> · \{replay_caption(a, node, why)}"
+  let note = "<strong>回放 \{step + 1}/\{total}</strong> · \{replay_caption(a, node, entry.why)}"
   set_html(qs("#replay-note"), note)
   on_timer(fn() { replay_step(gen, step + 1) }, 260.0)
 }

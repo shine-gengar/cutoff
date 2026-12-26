@@ -556,3 +556,16 @@ test "bench: find 1000 formula cells on a 400 x 250 sheet" (b : @bench.T) {
   }
   b.bench(fn() { ignore(find_all(sheet, "0", 10000)) })
 }
+
+///|
+test "bench: open and first edit the last row of a 400 x 250 sheet" (
+  b : @bench.T,
+) {
+  // Opening is lazy: the six per-cell columns grow to the highest row a cell
+  // actually touches, so the real open cost arrives with the first edit on a
+  // high row. The gate tracks both in one sample.
+  b.bench(fn() {
+    let sheet = new_sheet(400, 250)
+    ignore(set_cell(sheet, 399, 249, "1"))
+  })
+}

@@ -28,13 +28,16 @@ const base = arg("--base", "origin/main");
 const tolerance = Number(arg("--tolerance", "0.15"));
 const rounds = Math.max(1, Number(arg("--rounds", "2")));
 
-// Machine-independent opening-sheet gate: before 0.3.44 `new_sheet` zeroed six
-// dense n-cell columns, so its cost was several `Array::make(100000, 0)`
-// allocations. Dividing by that one array allocation cancels machine speed;
-// the current high-water columns should stay under one such allocation.
-const OPEN_BENCH = "open a 400 x 250 sheet";
+// Machine-independent open + first-edit gate: before 0.3.44 `new_sheet` zeroed
+// six dense n-cell columns, and the first edit on the last row of a 400 x 250
+// sheet must not copy those columns either. Dividing by one
+// `Array::make(100000, 0)` allocation cancels machine speed; opening the sheet
+// and editing its last row should stay under 20 such allocations (measured
+// ~11.6 at 0.3.50; the old open-only ratio had ~40x headroom and caught
+// nothing).
+const OPEN_EDIT_BENCH = "open and first edit the last row of a 400 x 250 sheet";
 const ALLOC_BENCH = "allocate 100000 Int32";
-const OPEN_ALLOC_RATIO_MAX = 1.0;
+const OPEN_EDIT_ALLOC_RATIO_MAX = 20;
 const CALIBRATION_PREFIX = "allocate 100000 ";
 
 function git(args, cwd = repo) {
@@ -146,7 +149,7 @@ try {
   const fmt = (ns) =>
     ns >= 1e6 ? `${(ns / 1e6).toFixed(2)} ms` : ns >= 1e3 ? `${(ns / 1e3).toFixed(2)} µs` : `${ns.toFixed(1)} ns`;
   for (const name of names.sort()) {
-    if (name === OPEN_BENCH || name.startsWith(CALIBRATION_PREFIX)) continue;
+    if (name === OPEN_EDIT_BENCH || name.startsWith(CALIBRATION_PREFIX)) continue;
     const b = bestBase.get(name);
     const h = bestHead.get(name);
     const ratio = h / b;
@@ -156,25 +159,25 @@ try {
       `${bad ? "FAIL" : "ok  "} ${(ratio * 100).toFixed(0).padStart(4)}%  base=${fmt(b).padEnd(11)} head=${fmt(h).padEnd(11)} ${name}`,
     );
   }
-  const openHead = bestHead.get(OPEN_BENCH);
+  const openHead = bestHead.get(OPEN_EDIT_BENCH);
   const allocHead = bestHead.get(ALLOC_BENCH);
   if (openHead !== undefined && allocHead !== undefined) {
-    const baseOpen = bestBase.get(OPEN_BENCH);
+    const baseOpen = bestBase.get(OPEN_EDIT_BENCH);
     const baseAlloc = bestBase.get(ALLOC_BENCH);
     const baseTxt =
       baseOpen !== undefined && baseAlloc !== undefined
         ? (baseOpen / baseAlloc).toFixed(3)
         : "n/a";
     const ratio = openHead / allocHead;
-    const ok = ratio <= OPEN_ALLOC_RATIO_MAX;
+    const ok = ratio <= OPEN_EDIT_ALLOC_RATIO_MAX;
     if (!ok) regressions++;
     console.log(
-      `${ok ? "ok  " : "FAIL"} open/alloc ratio base=${baseTxt} head=${ratio.toFixed(3)} limit=${OPEN_ALLOC_RATIO_MAX}  (${fmt(openHead)} / ${fmt(allocHead)}; machine-independent)`,
+      `${ok ? "ok  " : "FAIL"} open+first-edit/alloc ratio base=${baseTxt} head=${ratio.toFixed(3)} limit=${OPEN_EDIT_ALLOC_RATIO_MAX}  (${fmt(openHead)} / ${fmt(allocHead)}; machine-independent)`,
     );
   } else {
     regressions++;
     console.log(
-      `FAIL open/alloc ratio missing benchmark (${!openHead ? OPEN_BENCH : ALLOC_BENCH} absent)`,
+      `FAIL open+first-edit/alloc ratio missing benchmark (${!openHead ? OPEN_EDIT_BENCH : ALLOC_BENCH} absent)`,
     );
   }
   const added = [...bestHead.keys()].filter((k) => !bestBase.has(k));

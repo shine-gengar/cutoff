@@ -636,17 +636,18 @@ pub fn render_side(a : App) -> Unit {
 fn why_html(a : App) -> String {
   if a.report.full {
     let cell = a.sel_row * a.sheet.cols + a.sel_col
-    let mut why = ""
+    let mut why : @engine.TraceWhy? = None
     for entry in a.report.trace {
       if entry.cell == cell {
-        why = @engine.trace_why_name(entry.why)
+        why = Some(entry.why)
       }
     }
-    if why == "" {
-      return "整表重算：这一格不是公式，没有参与这一次求值。"
-    }
-    if why == "cycle" {
-      return "整表重算：这一格在环上，值是 <code>#CYCLE!</code>。"
+    match why {
+      None =>
+        return "整表重算：这一格不是公式，没有参与这一次求值。"
+      Some(@engine.TCycle) =>
+        return "整表重算：这一格在环上，值是 <code>#CYCLE!</code>。"
+      Some(_) => ()
     }
     if a.report.changed_cells.contains(cell) {
       return "整表重算（每个公式都算了一遍）：这一格重算了，值变了；它没有被「跳过」，所以没有传播停点。"
@@ -664,10 +665,10 @@ fn why_html(a : App) -> String {
     }
     None => {
       let cell = a.sel_row * a.sheet.cols + a.sel_col
-      let mut why = ""
+      let mut why : @engine.TraceWhy? = None
       for entry in a.report.trace {
         if entry.cell == cell {
-          why = @engine.trace_why_name(entry.why)
+          why = Some(entry.why)
         }
       }
       // An error has its own story, and it does not need the trace: the graph
@@ -677,7 +678,7 @@ fn why_html(a : App) -> String {
       }
       let rows = @engine.trace_rows(a.report)
       let truncated = @engine.trace_truncated(a.report)
-      if why == "" && truncated {
+      if why is None && truncated {
         return "这次扫描碰了 \{a.report.visited} 格，报告只留了前 \{rows} 格的 trace（上限），这一格不在其中，所以查不到停点。"
       }
       let skipped = if truncated {
@@ -686,14 +687,14 @@ fn why_html(a : App) -> String {
         "这一格被跳过，但报告里找不到停点——报告是引擎自己写的，这不该发生。"
       }
       match why {
-        "root" =>
+        Some(@engine.TRoot) =>
           "触发格：这次编辑从 <code>\{@engine.cell_name(a.sel_col, a.sel_row)}</code> 开始。"
-        "input_changed" =>
+        Some(@engine.TInput) =>
           "输入变了，重算后值也变了；传播继续。"
-        "cycle" =>
+        Some(@engine.TCycle) =>
           "它在环上；这个值会作为 <code>#CYCLE!</code> 向下游传播。"
-        "cutoff" => skipped
-        _ => "这一格不在本次重算的受影响集合里。"
+        Some(@engine.TCutoff) => skipped
+        None => "这一格不在本次重算的受影响集合里。"
       }
     }
   }
@@ -852,7 +853,7 @@ fn truncate(s : String, n : Int32) -> String {
 ///|
 priv struct GNode {
   cell : Int32
-  why : String
+  why : @engine.TraceWhy
 }
 
 ///|
@@ -875,10 +876,7 @@ fn graph_html(a : App) -> String {
     rep.trace.length()
   }
   for i in 0..<cap {
-    nodes.push(GNode::{
-      cell: rep.trace[i].cell,
-      why: @engine.trace_why_name(rep.trace[i].why),
-    })
+    nodes.push(GNode::{ cell: rep.trace[i].cell, why: rep.trace[i].why, })
   }
   let sb = StringBuilder()
   if nodes.length() == 0 {
@@ -1028,7 +1026,11 @@ fn graph_html(a : App) -> String {
     let sy = y1 + dy / len * rad
     let ex = x2 - dx / len * rad
     let ey = y2 - dy / len * rad
-    let cut = if nodes[ti.to_int()].why == "cutoff" { " cut" } else { "" }
+    let cut = if nodes[ti.to_int()].why is @engine.TCutoff {
+      " cut"
+    } else {
+      ""
+    }
     sb.write_string(
       "<line class=\"edge\{cut}\" x1=\"\{fixed1(sx)}\" y1=\"\{fixed1(sy)}\" x2=\"\{fixed1(ex)}\" y2=\"\{fixed1(ey)}\" marker-end=\"url(#arrow)\"/>",
     )
@@ -1037,16 +1039,13 @@ fn graph_html(a : App) -> String {
     if !placed[i] {
       continue
     }
-    let color = if nodes[i].why == "root" {
-      "#ffd166"
-    } else if nodes[i].why == "cycle" {
-      "#ef476f"
-    } else if nodes[i].why == "cutoff" {
-      "#6b7a99"
-    } else {
-      "#4cc9f0"
+    let color = match nodes[i].why {
+      @engine.TRoot => "#ffd166"
+      @engine.TCycle => "#ef476f"
+      @engine.TCutoff => "#6b7a99"
+      @engine.TInput => "#4cc9f0"
     }
-    let opacity = if nodes[i].why == "cutoff" { "0.45" } else { "0.92" }
+    let opacity = if nodes[i].why is @engine.TCutoff { "0.45" } else { "0.92" }
     let cell = nodes[i].cell
     let label = @engine.cell_name(cell % a.sheet.cols, cell / a.sheet.cols)
     sb.write_string(

@@ -128,18 +128,18 @@ jobs:
           grep -q "44 个函数" README.md
           grep -q "44 个函数" docs/comparison.md
           grep -q "44 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "129 个测试" README.md
-          grep -q "129 个测试" docs/onepager.md
+          grep -q "130 个测试" README.md
+          grep -q "130 个测试" docs/onepager.md
           grep -q "70 项" README.md
           # The judge acceptance page and the English README quote the same
           # counts as the Chinese documents; keep the entry points honest.
           test -s web/judge.html
           grep -q "93.6%" web/judge.html
-          grep -q "129 个测试" web/judge.html
+          grep -q "130 个测试" web/judge.html
           grep -q "47 条" web/judge.html
-          grep -q "321 KB" web/judge.html
-          grep -q "0.3.49" web/judge.html
-          grep -q "v0.3.49" web/judge.html
+          grep -q "326 KB" web/judge.html
+          grep -q "0.3.50" web/judge.html
+          grep -q "v0.3.50" web/judge.html
           grep -q "README.en.md" web/judge.html
           grep -q "mooncakes.io/docs/shine-gengar/cutoff" web/judge.html
           grep -q "demo-script.md" web/judge.html
@@ -177,14 +177,21 @@ jobs:
           grep -q "xlsx-check.html" README.en.md
           test -s README.en.md
           grep -q "93.6%" README.en.md
-          grep -q "129" README.en.md
+          grep -q "130" README.en.md
           grep -q "47" README.en.md
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -qF "## [0.3.49]" CHANGELOG.md
-          grep -q "0.3.49" docs/comparison.md
-          grep -q "0.3.49" docs/publishing.md
+          grep -qF "## [0.3.50]" CHANGELOG.md
+          grep -q "0.3.50" docs/comparison.md
+          grep -q "0.3.50" docs/publishing.md
+          grep -q "set_a1" README.md
+          grep -q "value_a1" README.md
+          grep -q "trace_entries" README.md
+          grep -q "set_a1" README.en.md
+          grep -q "trace_entries" README.en.md
+          grep -q -- "--include-skipped" README.md
+          grep -q "open and first edit the last row" scripts/bench-gate.mjs
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)
