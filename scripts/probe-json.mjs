@@ -5,8 +5,6 @@
 // `cutoff_api`, and that path rebuilds the report object every time. The numbers
 // here are what `report_json`'s edge filter and `cutoff_reason`'s stop walk used
 // to cost before they were made linear (docs/validation.md, entry 31).
-import { pathToFileURL } from "node:url";
-
 // `import()` takes the URL string as-is: the path may contain non-ASCII
 // characters (this repository lives under a Chinese directory name), and letting
 // Node encode it once is the only way that stays correct.

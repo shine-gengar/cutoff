@@ -19,12 +19,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
 const BASE = (process.argv[2] ?? "https://shine-gengar.github.io/cutoff/").replace(/\/?$/, "/");
-const httpPort = 9501;
 const debugPort = 9502;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

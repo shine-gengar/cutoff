@@ -467,26 +467,6 @@ td.hl-succ {
   box-shadow: inset 0 0 0 1px #f5a524;
 }
 
-td.changed {
-  animation: flash 0.75s ease-out;
-}
-
-@keyframes flash {
-  0% {
-    background: #1d4f5e;
-  }
-  100% {
-    background: transparent;
-  }
-}
-
-td.recompiled {
-  box-shadow: inset 3px 0 0 var(--ok);
-}
-
-td.skipped {
-  box-shadow: inset 3px 0 0 var(--cutoff);
-}
 
 /* Replay: the cell being visited, then the trail of cells already visited. The
    current step keeps the yellow root outline; the trail is a quiet inset line so
