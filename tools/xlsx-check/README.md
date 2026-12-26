@@ -2,13 +2,17 @@
 
 > **MoonBit 里能对一个 `.xlsx` 模板做体检、用 Cutoff 做全量/增量重算并解释传播停点的检查器。**
 
-English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads the workbook (all worksheets, cross-sheet references, `INDEX`/`MATCH`), Cutoff recomputes it, and the report explains lint findings, error cells, cycles, dependency slices and **where propagation stopped**. It runs as a pure-frontend web page (no upload), a CLI and a composite GitHub Action.
+English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads the workbook (all worksheets, cross-sheet references, `INDEX`/`MATCH`), Cutoff recomputes it, and the report explains lint findings, error cells, cycles, dependency slices and **where propagation stopped**. **It runs on the js backend only**, because `mbtexcel` only supports js; it ships as a pure-frontend web page (no upload), a MoonBit CLI, a zero-toolchain Node one-line CLI and a composite GitHub Action.
+
+> **仅支持 js 后端**：读取 xlsx 的 `mbtexcel` 目前只支持 js，`core/`、工具 CLI 与 `examples/consumer/` 的 `moon.pkg` 都声明了 `supported_targets = "+js"`，`moon.mod` 也声明 `preferred_target = "js"`；`moon check --target wasm-gc` 会报依赖图不支持该后端。请一律用 `--target js`（或 `node bin/xlsx-check.mjs`）。引擎包 `shine-gengar/cutoff` 本身仍同时支持 wasm-gc 与 js。
 
 - **纯前端网页版（拖入 xlsx → 报告，不上传）**：<https://shine-gengar.github.io/cutoff/xlsx-check.html>
-- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.1`，独立模块）
+- **MoonBit CLI**：`cd tools/xlsx-check && moon run --target js . -- 模板.xlsx`
+- **Node 一行 CLI（不需要 MoonBit 工具链）**：`node bin/xlsx-check.mjs 模板.xlsx [选项]`
+- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.2`，独立模块）
 - **GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`
 
-它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.48`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
+它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.49`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
 
 ## 什么时候用它
 
@@ -57,23 +61,110 @@ moon run --target js . -- fixtures/sample.xlsx \
   --edit A1=150 --trace --slice D1 --out "$RUNNER_TEMP/xlsx-check-out"
 ```
 
-也可以作为库使用（独立包 `shine-gengar/xlsx-check`）：
+只体检不修改模板文件；`--edit` 只作用于内存里的 Cutoff 工作表。
 
-```moonbit
-// moon.pkg: import { "shine-gengar/xlsx-check/core" @xlsxcheck }
-let result = @xlsxcheck.check_bytes(bytes, "template.xlsx", @xlsxcheck.CheckOptions::{
-  sheet: None,
-  all_sheets: false,
-  edits: ["A1=150"],
-  slices: ["D1"],
-  want_trace: true,
-  has_out: false,
-  soft: false,
-})
-// result.report / result.summary / result.files / result.issues / result.status
+### 一行 Node CLI（不需要 MoonBit 工具链）
+
+仓库根目录自带 `bin/xlsx-check.mjs`，直接复用网页的 `web/vendor/xlsx-check.mjs`（同一份 MoonBit → JS 产物、同一套参数与报告），只需要 Node：
+
+```bash
+node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx \
+  --edit A1=150 --trace --slice D1 --out out/
+node bin/xlsx-check.mjs tools/xlsx-check/fixtures/multisheet-template.xlsx --all-sheets
+node bin/xlsx-check.mjs tools/xlsx-check/fixtures/budget-template.xlsx   # 退出码 0
 ```
 
-只体检不修改模板文件；`--edit` 只作用于内存里的 Cutoff 工作表。
+- 选项、退出码（0 通过 / 1 体检发现问题 / 2 用法或读取失败）、`--out` 产物与 MoonBit CLI 相同；`--edit` / `--slice` 可重复多次；
+- `package.json` 的 `bin` 把它注册为 `xlsx-check`：仓库根目录 `npm i -g .`（或 `npm link`）之后可直接 `xlsx-check 模板.xlsx`；
+- 它跑的仍是 js 后端 bundle（`mbtexcel` 只支持 js）；bundle 由 `node scripts/build-xlsx-web.mjs` 重建，CI 校验 source-hash 并实测这条命令。
+
+### 作为库使用（`shine-gengar/xlsx-check/core`）
+
+包是独立模块 `shine-gengar/xlsx-check`；完整可编译的例子在 [`examples/consumer/`](examples/consumer/)（CI 会构建并运行它）。下面是同样的三份文件，复制到一个空目录即可运行：
+
+```bash
+mkdir xlsx-consumer && cd xlsx-consumer
+cat > moon.mod <<'EOF'
+name = "xlsx-consumer"
+version = "0.0.0"
+preferred_target = "js"
+EOF
+moon add shine-gengar/xlsx-check
+moon add moonbitlang/x   # 示例用 moonbitlang/x/fs 读文件；只处理字节可省
+```
+
+`moon.pkg`：
+
+```moonbit
+import {
+  "shine-gengar/xlsx-check/core" @xlsxcheck,
+  "moonbitlang/x/fs" @xfs,
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+js"
+
+pkgtype(kind: "executable")
+```
+
+`main.mbt`（`check_bytes` 会 `raise ToolError`，它只有 `Failure(String)` 一个构造器，所以要 `try ... catch { @xlsxcheck.Failure(msg) => ... }`；直接 `let result = @xlsxcheck.check_bytes(...)` 编译不过）：
+
+```moonbit
+///|
+fn main {
+  // On the js backend @env.args() starts with the script path
+  // (moonrun .../consumer.js); skip it like tools/xlsx-check's CLI does.
+  let all = @env.args()
+  let start = if all.length() >= 2 &&
+    (
+      all[1].has_suffix(".js") ||
+      all[1].has_suffix(".mjs") ||
+      all[1].has_suffix(".exe")
+    ) {
+    2
+  } else {
+    1
+  }
+  let args = all[start:]
+  let path = if args.length() > 0 {
+    args[0]
+  } else {
+    println("用法：moon run --target js . -- <模板.xlsx>")
+    @env.exit(2)
+  }
+  let bytes = @xfs.read_file(path) catch {
+    _ => {
+      println("xlsx-check example: cannot read \{path}")
+      @env.exit(2)
+    }
+  }
+  let opts = @xlsxcheck.CheckOptions::{
+    sheet: None,
+    all_sheets: false,
+    edits: ["A1=150"],
+    slices: ["D1"],
+    want_trace: true,
+    has_out: false,
+    soft: false,
+  }
+  let result = @xlsxcheck.check_bytes(bytes, path, opts) catch {
+    @xlsxcheck.Failure(msg) => {
+      println("xlsx-check example failed: \{msg}")
+      @env.exit(2)
+    }
+  }
+  println(result.report)
+}
+```
+
+```bash
+moon run --target js . -- /path/to/template.xlsx
+```
+
+- `moon add` 只写依赖，包导入要自己写进 `moon.pkg`；
+- 示例导入 `moonbitlang/x/fs` 读文件，所以还要 `moon add moonbitlang/x`（不读文件、只把 `Bytes` 交给 `check_bytes` 可以省掉）；
+- 目标写 `--target js`（这个包只支持 js 后端，见文首）；
+- `result.report` / `result.summary` / `result.files` / `result.issues` / `result.status` 是检查结果；`result.files` 是 `(文件名, 内容)` 数组（`has_out` 为 `true` 时生成）。
 
 ### 选项
 
@@ -177,7 +268,8 @@ rm moon.work
 ```
 
 - 测试 10 条：`core/xlsx_check_wbtest.mbt` 8 条（Excel 方言归一化/移位、从 xlsx 字节载入单元格/名称、完整分析/lint 修正/错误归因/trace/切片/CSV/JSON、共享公式与数组公式、跨表引用与不存在工作表诊断、多工作表跨表/名称/跨表环、真实预算模板、多工作表 fixture）与 `main_wbtest.mbt` 2 条（CLI 参数与 Windows 风格 `--out` 路径写出）。浏览器端另有 `scripts/xlsx-check-smoke.mjs`（14 条：预算通过、样例 9 项、多工作表 `--all-sheets` 3 表、文件输入、430px）。
+- 可编译示例 [`examples/consumer/`](examples/consumer/) 与 README 的三份文件相同：CI 用 `moon run --target js examples/consumer -- fixtures/budget-template.xlsx` 实测；`bin/xlsx-check.mjs` 在 CI 的 Ubuntu 与 Windows job 都实测（样例退出 1、预算退出 0、`--all-sheets` 3 表）。
 - Fixtures：`clean.xlsx`（干净最小模板，退出 0）、`budget-template.xlsx`（真实风格预算模板，退出 0）、`multisheet-template.xlsx`（3 个表、跨表引用、命名区间与 INDEX/MATCH，退出 0）、`sample.xlsx`（故意包含 lint/错误/环/解析错误/文本布尔字面量，退出 1；带 `--edit A1=150` 时 9 项问题）。fixture 由 `mbtexcel` / openpyxl 生成，仓库里直接读取，不需要运行生成脚本。
-- CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/多工作表/本地引擎 workspace 测试/复合 Action 实测/浏览器 bundle 校验与冒烟）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI 输出）。
-- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.48`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
-- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`（0.1.0 与 0.1.1 均按此发布，Server status 200 OK）。
+- CI：`template-check`（Ubuntu：fmt/check/测试/CLI fixtures/真实模板/多工作表/本地引擎 workspace 测试/示例包运行/Node 一行 CLI/复合 Action 实测/浏览器 bundle 校验与冒烟）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI 输出 + Node 一行 CLI）。
+- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.49`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
+- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`（0.1.0、0.1.1 与 0.1.2 均按此发布，Server status 200 OK）。

@@ -6,6 +6,20 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 > **版本说明（2026-12）**：`0.3.17`–`0.3.49` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
+## [Unreleased]
+
+**改了什么**
+
+- **xlsx-check 0.1.2（面向消费者的六处修补）**：文首明确 **仅支持 js 后端**（`mbtexcel` 只支持 js，`supported_targets = "+js"` 保留，`moon check --target wasm-gc` 会报依赖图不支持；引擎仍双后端）；工具 README 的库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`，新增 `examples/consumer/` 完整示例包（CI 构建并运行）；新增不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs` + 根 `package.json`（复用 `web/vendor/xlsx-check.mjs`，支持重复 `--edit`/`--slice`，Ubuntu/Windows CI 实测）；根中英文 README、`web/xlsx-check.html` 同步库用法、js 后端边界与 Node CLI，修复评委页遗留的 `v0.3.48` 徽标 → `v0.3.49`；工具 pin 升到 Cutoff `0.3.49`、版本 `0.1.2`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`），根 `.moonignore` 排除 `bin/` 与 `package.json`。
+
+**为什么**
+
+- 外部消费者反馈的六个毛边：wasm-gc 不可用却未说明、README 库示例编译不过、库示例还要 `moon add moonbitlang/x`、`preferred_target` 在根模块/示例/README 不一致（0.3.49 已统一为 wasm-gc）、文档残留旧版本号、没有 MoonBit 工具链时缺少一行可跑的 CLI。
+
+**代价 / 边界**
+
+- `xlsx-check` 仍只支持 js 后端（mbtexcel 限制，未改上游）；Node CLI 运行的是同一份 js bundle，不是新的实现；引擎 `shine-gengar/cutoff` 0.3.49 的 API、测试数（129）与发布包不变。
+
 ## [0.3.49] - 2026-12
 
 **改了什么**

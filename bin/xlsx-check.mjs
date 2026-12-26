@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// One-line Node CLI over the committed browser bundle (web/vendor/xlsx-check.mjs).
+// No MoonBit toolchain required: `node bin/xlsx-check.mjs template.xlsx`.
+// Flags / exit codes mirror tools/xlsx-check: 0 pass, 1 findings, 2 usage/read failure.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { xlsx_check } from "../web/vendor/xlsx-check.mjs";
+
+const USAGE = `用法: node bin/xlsx-check.mjs <模板.xlsx> [选项]
+
+  --sheet <名称>     选择要报告的工作表（不指定时用活动工作表；跨表引用始终会求值）
+  --all-sheets       检查整个工作簿的所有工作表（合并报告；不能与 --edit/--slice/--trace 同用）
+  --edit A1=41       改当前表一格做一次增量重算，可写公式：--edit B1==A1*2（可多次）
+  --slice D1         导出当前表 D1 的依赖闭包（可多次；可跨表）
+  --trace            在报告中展开逐格 trace
+  --out <目录>       写出 report.md、cells.csv、lint.csv、errors.csv、summary.json、
+                     trace.csv（有编辑/trace 时）与 slice_<CELL>.csv
+  --soft             体检发现问题时也以 0 退出（默认：有问题 1，用法/读取失败 2）
+  -h, --help         显示本帮助
+
+说明：直接复用纯前端 bundle（web/vendor/xlsx-check.mjs），Node 即可运行，不需要 MoonBit 工具链；
+      mbtexcel 目前只支持 js 后端，本脚本与网页/CLI 的体检结果一致。`;
+
+function fail(msg, code = 2) {
+  console.error("xlsx-check: " + msg);
+  process.exit(code);
+}
+
+const argv = process.argv.slice(2);
+let input = "";
+let sheet = "";
+let allSheets = false;
+let trace = false;
+let soft = false;
+let outDir = null;
+let help = false;
+const edits = [];
+const slices = [];
+for (let i = 0; i < argv.length; i++) {
+  const arg = argv[i];
+  if (arg === "--help" || arg === "-h") help = true;
+  else if (arg === "--all-sheets") allSheets = true;
+  else if (arg === "--trace") trace = true;
+  else if (arg === "--soft") soft = true;
+  else if (arg === "--sheet") {
+    if (i + 1 >= argv.length) fail("--sheet 需要一个工作表名");
+    sheet = argv[++i];
+  } else if (arg.startsWith("--sheet=")) sheet = arg.slice(8);
+  else if (arg === "--edit") {
+    if (i + 1 >= argv.length) fail("--edit 需要 CELL=TEXT");
+    edits.push(argv[++i]);
+  } else if (arg.startsWith("--edit=")) edits.push(arg.slice(7));
+  else if (arg === "--slice") {
+    if (i + 1 >= argv.length) fail("--slice 需要一个单元格坐标");
+    slices.push(argv[++i]);
+  } else if (arg.startsWith("--slice=")) slices.push(arg.slice(8));
+  else if (arg === "--out") {
+    if (i + 1 >= argv.length) fail("--out 需要一个目录");
+    outDir = argv[++i];
+  } else if (arg.startsWith("--out=")) outDir = arg.slice(6);
+  else if (arg.startsWith("-")) fail("未知选项：" + arg);
+  else if (!input) input = arg;
+  else fail("多余的参数：" + arg);
+}
+if (help) {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (!input) fail("缺少 xlsx 文件。\n" + USAGE);
+if (allSheets && (sheet || edits.length || slices.length || trace)) {
+  fail("--all-sheets 不能与 --sheet / --edit / --slice / --trace 同用");
+}
+
+let bytes;
+try {
+  bytes = readFileSync(input);
+} catch (e) {
+  fail(`读取文件失败：${input}（${e && e.message ? e.message : e}）`);
+}
+let res;
+try {
+  res = JSON.parse(
+    xlsx_check(
+      bytes.toString("base64"),
+      basename(input),
+      sheet,
+      edits.join("\u001f"),
+      slices.join("\u001f"),
+      trace,
+      allSheets,
+    ),
+  );
+} catch (e) {
+  fail(`检查失败：${e && e.message ? e.message : e}`);
+}
+if (!res.ok) fail(res.error || "检查失败");
+
+if (outDir) {
+  try {
+    mkdirSync(outDir, { recursive: true });
+    const files = {
+      "report.md": res.report,
+      "summary.json": res.summary,
+      "cells.csv": res.cells_csv,
+      "lint.csv": res.lint_csv,
+      "errors.csv": res.errors_csv,
+    };
+    if (res.trace_csv) files["trace.csv"] = res.trace_csv;
+    for (const s of res.slices || []) files[`slice_${s.cell}.csv`] = s.csv;
+    for (const [name, content] of Object.entries(files)) {
+      writeFileSync(join(outDir, name), content, "utf8");
+    }
+  } catch (e) {
+    fail(`写出文件失败：${outDir}（${e && e.message ? e.message : e}）`);
+  }
+}
+process.stdout.write(res.report);
+if (!res.report.endsWith("\n")) process.stdout.write("\n");
+let issues = 0;
+try {
+  issues = JSON.parse(res.summary).issues ?? 0;
+} catch {
+  issues = 0;
+}
+process.exit(issues > 0 && !soft ? 1 : 0);

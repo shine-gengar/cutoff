@@ -17,7 +17,7 @@ moon publish
 
 `--dry-run` 不是走个过场：它把 zip 解到一个临时目录、在那里重新 `moon check`，所以能提前发现「本地能编、包里缺文件」。`moon package --list` 可以先看会传哪些文件。
 
-**引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.48`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
+**引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.49`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
 
 **独立模块 `shine-gengar/xlsx-check@0.1.0` 已发布（2026-12）**：xlsx 模板体检的 CLI + GitHub Action + 浏览器 bundle 独立成包，依赖 `shine-gengar/cutoff@0.3.47` 与 `moonbitlang/mbtexcel@0.4.1`。发布时把 `tools/xlsx-check` 复制到仓库外干净目录再 `moon publish`（仓库内会继承根 `.moonignore` 的 `tools/` 排除规则，打出空包）；`--dry-run` 返回 202、正式发布 200 OK，包内 24 个文件（含 `webui/`），解包后 `moon check` 通过。
 

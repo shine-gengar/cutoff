@@ -1,0 +1,11 @@
+{
+  "name": "shine-gengar-xlsx-check",
+  "version": "0.1.2",
+  "private": true,
+  "description": "MoonBit xlsx template checker (browser bundle + Node CLI)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "xlsx-check": "bin/xlsx-check.mjs"
+  }
+}
