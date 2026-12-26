@@ -153,6 +153,12 @@ jobs:
           test -s package.json
           grep -q "不支持 wasm-gc" tools/xlsx-check/README.md
           grep -q "native+js+wasm" tools/xlsx-check/README.md
+          grep -q "需 clone 仓库" tools/xlsx-check/README.md
+          grep -q "需 clone 仓库" README.md
+          grep -q "needs a clone" README.en.md
+          grep -q "moon check --target native ./core" tools/xlsx-check/README.md
+          grep -q "240 KB" web/judge.html
+          grep -q "xlsx-check@0.1.4" web/judge.html
           grep -q 'supported_targets = "native+js+wasm"' tools/xlsx-check/core/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/examples/consumer/moon.pkg

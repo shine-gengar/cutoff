@@ -22,6 +22,8 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 - **xlsx-check 0.1.3（复核修补）**：`examples/consumer` 体检有问题时以**退出码 1**退出（之前只有 0/2，照抄搭 CI 门禁会让坏模板静默通过；预算模板仍 0、读取失败 2）；`core/` 的 `supported_targets` 从 `"+js"` 放宽为 `"native+js+wasm"`，CI 增 `moon check --target native ./core` 与 `--target wasm ./core`（wasm-gc 仍缺 `mbtexcel` 上游声明）；更正文档归因：`mbtexcel@0.4.1` 支持 native+js+wasm、只是不支持 wasm-gc，不是「只支持 js」；`web/judge.html` 与中英文 README 首屏补不依赖 GitHub Pages 的入口（mooncakes 文档、60 秒演示脚本、空目录跑发布包），`scripts/verify-live.mjs` 对 503 增加重试；修正 judge 页残留的 `127/127` 为 `129/129`；版本 0.1.3、pin Cutoff 0.3.49、bundle 重打（source hash `3916ef231359e1e0`）。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.3`，`moon publish` 200 OK，29 个文件，解包后 `moon check` 通过）。
 
+- **xlsx-check 0.1.4（文档与体量校准）**：明确 Node 一行 CLI `bin/xlsx-check.mjs` 与 `web/vendor/xlsx-check.mjs` 在仓库根目录、被根 `.moonignore` 排除，不随 mooncakes 包发布（使用前需 clone 仓库），同步工具/根中英文 README、`web/xlsx-check.html` 与 CLI 帮助；工具 README 补 native / wasm 的 CI 证据（`moon check --target native ./core`、`--target wasm ./core` 及实测日志）；评委页补 xlsx-check 独立包体量（约 240 KB / 24 个文件、支持 native/js/wasm）；版本 0.1.4、pin Cutoff 0.3.49、bundle 重打（source hash 28db61159b7e032f）。
+
 ## [0.3.49] - 2026-12
 
 **改了什么**

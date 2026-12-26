@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.en.md) · [评委验收页](https://shine-gengar.github.io/cutoff/judge.html) · [60 秒演示脚本](docs/demo-script.md)
 
-> **成品入口：[xlsx 模板体检（纯前端）](https://shine-gengar.github.io/cutoff/xlsx-check.html)** —— 把 `.xlsx` 拖进浏览器就能体检：lint / 解析错误 / 错误值 / 环、Cutoff 全量 + 增量重算与传播停点；文件不上传。独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（网页 + MoonBit CLI + Node 一行 CLI + GitHub Action + 浏览器 bundle；CLI/网页限 js，core 库支持 native/js/wasm；源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)）。真实预算模板通过；9 项问题样例逐格可查。
+> **成品入口：[xlsx 模板体检（纯前端）](https://shine-gengar.github.io/cutoff/xlsx-check.html)** —— 把 `.xlsx` 拖进浏览器就能体检：lint / 解析错误 / 错误值 / 环、Cutoff 全量 + 增量重算与传播停点；文件不上传。独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（网页 + MoonBit CLI + Node 一行 CLI（需 clone 仓库）+ GitHub Action + 浏览器 bundle；CLI/网页限 js，core 库支持 native/js/wasm；源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)）。真实预算模板通过；9 项问题样例逐格可查。
 >
 > 线上页面偶尔会遇到 GitHub Pages 边缘 503（稍等重试即可）；打不开时可直接走不依赖它的入口：[mooncakes 文档](https://mooncakes.io/docs/shine-gengar/cutoff) · [60 秒演示脚本](docs/demo-script.md) · [空目录 60 秒跑发布包（`consumer/`）](consumer/README.md) · [README「跑起来」](#跑起来)。
 
@@ -201,9 +201,9 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 - **纯前端网页版**：<https://shine-gengar.github.io/cutoff/xlsx-check.html> —— 把 `.xlsx` 拖进浏览器，本地完成解析与重算（支持多工作表、跨表引用与 `INDEX`/`MATCH`），输出概览、报告与 CSV/JSON 下载，文件不上传；
 - **MoonBit CLI**（`tools/xlsx-check/`）：输出 `report.md`、`cells.csv`、`lint.csv`、`errors.csv`、`summary.json`、`trace.csv` 与 `slice_<CELL>.csv`，退出码 0 通过 / 1 体检发现问题 / 2 用法或读取失败；
-- **Node 一行 CLI（不需要 MoonBit 工具链）**：仓库根目录 `node bin/xlsx-check.mjs 模板.xlsx [选项]`（复用网页同一份 `web/vendor/xlsx-check.mjs`，`package.json` 注册 `xlsx-check`），选项、退出码与产物与 MoonBit CLI 相同；
+- **Node 一行 CLI（不需要 MoonBit 工具链，但需 clone 仓库）**：仓库根目录 `node bin/xlsx-check.mjs 模板.xlsx [选项]`（复用网页同一份 `web/vendor/xlsx-check.mjs`，`package.json` 注册 `xlsx-check`；根 `.moonignore` 排除 `bin/` 与 `web/`，脚本不在 mooncakes 包里），选项、退出码与产物与 MoonBit CLI 相同；
 - **复合 GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`，输入 `xlsx` / `args` / `out` / `soft`，输出 `report` / `summary`；
-- **作为库使用**：`moon add shine-gengar/xlsx-check` 后导入 `shine-gengar/xlsx-check/core`（`check_bytes` 会 `raise ToolError`，需要 `try ... catch { @xlsxcheck.Failure(msg) => ... }`）；示例用 `moonbitlang/x/fs` 读文件，还要 `moon add moonbitlang/x`。`core` 库支持 **native / js / wasm**（可嵌进服务端批量体检），CLI、示例与网页 bundle 限 js。完整可编译示例在 [`tools/xlsx-check/examples/consumer/`](tools/xlsx-check/examples/consumer/) 与 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
+- **作为库使用**：`moon add shine-gengar/xlsx-check` 后导入 `shine-gengar/xlsx-check/core`（`check_bytes` 会 `raise ToolError`，需要 `try ... catch { @xlsxcheck.Failure(msg) => ... }`）；示例用 `moonbitlang/x/fs` 读文件，还要 `moon add moonbitlang/x`。`core` 库支持 **native / js / wasm**（可嵌进服务端批量体检；CI 每轮跑 `moon check --target native ./core` 与 `moon check --target wasm ./core`，实测日志见 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)），CLI、示例与网页 bundle 限 js。完整可编译示例在 [`tools/xlsx-check/examples/consumer/`](tools/xlsx-check/examples/consumer/) 与 [`tools/xlsx-check/README.md`](tools/xlsx-check/README.md)。
 
 **后端边界**：`xlsx-check` 的 `core/` 库支持 **native / js / wasm**（`mbtexcel@0.4.1` 声明 `supported_targets = "native+js+wasm"`）；**wasm-gc 暂不支持**（`mbtexcel` 的声明里没有 `wasm-gc`；把 `core` 的声明加上 `wasm-gc` 后，`moon check --target wasm-gc` 仍会报依赖图不支持；这是上游限制，不是检查器代码）。工具 CLI、`examples/consumer/` 与浏览器 bundle 目前声明 `supported_targets = "+js"`（请用 `--target js` 或 `node bin/xlsx-check.mjs`）。引擎包 `shine-gengar/cutoff` 本身仍同时支持 wasm-gc 与 js。
 
@@ -213,7 +213,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 cd tools/xlsx-check
 moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
 moon run --target js . -- fixtures/multisheet-template.xlsx --all-sheets
-# 不需要 MoonBit 工具链：同一份 bundle 的 Node 一行 CLI（在仓库根目录）
+# 不需要 MoonBit 工具链：同一份 bundle 的 Node 一行 CLI（在仓库根目录；需 clone 仓库，包内不含 bin/ 与 web/vendor/）
 node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --trace --slice D1 --out out/
 ```
 
