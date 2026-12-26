@@ -97,10 +97,29 @@ class Session {
     return false;
   }
 
-  async goto(url) {
-    await this.send("Page.navigate", { url });
-    await sleep(400);
-    await this.waitFor(`document.readyState === "complete"`, 20000);
+  async goto(url, attempts = 4) {
+    // GitHub Pages edges occasionally answer 503; retry while the response is
+    // not OK or the browser landed on the 503 page.
+    for (let i = 1; i <= attempts; i++) {
+      let retry = false;
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        retry = !res.ok;
+      } catch {
+        retry = true;
+      }
+      if (!retry) {
+        await this.send("Page.navigate", { url });
+        await sleep(400);
+        await this.waitFor(`document.readyState === "complete"`, 20000);
+        const unavailable = await this.evaluate(
+          `document.title.includes("503") || /Service Temporarily Unavailable/i.test(document.body?.innerText || "")`,
+        );
+        if (!unavailable) return;
+      }
+      if (i < attempts) await sleep(1000 * i);
+    }
+    throw new Error(`could not load ${url} after ${attempts} attempts`);
   }
 }
 

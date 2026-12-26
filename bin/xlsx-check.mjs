@@ -20,7 +20,8 @@ const USAGE = `用法: node bin/xlsx-check.mjs <模板.xlsx> [选项]
   -h, --help         显示本帮助
 
 说明：直接复用纯前端 bundle（web/vendor/xlsx-check.mjs），Node 即可运行，不需要 MoonBit 工具链；
-      mbtexcel 目前只支持 js 后端，本脚本与网页/CLI 的体检结果一致。`;
+      网页/CLI 限定 js 后端（mbtexcel 暂不支持 wasm-gc；core 库支持 native/js/wasm），
+      本脚本与网页/CLI 的体检结果一致。`;
 
 function fail(msg, code = 2) {
   console.error("xlsx-check: " + msg);

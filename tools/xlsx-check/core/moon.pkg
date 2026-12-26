@@ -9,4 +9,4 @@ import {
   "moonbitlang/x/fs" @xfs,
 } for "wbtest"
 
-supported_targets = "+js"
+supported_targets = "native+js+wasm"
