@@ -31,7 +31,7 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.4` 已发布（2026-12）**：文档与体量校准——明确 Node 一行 CLI `bin/xlsx-check.mjs` 与 `web/vendor/xlsx-check.mjs` 在仓库根目录、被 `.moonignore` 排除，不随包发布（需 clone 仓库）；工具 README 补 native / wasm CI 证据（`moon check --target native ./core`、`--target wasm ./core` 日志）；评委页补独立包体量（约 240 KB / 24 个文件）与 native/js/wasm 说明；依赖 `shine-gengar/cutoff@0.3.49`，bundle 重打（source hash `28db61159b7e032f`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 70 KB / 解压 180 KB），解包后 `moon check` 通过。
 
-**独立模块 `shine-gengar/xlsx-check@0.1.5` 已发布（2026-12）**：评审 API 与单文件 Release CLI——`CheckOptions::default()` + `with_edits` / `with_slices` / `with_all_sheets` 等 builder、`check_issues(...) -> Array[Issue]`、`Status` 枚举、单文件 `xlsx-check.mjs` 资产（GitHub Release `xlsx-check-v0.1.5`，sha256 `dd41de1aaf96e28d782d61ab5320fd23cfa60a30723ba9aa2d51e438178e5b46`，`releases/latest/download/xlsx-check.mjs` 下载字节一致并实测 budget 退出 0 / sample 退出 1）、`docs/adoption.md` 与 `docs/upstream-issues/` 两份上游草稿；依赖 `shine-gengar/cutoff@0.3.50`，bundle 重打（source hash `968c28c141343ced`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 71 KB / 解压 186 KB），解包后 `moon check` 通过。
+**独立模块 `shine-gengar/xlsx-check@0.1.5` 已发布（2026-12）**：评审 API 与单文件 Release CLI——`CheckOptions::default()` + `with_edits` / `with_slices` / `with_all_sheets` 等 builder、`check_issues(...) -> Array[Issue]`、`Status` 枚举、单文件 `xlsx-check.mjs` 资产（GitHub Release `xlsx-check-v0.1.5`，顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `8caa803f3108eaf37ca39952a9569790c04dc17464f3b9c1d9634eda367e7c0c`，`releases/latest/download/xlsx-check.mjs` 下载字节一致并实测 budget 退出 0 / sample 退出 1 / multisheet `--all-sheets` 退出 0）、`docs/adoption.md` 与 `docs/upstream-issues/` 两份上游草稿；依赖 `shine-gengar/cutoff@0.3.50`，bundle 重打（source hash `968c28c141343ced`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 71 KB / 解压 186 KB），解包后 `moon check` 通过。
 
 ## 名字和版本
 
@@ -65,6 +65,16 @@ CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么�
 程序只用 README 上写着的 API：单格写与 `RecalcReport`、批量写、命名区间、`explain_cell`、`cycle_path`、`slice_csv`、`trace_csv`、`cutoff_reason`、`lint_sheet`、`sheet_stats`、`find_all`、`version`，每条都断言。换句话说，它检的不是「本地能编」，而是「别人 `moon add` 拿到的那份能跑」。
 
 第一次跑它就抓到一件真事：`moon add` 只写依赖，**包导入还得自己写进 `moon.pkg`**，而 README 的「作为库使用」那句当时只提了 `moon add`。那句话已经补上一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`——这就是「把别人的用法当需求」的具体样子。
+
+## GitHub Release 单文件 CLI（`xlsx-check.mjs`）
+
+`xlsx-check` 的单文件 Node CLI 作为 GitHub Release 资产发布，README 的一行安装命令是
+`curl -fsSLO https://github.com/shine-gengar/cutoff/releases/latest/download/xlsx-check.mjs && node xlsx-check.mjs 模板.xlsx`。
+
+1. 先 `node scripts/build-xlsx-web.mjs`（生成 `web/vendor/xlsx-check.mjs`），再 `node scripts/build-xlsx-cli.mjs`：它把 bundle 内联进 `bin/xlsx-check.mjs` 写到 `_build/xlsx-check.mjs`，并在顶部注释内嵌完整的 `NOTICE` 与 `LICENSE` 文本（Apache-2.0 §4(a)/§4(d)；CI 的 `template-check` job 会构建、grep 这两份文本并实测 budget/sample/multisheet）。`--out PATH` 可改输出位置。
+2. 上传资产：`gh release create xlsx-check-v<版本> _build/xlsx-check.mjs --target main --title "..." --notes "..."`；或用 API `POST /repos/shine-gengar/cutoff/releases` 后 `POST https://uploads.github.com/repos/shine-gengar/cutoff/releases/<id>/assets?name=xlsx-check.mjs`（`Content-Type: application/octet-stream`）。资产名必须是 `xlsx-check.mjs`，`releases/latest/download/xlsx-check.mjs` 才指向它。
+3. 验证：`curl -fsSL .../releases/latest/download/xlsx-check.mjs | sha256sum` 与本地 `_build/xlsx-check.mjs` 一致；再 `node xlsx-check.mjs tools/xlsx-check/fixtures/budget-template.xlsx`（退出 0）与 `node xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx`（退出 1）各跑一次。
+4. 单文件不随 mooncakes 包发布（包内只有 `core/`、`webui/` 源码、`examples/`、`fixtures/`、CLI 源码与 README）；每次改 `web/vendor/xlsx-check.mjs` 或 `bin/xlsx-check.mjs` 都要重建单文件并替换 Release 资产，同时更新本文件与 `CHANGELOG.md` 里的 sha256 记录。
 
 ## 想自动化的话
 
