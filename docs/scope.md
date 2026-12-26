@@ -51,7 +51,7 @@
 
 ## 四、仍然薄弱的地方
 
-- **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人用过它；
+- **外部使用者是 0。** `moon add` 的下载量目前只有作者自己，没有任何证据表明别人把它用在工作里；有 1 次外部维护者互动（`t-ujiie-g/yxl#142`，维护者明确未采用）与几轮外部评审反馈，记录在 [`docs/adoption.md`](adoption.md)；
 - **区间索引是列/行两级区间树**：矩形只存一次、点查询 `direct_dependents` 与矩形交叠查询 `ranges_overlapping` 都走树剪枝、删除直接释放槽位；只覆盖轴对齐矩形查询，任意非轴对齐/几何查询不在公开 API 里（[ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) / [ADR-0008](adr/0008-known-limits-and-where-to-change.md)）；
 - **44 个函数按「可对拍」挑的，不是按 Excel 兼容性挑的**：同一个表达式在 cutoff 与 Excel 下可能给出不同的错误码，这是取舍不是疏漏（0.1.8 / 0.2.0 的新增函数另外开了一份 800 格的语料，见 `docs/interop.md`）；
 - **首屏字节数没有优化**：`ui.mjs` 765 KB（gzip 后 95 KB），没有 minify，理由见上表。

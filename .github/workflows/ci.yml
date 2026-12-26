@@ -452,6 +452,9 @@ jobs:
           set -euo pipefail
           node scripts/build-xlsx-cli.mjs
           test -s _build/xlsx-check.mjs
+          grep -q "International Digital Economy Academy" _build/xlsx-check.mjs
+          grep -q "Apache License" _build/xlsx-check.mjs
+          grep -q "Version 2.0" _build/xlsx-check.mjs
           node _build/xlsx-check.mjs --help > /dev/null
           out="$RUNNER_TEMP/xlsx-single"
           rc=0

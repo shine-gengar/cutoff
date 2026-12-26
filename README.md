@@ -29,7 +29,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 | **能够运行** | `moon add shine-gengar/cutoff`（当前 0.3.50，空目录 `consumer/` 每次 CI 都验证）；`moon run --target wasm-gc examples/recalc`；`node scripts/build-web.mjs && node scripts/serve.mjs`；线上 <https://shine-gengar.github.io/cutoff/>（`node scripts/verify-live.mjs` 6 条断言）；纯前端 [xlsx 模板体检](https://shine-gengar.github.io/cutoff/xlsx-check.html)（独立包 `shine-gengar/xlsx-check`，网页 / MoonBit CLI / Node 一行 CLI / GitHub Action）。 |
 | **工作有效（本期实质新增）** | 0.1.0 → 0.3.50 的完整记录在 [`docs/publishing.md`](docs/publishing.md)；范围变化与未完成事项在 [`docs/scope.md`](docs/scope.md)；跨引擎对拍 6000 格一致率 93.6% 与 382 格逐行清单在 [`docs/interop.md`](docs/interop.md) / [`web/disagreements.html`](web/disagreements.html)；性能数字在 [`docs/performance.md`](docs/performance.md)（`moon bench cutoff` 可复跑）；检查实际抓到过的 47 件事在 [`docs/validation.md`](docs/validation.md)；**每一次发布**改了什么 / 为什么 / 代价在 [`CHANGELOG.md`](CHANGELOG.md)。 |
 | **开源合规** | Apache-2.0（[`LICENSE`](LICENSE)）；打包产物内含 MoonBit core，随附 [`NOTICE`](NOTICE) 与 `web/NOTICE.txt`、`web/LICENSE.txt`；未移植第三方代码，early cutoff / DFS 染色的参考思想注明在源文件与 [`docs/adr/`](docs/adr/)。 |
-| **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
+| **AI 可解释** | 下面的「AI 使用与验证」写明分工、作者负责的设计决策与验证闭环；外部验证记录、`t-ujiie-g/yxl#142` 维护者互动（未采用）与「外部采用：0（人类）」在 [`docs/adoption.md`](docs/adoption.md)。 |
 
 ## 跑起来
 
