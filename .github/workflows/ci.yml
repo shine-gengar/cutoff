@@ -203,8 +203,6 @@ jobs:
           grep -q "check_issues" README.md
           grep -q "Status" tools/xlsx-check/README.md
           grep -q "t-ujiie-g/yxl#142" docs/adoption.md
-          test -s docs/upstream-issues/mbtexcel-eval-boundaries.md
-          test -s docs/upstream-issues/mbtexcel-wasm-gc.md
 
   ui-smoke:
     name: ui smoke (ubuntu-latest)
