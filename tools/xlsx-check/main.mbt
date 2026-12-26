@@ -135,14 +135,22 @@ fn run() -> Int32 {
       return 2
     }
   }
-  let core_opts = @core.CheckOptions::{
-    sheet: opts.sheet,
-    all_sheets: opts.all_sheets,
-    edits: opts.edits,
-    slices: opts.slices,
-    want_trace: opts.want_trace,
-    has_out: opts.out_dir is Some(_),
-    soft: opts.soft,
+  let mut core_opts = @core.CheckOptions::default()
+  if opts.sheet is Some(name) {
+    core_opts = core_opts.with_sheet(name)
+  }
+  if opts.all_sheets {
+    core_opts = core_opts.with_all_sheets()
+  }
+  core_opts = core_opts.with_edits(opts.edits).with_slices(opts.slices)
+  if opts.want_trace {
+    core_opts = core_opts.with_trace()
+  }
+  if opts.out_dir is Some(_) {
+    core_opts = core_opts.with_out()
+  }
+  if opts.soft {
+    core_opts = core_opts.with_soft()
   }
   let result = @core.check_bytes(bytes, opts.input, core_opts) catch {
     @core.ToolError::Failure(msg) => {

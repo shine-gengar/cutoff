@@ -491,3 +491,7 @@ ADR-0008 的替换点结案。0.3.30 的「列 × 16 行桶」仍有两类结构
 JS 协议探针（Node 24 直接调 `web/vendor/cutoff.mjs`，200 次单格 / 50 次 trace）：`trace` raw **1.01 → 0.73 ms**、`why` B41 raw **62 → 19 µs**；`scripts/probe-json.mjs` 的 `trace`（含 `JSON.parse`）基线 1.07–1.37 ms → 0.83–0.97 ms。`ui.mjs` 由 787,208 B 缩到 782,347 B（gzip 96,877 → 96,383 B，文档四舍五入 769 → 764 KB / 95 → 94 KB）。
 
 - 验证：127 测试（wasm-gc + js）、`--include-skipped` 128/128、`bench.mjs --check` 五组计数、70 项冒烟；`scripts/bench-gate.mjs --base c0dd328 --rounds 2` `GATE: ok`（最大 104%，`export a 512-row trace_csv` 80% 与新基准 `find 1000 formula cells` 44–53 µs；open/alloc ratio 0.026 ≤ 1.0）。
+
+## 0.3.50：open + 末行首次编辑门禁
+
+0.3.44 把 `open a 400 x 250 sheet` 降到 4–7 µs 之后，机器无关门禁 `open ÷ allocate 100000 Int32 ≤ 1.0` 实测只有 0.025（约 40× 冗余），抓不到真正的退化。0.3.50 新增第 41 个基准 `open and first edit the last row of a 400 x 250 sheet`，把开表与高行首次编辑放进同一个样本：本机 wasm-gc 实测 open 4.55 µs、`allocate 100000 Int32` 192.48 µs、open+末行首次编辑 2.24 ms，比值 11.6；`scripts/bench-gate.mjs` 的机器无关门禁改成 `open+first-edit/alloc ≤ 20`（仍用一次 `Array::make(100000, 0)` 抵消机器速度；其余基准继续走同机同轮 15% 回归对比）。文档里的测试数同步为 `moon test` 默认 130 条（`--include-skipped` 多跑 nightly 的 50,000 序列收敛测试，共 131）。

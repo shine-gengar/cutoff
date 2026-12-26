@@ -19,7 +19,7 @@ moon publish
 
 **引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.50`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
 
-**`shine-gengar/cutoff@0.3.50` 已发布（2026-12）**：非破坏性新增 A1 地址 API（`set_a1(sheet, "C1", "=A1*2")`、`value_a1(sheet, "C1")`）与结构化 trace（`trace_entries(report) -> Array[TraceEntry]`，`why` 直接是 `TraceWhy` 枚举）；控制台 `GNode.why` / 「为什么」面板 / 回放文案改用 `TraceWhy` 比较而不是字符串；新增 `moon bench` 场景「open and first edit the last row of a 400 x 250 sheet」（共 41 个），`scripts/bench-gate.mjs` 的机器无关门禁从 open/alloc（实测 0.025、上限 1.0，40× 冗余）换成 open+末行首次编辑/alloc（上限 20，实测约 11.6）；文档同步测试数 129 → 130（另有 1 条 nightly `#skip` 收敛测试，`--include-skipped` 共 131）。发布包 81 个文件，压缩 326 KB / 解压 842 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
+**`shine-gengar/cutoff@0.3.50` 已发布（2026-12）**：非破坏性新增 A1 地址 API（`set_a1(sheet, "C1", "=A1*2")`、`value_a1(sheet, "C1")`）与结构化 trace（`trace_entries(report) -> Array[TraceEntry]`，`why` 直接是 `TraceWhy` 枚举）；控制台 `GNode.why` / 「为什么」面板 / 回放文案改用 `TraceWhy` 比较而不是字符串；新增 `moon bench` 场景「open and first edit the last row of a 400 x 250 sheet」（共 41 个），`scripts/bench-gate.mjs` 的机器无关门禁从 open/alloc（实测 0.025、上限 1.0，40× 冗余）换成 open+末行首次编辑/alloc（上限 20，实测约 11.6）；文档同步测试数 129 → 130（另有 1 条 nightly `#skip` 收敛测试，`--include-skipped` 共 131）。发布包 81 个文件，压缩 328 KB / 解压 849 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
 
 **独立模块 `shine-gengar/xlsx-check@0.1.0` 已发布（2026-12）**：xlsx 模板体检的 CLI + GitHub Action + 浏览器 bundle 独立成包，依赖 `shine-gengar/cutoff@0.3.47` 与 `moonbitlang/mbtexcel@0.4.1`。发布时把 `tools/xlsx-check` 复制到仓库外干净目录再 `moon publish`（仓库内会继承根 `.moonignore` 的 `tools/` 排除规则，打出空包）；`--dry-run` 返回 202、正式发布 200 OK，包内 24 个文件（含 `webui/`），解包后 `moon check` 通过。
 
@@ -41,7 +41,7 @@ moon publish
 
 ## 包里有什么
 
-`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.50 的包 326 KB（压缩后，解压 842 KB，81 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
+`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.50 的包 328 KB（压缩后，解压 849 KB，81 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
 
 ## 消费方验证：每一条都从空目录开始
 

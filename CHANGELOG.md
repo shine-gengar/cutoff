@@ -24,13 +24,15 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 - **xlsx-check 0.1.4（文档与体量校准）**：明确 Node 一行 CLI `bin/xlsx-check.mjs` 与 `web/vendor/xlsx-check.mjs` 在仓库根目录、被根 `.moonignore` 排除，不随 mooncakes 包发布（使用前需 clone 仓库），同步工具/根中英文 README、`web/xlsx-check.html` 与 CLI 帮助；工具 README 补 native / wasm 的 CI 证据（`moon check --target native ./core`、`--target wasm ./core` 及实测日志）；评委页补 xlsx-check 独立包体量（约 240 KB / 24 个文件、支持 native/js/wasm）；版本 0.1.4、pin Cutoff 0.3.49、bundle 重打（source hash `28db61159b7e032f`）。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.4`，`moon publish` 200 OK，29 个文件，解包后 `moon check` 通过）。
 
+- **xlsx-check 0.1.5（评审 API 与 Release 单文件 CLI）**：`CheckOptions::default()` 与 `with_edits` / `with_slices` / `with_all_sheets` / `with_sheet` / `with_trace` / `with_out` / `with_soft`（返回新值、不改原值，原结构体字面量仍可用）；`check_issues(bytes, label, opts) -> Array[Issue]` 只返回问题清单（`IssueKind`：lint / parse_error / error / unsupported / edit；不渲染报告/CSV/JSON 文本）；`CheckResult.status` 从 `String` 改为 `Status` 枚举（`Pass` / `Fail`，`Status::name()` 给出 `"pass"` / `"fail"`）；新增 `scripts/build-xlsx-cli.mjs` 把 `bin/xlsx-check.mjs` 与 `web/vendor/xlsx-check.mjs` 打成单文件 `xlsx-check.mjs`（约 4.1 MB，`bundle source-hash 968c28c141343ced`），作为 GitHub Release 资产发布，README / 根中英文 README / `web/xlsx-check.html` / `web/judge.html` 给出 `curl -fsSLO https://github.com/shine-gengar/cutoff/releases/latest/download/xlsx-check.mjs && node xlsx-check.mjs 模板.xlsx`；工具 README 重写 Node CLI 与库 API 文档、pin 升到 Cutoff `0.3.50`、版本 `0.1.5`、browser bundle 重打（source hash `968c28c141343ced`）；测试 10 → 11（新增 `CheckOptions::default()` / builders / `Status` / `check_issues` 测试），CI 增单文件 CLI 构建与独立运行步骤；`docs/adoption.md` 增 `t-ujiie-g/yxl#142` 互动、四轮外部评审与 `docs/upstream-issues/` 两份 mbtexcel issue 草稿（GitHub Issues 关闭/MoonHub 需邀请码，草稿未提交）。
+
 ## [0.3.50] - 2026-12
 
 **改了什么**
 
 - **A1 地址 API 与结构化 trace（非破坏性新增）**：`set_a1(sheet, "C1", "=A1*2")` / `value_a1(sheet, "C1")` 按 A1 地址读写（无效地址写入不改动并返回空报告，读取返回 `VErr(ERef)`）；`trace_entries(report) -> Array[TraceEntry]` 把一次重算的逐格 trace 以结构化 `TraceWhy`（`TRoot` / `TInput` / `TCutoff` / `TCycle`）返回，与 `trace_csv` 同一份行。控制台 `webui/view.mbt` 的 `GNode.why`、「为什么」面板与回放文案（`webui/main.mbt` 的 `replay_caption`）改用 `TraceWhy` 比较而不是字符串比较。
 - **性能门禁对齐**：新增 `moon bench` 场景「open and first edit the last row of a 400 x 250 sheet」（2.24 ms；共 41 个场景），`scripts/bench-gate.mjs` 的机器无关门禁从 `open a 400 x 250 sheet` / `allocate 100000 Int32`（实测 0.025、上限 1.0，约 40× 冗余）换成 open+末行首次编辑/alloc（实测约 11.6、上限 20）。
-- **文档测试数对齐**：`moon test` 默认 130 条（`--include-skipped` 额外跑 `cutoff/convergence_wbtest.mbt` 的 nightly 50,000 序列收敛测试，共 131）；README / onepager / judge 页 / CI 门禁统一写 130，并写明那条 `#skip("nightly only: …")` 测试。发布包 0.3.50 为 81 文件 / 压缩 326 KB / 解压 842 KB。
+- **文档测试数对齐**：`moon test` 默认 130 条（`--include-skipped` 额外跑 `cutoff/convergence_wbtest.mbt` 的 nightly 50,000 序列收敛测试，共 131）；README / onepager / judge 页 / CI 门禁统一写 130，并写明那条 `#skip("nightly only: …")` 测试。发布包 0.3.50 为 81 文件 / 压缩 328 KB / 解压 849 KB。
 
 **为什么**
 

@@ -35,7 +35,7 @@ Judge shortcuts: [3-minute acceptance page](https://shine-gengar.github.io/cutof
 
 Requires the MoonBit toolchain (https://www.moonbitlang.com/download/). **You do not need Node just to use the library** — Node is only needed for the repository's page (`node scripts/build-web.mjs`) and scripts (smoke tests, interop, benchmarks).
 
-As a library: `moon add shine-gengar/cutoff`, then add one line to your `moon.pkg`: `import { "shine-gengar/cutoff/cutoff" @cutoff }` (`moon add` only writes the dependency; you write the package import yourself). Docs: https://mooncakes.io/docs/shine-gengar/cutoff . The first `moon add` **silently clones the registry index**; cold start measured between **tens of seconds and seven minutes** (six samples 29–448 s, depending on the link to GitHub; the package itself is only 842 KB), with no output at all — don't think it hangs and press Ctrl+C.
+As a library: `moon add shine-gengar/cutoff`, then add one line to your `moon.pkg`: `import { "shine-gengar/cutoff/cutoff" @cutoff }` (`moon add` only writes the dependency; you write the package import yourself). Docs: https://mooncakes.io/docs/shine-gengar/cutoff . The first `moon add` **silently clones the registry index**; cold start measured between **tens of seconds and seven minutes** (six samples 29–448 s, depending on the link to GitHub; the package itself is only 849 KB), with no output at all — don't think it hangs and press Ctrl+C.
 
 **Upgrade** with `moon add --upgrade shine-gengar/cutoff`. Note that `moon update` only refreshes the index and re-resolves; it does **not** change the version pinned in `moon.mod`, and re-running `moon add` without flags is rejected (`already exists, will not update it`) — both look like upgrades but neither upgrades.
 

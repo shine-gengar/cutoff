@@ -40,15 +40,7 @@ test "Windows-style output paths normalize and write reports" {
     "tools/xlsx-check/fixtures/sample.xlsx"
   }
   let bytes = @xfs.read_file(fixture)
-  let opts = @core.CheckOptions::{
-    sheet: None,
-    all_sheets: false,
-    edits: [],
-    slices: [],
-    want_trace: false,
-    has_out: true,
-    soft: false,
-  }
+  let opts = @core.CheckOptions::default().with_out()
   let result = @core.check_bytes(bytes, "fixtures/sample.xlsx", opts)
   let out = "_build\\xlsx-check-test-out\\nested"
   match write_result_files(out, result.files) {

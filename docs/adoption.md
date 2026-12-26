@@ -4,7 +4,9 @@
 
 > **关于「别人」是谁。** 下面三次运行都由**豆包（Doubao）的工作模式代理**执行，结果由项目作者转达。它是一个真外部执行者：自己的机器、自己删缓存、自己从注册表装包——所以这些记录能证明「发布出去的包在干净环境里能跑」，也真找出了十来处文档错误。
 >
-> 但它**不是人类使用者**：没有人把它用在自己的工作里，也没有 GitHub 账号可以背书。所以本项目目前的真实口径是：**独立验证 1 个外部代理，人类采用 0**。这条区别写在这里，是为了不让下一个人把这一页当成「有人用了」。
+> 但它**不是人类使用者**：没有人把它用在自己的工作里，也没有 GitHub 账号可以背书。所以本项目目前的真实口径是：**独立验证 1 个外部代理，外部维护者互动 1 次（未采用），多轮外部评审（逐条反馈、未背书），人类采用 0**。这条区别写在这里，是为了不让下一个人把这一页当成「有人用了」。
+>
+> 下面新增的两节是 2026-12 的真实外部互动：一次公开 GitHub issue 往来（`t-ujiie-g/yxl#142`，作者发起、维护者回复、最终未采用），以及几轮外部评审的逐条反馈与对应版本。它们证明「反馈被采纳并落到可核对的版本」，**不等于**「有人把 Cutoff 用在自己的工作里」——后者仍然是 0。
 
 ## 2026-12-13 · 第一轮外部冷启动（0.3.14）
 
@@ -95,3 +97,46 @@ PASS 0.3.16
 | `moon add --upgrade shine-gengar/cutoff` | 升到 `@0.3.16`，正常 |
 
 README、`docs/publishing.md` 与 `consumer/README.md` 现在都写了这句：升级用 `--upgrade`，另外两个看起来像升级、实际都不升。
+
+
+## 2026-12-25/26 · GitHub 外部维护者互动：t-ujiie-g/yxl#142
+
+| 项 | 值 |
+|---|---|
+| 位置 | <https://github.com/t-ujiie-g/yxl/issues/142>（作者 `shine-gengar` 发起；维护者 `t-ujiie-g` 回复；已关闭） |
+| 建议 | 在 yxl 的 CI 里用 `shine-gengar/xlsx-check` 校验生成的工作簿（公式 lint / 错误值 / 环） |
+| 维护者回复 | [comment 8080371260](https://github.com/t-ujiie-g/yxl/issues/142#issuecomment-8080371260)（2026-12-26）：**「I'll pass for now」**——yxl 的示例使用 `INDEX`/`MATCH`、很多工作簿跨多个工作表，超出当时 xlsx-check 的覆盖面；且 yxl 的 CI 已经跑 Open XML SDK validator 校验文件有效性 |
+| 我们的跟进 | [comment 8084524984](https://github.com/t-ujiie-g/yxl/issues/142#issuecomment-8084524984)（2026-12-26）：告知两条边界已补上，附多表 fixture 与包链接；明确不要求任何动作（No action requested） |
+| 结果 | **未采用**：维护者没有再回复，没有 PR、没有依赖、没有把 yxl 接入 CI；`yxl` 的 `Index/MATCH` + 多工作表边界被当作需求采纳进本项目 |
+
+由这次交互落到仓库的改动：
+
+- **引擎 `0.3.48`**：新增 `INDEX(array, row, [col])`、`MATCH(lookup, array, [type])`（匹配类型 1/0/-1，文本 ASCII 不区分大小写）与第 8 类错误 `#N/A`（未找到）；测试 127 → 129（Issue #75）。
+- **`xlsx-check 0.1.1`**：把所有工作表铺进一张虚拟 Cutoff 表，真正求值跨表引用/跨表范围/工作簿级与局部命名区间/跨表环，错误来源、环、切片与 trace 映射回 `Sheet!A1`；新增 `--all-sheets`（以及浏览器复选框）与 3 表 fixture `multisheet-template.xlsx`（跨表 + 名称 + `INDEX`/`MATCH`）；测试 8 → 10，浏览器冒烟 11 → 14。
+- **`0.3.49`**：根 `moon.mod` 的 `preferred_target` 统一为 `wasm-gc`（与 `consumer/` 模板和 README 一致）。
+- **`xlsx-check 0.1.2`–`0.1.5`**：后续消费者毛边修补（见下一节）。
+
+## 2026-12 · 多轮外部评审（逐条反馈，经对话转达）
+
+这几轮反馈来自外部评审者（不是上面那个代理，也没有公开 GitHub 账号可以背书），按条目指出问题；作者逐条改代码/文档并在 CI、测试或发布包里验证。**它们不是采用记录**，只是「有人认真挑错、我们照做」的清单：
+
+| 轮次 | 反馈内容 | 落到的版本 / 改动 |
+| --- | --- | --- |
+| 第 1 轮（0.1.1） | 六条消费者毛边：`mbtexcel` 不支持 wasm-gc 却没在文首说明；工具 README 的库示例编译不过；示例还要 `moon add moonbitlang/x`；`preferred_target` 在根模块/示例/README 不一致；文档残留旧版本号；没有 MoonBit 工具链时缺少一行可跑的 CLI | `xlsx-check 0.1.2`：文首后端边界、可编译 README 示例、`examples/consumer/`、`bin/xlsx-check.mjs` + 根 `package.json`、版本号清理；`0.3.49` 统一 `preferred_target` |
+| 第 2 轮（0.1.2） | 复核：`examples/consumer` 有问题仍退出 0，照抄做 CI 门禁会漏；`core/` 能否声明 native/wasm 需要 CI 证据；`mbtexcel` 归因写错（它支持 native+js+wasm、只是不支持 wasm-gc）；judge 页残留 `127/127`；Pages 503 时缺少替代入口 | `xlsx-check 0.1.3`：consumer 退出码 1（`--soft` 保留 0）、`core/` 声明放宽为 `native+js+wasm` 并加 `moon check --target native/wasm ./core`、更正归因、修 `127/127`、`verify-live.mjs` 对 503 重试、首屏给 mooncakes/演示脚本/空目录入口 |
+| 第 3 轮（0.1.3） | 复核：Node CLI 需要 clone 仓库却没写清（`.moonignore` 排除了 `bin/` 与 `web/`）；工具 README 缺 native/wasm 实测日志；评委页补独立包体量 | `xlsx-check 0.1.4`：工具/根中英文 README、`web/xlsx-check.html`、CLI 帮助明确 clone 说明；工具 README 补 CI 日志；评委页补独立包体量 |
+| 第 4 轮（0.3.49 / 0.1.4） | 七条：① 单文件 CLI 作为 GitHub Release 资产并给一行 `curl` 安装；② 给 `moonbitlang/mbtexcel` 提跨表/`INDEX`/`MATCH` 边界与 wasm-gc 声明两个 issue，并把外部互动写进 `docs/adoption.md`；③ `CheckOptions` 缺 `default()` / `with_edits` / `with_slices` / `with_all_sheets`；④ `check_bytes` 强制生成所有报告字符串，应提供 `report: Bool` 或 `check_issues()`；⑤ `CheckResult.status: String` 改枚举 `Status { Pass, Fail }`，字符串 `why` 改 `TraceWhy`；⑥ Cutoff 增加 A1 地址 API `set_a1` / `value_a1`；⑦ 文档写 129 测试而 `moon test` 打 130（`#skip` 的 nightly 收敛测试），bench-gate 的 open/alloc 上限 1.0 实际只有 0.025（约 40× 冗余），换成 open+末行首次编辑 | `cutoff 0.3.50`：`set_a1` / `value_a1` / `trace_entries`、控制台 `why` 用 `TraceWhy` 枚举、41 个 bench 场景与 `open+末行首次编辑/alloc ≤ 20` 门禁、文档测试数 130（`--include-skipped` 131）；`xlsx-check 0.1.5`：`CheckOptions::default()` + builders、`check_issues() -> Array[Issue]`、`Status` / `IssueKind` 枚举；`scripts/build-xlsx-cli.mjs` 生成单文件 `xlsx-check.mjs`（Release 资产，`curl -fsSLO …/releases/latest/download/xlsx-check.mjs && node xlsx-check.mjs 模板.xlsx`）；本页与 `docs/upstream-issues/` 的 issue 草稿 |
+
+### 上游 issue 草稿（未能真正提交）
+
+维护者要求给 `moonbitlang/mbtexcel` 提两个 issue，但截至本次修改：
+
+- `github.com/moonbitlang/mbtexcel` 与 `github.com/moonbitlang/office.mbt` 的 **GitHub Issues 已关闭**（`has_issues=false`，README 说明迁移到 MoonHub）；`gh issue create`/API 无法创建 issue；
+- MoonHub（`moonhub-dev.mooncakes.io`）注册需要邀请码，本会话没有 MoonHub 账号/邀请码。
+
+所以两个 issue 已写成可直接粘贴的完整草稿（含最小复现、版本、工具链版本、逐条期望与实际、原始错误文本）：
+
+- [`docs/upstream-issues/mbtexcel-eval-boundaries.md`](upstream-issues/mbtexcel-eval-boundaries.md)：`Workbook::calc_cell_value` 的跨表/`INDEX`/`MATCH` 求值边界（单行 `INDEX(range, n)` 给 `#REF!`、`INDEX(...,0,col)` 给 `#VALUE!`、精确 `MATCH` 区分大小写给 `#N/A`；跨表标量/范围/`SUM`/`INDEX`/`MATCH` 正常）；
+- [`docs/upstream-issues/mbtexcel-wasm-gc.md`](upstream-issues/mbtexcel-wasm-gc.md)：`mbtexcel@0.4.1` 的 `supported_targets = "native+js+wasm"` 缺 `wasm-gc`，含两条原始编译错误。
+
+**状态：草稿已备好，尚未提交到上游**（等 GitHub issues 恢复或拿到 MoonHub 邀请码后粘贴；本仓库不会把它假装成「已提交」）。
