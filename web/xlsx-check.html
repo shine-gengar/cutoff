@@ -491,7 +491,7 @@
         <a class="mark" href="./" aria-label="回到验证台">◧</a>
         <div>
           <h1>xlsx 模板体检</h1>
-          <p>读真 xlsx → lint / 错误 / 环 → Cutoff 全量 + 增量重算 → 为什么停</p>
+          <p>读真 xlsx → lint / 错误 / 环 → 跨表 + 多工作表 → Cutoff 全量 + 增量重算 → 为什么停</p>
         </div>
       </div>
       <div class="badges">
@@ -504,19 +504,20 @@
     <main class="doc">
       <p class="lead">
         <strong>MoonBit 写的 xlsx 模板体检器</strong>：把真实 <code>.xlsx</code> 拖进来，读取单元格、公式、命名区间和共享公式，
-        交给 Cutoff 做全量重算，再检查 lint、解析错误、错误值、环，并用一次 <code>--edit</code> 展示增量重算与
-        <strong>传播停点</strong>。所有处理都在你的浏览器里完成，文件不会上传。
+        支持多工作表与跨表引用（含 <code>INDEX</code> / <code>MATCH</code>），交给 Cutoff 做全量重算，再检查 lint、解析错误、
+        错误值、环，并用一次 <code>--edit</code> 展示增量重算与 <strong>传播停点</strong>。所有处理都在你的浏览器里完成，文件不会上传。
       </p>
       <p class="lead note">
-        English one-liner: a MoonBit xlsx template checker that runs in your browser — mbtexcel reads the workbook, Cutoff
-        recomputes it and explains which cells were recomputed, skipped, and where propagation stopped. No upload, no server.
+        English one-liner: a MoonBit xlsx template checker that runs in your browser — mbtexcel reads the workbook (all
+        sheets, cross-sheet references, INDEX/MATCH), Cutoff recomputes it and explains which cells were recomputed,
+        skipped, and where propagation stopped. No upload, no server.
       </p>
 
       <section class="tool">
         <h3 style="margin-top: 0">在浏览器里试一份模板</h3>
         <div class="drop" id="drop">
           <strong>把 .xlsx 拖到这里，或点击选择文件</strong>
-          <span class="note">一次检查一个工作表（默认活动工作表）；支持共享公式、命名区间、<code>$A$1</code> 与大小写坐标归一化</span>
+          <span class="note">默认报告活动工作表；勾选「检查全部工作表」一次体检整个工作簿；支持跨表引用、共享公式、命名区间、<code>$A$1</code> 与大小写坐标归一化</span>
           <div style="margin-top: 10px">
             <label class="file-btn" for="file">选择 .xlsx 文件</label>
             <input id="file" type="file" accept=".xlsx" style="display: none" />
@@ -527,9 +528,11 @@
         <div class="sample-buttons">
           <button class="btn" id="run-budget" type="button">运行真实预算模板（通过）</button>
           <button class="btn" id="run-sample" type="button">运行问题样例（9 项问题）</button>
+          <button class="btn" id="run-multisheet" type="button">运行多工作表样例（3 表 / 跨表 + INDEX·MATCH）</button>
           <span class="note" style="align-self: center">或下载 fixture：
             <a href="./xlsx-fixtures/budget-template.xlsx" download>budget-template.xlsx</a> ·
             <a href="./xlsx-fixtures/sample.xlsx" download>sample.xlsx</a> ·
+            <a href="./xlsx-fixtures/multisheet-template.xlsx" download>multisheet-template.xlsx</a> ·
             <a href="./xlsx-fixtures/clean.xlsx" download>clean.xlsx</a>
           </span>
         </div>
@@ -550,6 +553,10 @@
           <div class="field check">
             <input id="opt-trace" type="checkbox" />
             <label for="opt-trace">展开逐格 trace</label>
+          </div>
+          <div class="field check">
+            <input id="opt-all-sheets" type="checkbox" />
+            <label for="opt-all-sheets">检查全部工作表（--all-sheets）</label>
           </div>
         </div>
 
@@ -625,6 +632,23 @@
             <a href="./xlsx-fixtures/sample.xlsx" download>下载 fixture</a>
           </p>
         </div>
+        <div class="case pass">
+          <h3><span class="badge-pass">通过</span> · multisheet-template.xlsx（3 表 / 跨表）</h3>
+          <p class="note">
+            3 个工作表（Inputs / Summary / Notes）：跨表引用 <code>Inputs!B1*2</code>、跨表范围 <code>COUNTIF(Inputs!A1:A3,&quot;&gt;15&quot;)</code>、
+            工作簿名称 <code>Prices</code>、工作表局部名称 <code>Inputs!InputTotal</code>、<code>INDEX(Inputs!A1:A3, MATCH(25, Inputs!A1:A3, 1))</code>
+            与 <code>IFERROR(1/0,&quot;safe&quot;)</code> 全部求值。
+          </p>
+          <ul>
+            <li>逐格结果：<code>120 / 60 / 20 / safe / 30 / 60 / 2 / 20</code>；</li>
+            <li><code>--all-sheets</code> 汇总 3 个工作表，全部 0 问题；跨表环/错误溯源会标出 <code>Sheet!A1</code>；</li>
+            <li>勾选「检查全部工作表」或点击按钮直接运行；<code>--sheet Summary</code> 也能单表体检并解析跨表引用。</li>
+          </ul>
+          <p>
+            <button class="btn" id="case-multisheet" type="button">在页面上运行</button>
+            <a href="./xlsx-fixtures/multisheet-template.xlsx" download>下载 fixture</a>
+          </p>
+        </div>
       </div>
 
       <h2>它也长在命令行和 GitHub Action 里</h2>
@@ -646,9 +670,12 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
 
       <h2>边界（同样提前写清楚）</h2>
       <ul>
-        <li>一次检查一个工作表（默认活动工作表）；其它工作表不会展开，但会在报告里列出；</li>
-        <li>跨表 / 外部引用、数组公式 / 数据表不会展开：跨表给出明确解析诊断，数组公式/数据表整块跳过并计入「不支持的特性」；</li>
-        <li>公式语言是 Cutoff 的 42 个函数子集；未实现函数按 <code>#NAME?</code> 报告，不假装算出来；</li>
+        <li>默认只报告活动工作表（其它表作为跨表依赖载入）；勾选「检查全部工作表」或加 <code>--all-sheets</code> 汇总所有工作表，
+          此时 CSV 多一列 <code>sheet</code>，暂不支持与 <code>--edit</code>/<code>--slice</code>/<code>--trace</code> 同用；</li>
+        <li>支持本工作簿内的跨表引用（<code>Sheet2!A1</code>、<code>'My Sheet'!B2:C3</code>、跨表命名区间与跨表环）；
+          外部工作簿引用（<code>[Book.xlsx]Sheet1!A1</code>）与数组公式/数据表不展开，后者整块跳过并计入「不支持的特性」；</li>
+        <li>公式语言是 Cutoff 的 44 个函数子集（含 <code>INDEX</code> / <code>MATCH</code>，新增 <code>#N/A</code>）；未实现函数按 <code>#NAME?</code> 报告，不假装算出来；</li>
+        <li>多工作表合并后的虚拟网格受 Cutoff 262144 格上限约束（工作簿过大时请用 <code>--sheet</code> 分表检查）；</li>
         <li>只做静态体检与内存重算，不修改你的 xlsx 文件；文件不会上传。</li>
       </ul>
 
@@ -814,6 +841,7 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
         addCard("公式 / 字面量", `${s.formulas} / ${s.literals}`);
         addCard("命名区间", `${s.names_loaded} 载入 / ${s.names_skipped} 跳过`);
         if (s.full) addCard("全量重算", `visited ${s.full.visited} · recomputed ${s.full.recomputed} · skipped ${s.full.skipped} · cycles ${s.full.cycles}`);
+        if (s.mode === "all-sheets" && s.sheets) addCard("各表问题", s.sheets.map((x) => `${x.sheet}: ${x.issues}`).join(" · "));
         if (s.edit) addCard("what-if 编辑", `visited ${s.edit.visited} · recomputed ${s.edit.recomputed} · skipped ${s.edit.skipped} · changed ${s.edit.changed}`);
         if (s.trace) addCard("trace", `${s.trace.rows} 行${s.trace.truncated ? "（截断）" : ""}`);
         if (s.slices && s.slices.length) addCard("切片", s.slices.map((x) => `${x.cell}: ${x.cells} 格`).join(" · "));
@@ -841,14 +869,16 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
         setStatus("正在解析 xlsx 并重算…");
         try {
           const check = await ensureChecker();
+          const allSheets = el("opt-all-sheets").checked;
           const res = JSON.parse(
             check(
               currentB64,
               currentName || "workbook.xlsx",
-              el("opt-sheet").value.trim(),
-              el("opt-edit").value.trim(),
-              el("opt-slice").value.trim(),
-              el("opt-trace").checked,
+              allSheets ? "" : el("opt-sheet").value.trim(),
+              allSheets ? "" : el("opt-edit").value.trim(),
+              allSheets ? "" : el("opt-slice").value.trim(),
+              allSheets ? false : el("opt-trace").checked,
+              allSheets,
             ),
           );
           renderResult(res);
@@ -884,6 +914,7 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
             el("opt-edit").value = options.edit || "";
             el("opt-slice").value = options.slice || "";
             el("opt-trace").checked = Boolean(options.trace);
+            el("opt-all-sheets").checked = Boolean(options.allSheets);
           }
           await runCheck();
         } catch (e) {
@@ -899,6 +930,7 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
         el("opt-edit").value = "";
         el("opt-slice").value = "";
         el("opt-trace").checked = false;
+        el("opt-all-sheets").checked = false;
         await runCheck();
       });
 
@@ -920,8 +952,10 @@ moon run --target js . -- fixtures/sample.xlsx --edit A1=150 --trace --slice D1 
       el("run-check").addEventListener("click", runCheck);
       el("run-budget").addEventListener("click", () => loadFixture("budget-template.xlsx", {}));
       el("run-sample").addEventListener("click", () => loadFixture("sample.xlsx", { edit: "A1=150", slice: "D1", trace: true }));
+      el("run-multisheet").addEventListener("click", () => loadFixture("multisheet-template.xlsx", { allSheets: true }));
       el("case-budget").addEventListener("click", () => loadFixture("budget-template.xlsx", {}));
       el("case-sample").addEventListener("click", () => loadFixture("sample.xlsx", { edit: "A1=150", slice: "D1", trace: true }));
+      el("case-multisheet").addEventListener("click", () => loadFixture("multisheet-template.xlsx", { allSheets: true }));
     </script>
   </body>
 </html>

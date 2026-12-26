@@ -47,7 +47,7 @@ fn write_report_lines(
         others.push(name)
       }
     }
-    sb.write_string("，其它未检查：\{others.join("、")}")
+    sb.write_string("，其它工作表：\{others.join("、")}（作为跨表依赖载入）")
   }
   sb.write_string("\n")
   sb.write_string(
@@ -204,6 +204,11 @@ fn write_report_lines(
 
   // ---- full recompute -----------------------------------------------------
   sb.write_string("\n## 2. 全量重算\n\n")
+  if info.sheet_names.length() > 1 {
+    sb.write_string(
+      "（计数是整个工作簿 \{info.sheet_names.length()} 个工作表合并重算的结果）\n\n",
+    )
+  }
   sb.write_string(
     "| visited | recomputed | skipped | changed | cycles |\n| ---: | ---: | ---: | ---: | ---: |\n",
   )
@@ -456,9 +461,10 @@ pub fn usage_text() -> String {
     #|用法：moon run --target js . -- <模板.xlsx> [选项]
     #|
     #|选项：
-    #|  --sheet <名称>     选择工作表（不指定时用活动工作表）
-    #|  --edit A1=41       改一格做一次增量重算，可写公式：--edit B1==A1*2（可多次）
-    #|  --slice D1         导出 D1 的依赖闭包（cell,text CSV，可多次）
+    #|  --sheet <名称>     选择要报告的工作表（不指定时用活动工作表；跨表引用始终会求值）
+    #|  --all-sheets       检查整个工作簿的所有工作表（合并报告；不能与 --edit/--slice/--trace 同用）
+    #|  --edit A1=41       改当前表一格做一次增量重算，可写公式：--edit B1==A1*2（可多次）
+    #|  --slice D1         导出当前表 D1 的依赖闭包（cell,text CSV，可多次；可跨表）
     #|  --trace            在报告中展开逐格 trace（有 --edit 时总会在 --out 写 trace.csv）
     #|  --out <目录>       写出 report.md、cells.csv、lint.csv、errors.csv、summary.json、
     #|                     trace.csv（有编辑/trace 时）与 slice_<CELL>.csv
@@ -466,10 +472,280 @@ pub fn usage_text() -> String {
     #|  -h, --help         显示本帮助
     #|
     #|说明：
-    #|  - 通过 mbtexcel 读取 xlsx，再交给 Cutoff 重算；公式中的 $ 绝对引用与大小写坐标会
-    #|    归一化为 Cutoff 写法，原始公式保留在报告与 cells.csv 中；lint 的填充模式按原始
-    #|    公式校正。
-    #|  - 一次检查一个工作表；其它工作表、xlsx 公式中的跨表引用、数组公式等不会展开。
+    #|  - 通过 mbtexcel 读取 xlsx，再交给 Cutoff 重算；所有工作表放在一张虚拟表上，
+    #|    Sheet2!A1、'My Sheet'!B2:C3 与跨表命名区间会真正求值；公式中的 $ 绝对引用与
+    #|    大小写坐标会归一化为 Cutoff 写法，原始公式保留在报告与 cells.csv 中；lint 的
+    #|    填充模式按原始公式校正。
+    #|  - 不加 --all-sheets 时只报告一个工作表（默认活动工作表），其它表作为跨表依赖载入；
+    #|    --all-sheets 汇总所有工作表，CSV 多一列 sheet，不支持 --edit/--slice/--trace。
+    #|  - 数组公式/数据表仍不展开；未实现函数按 #NAME?；跨表环与跨表溯源会标出 Sheet!A1。
     #|  - lint（静态体检）与公式错误值都算问题；默认退出码 1。
   text
+}
+
+///|
+/// Workbook-level summary of every worksheet (used by `--all-sheets`).
+fn write_sheet_summary_object(
+  sb : StringBuilder,
+  a : Analysis,
+) -> Unit {
+  let info = a.load
+  let issues = issue_count(a)
+  sb.write_string("{\"sheet\": \"\{json_escape(info.sheet)}\", \"status\": \"")
+  sb.write_string(if issues == 0 { "pass" } else { "fail" })
+  sb.write_string("\", \"issues\": \{issues}, ")
+  sb.write_string("\"cols\": \{info.cols}, \"rows\": \{info.rows}, ")
+  sb.write_string("\"cells_loaded\": \{info.cells.length()}, ")
+  sb.write_string("\"formulas\": \{info.formulas}, \"literals\": \{info.literals}, ")
+  sb.write_string("\"lint_findings\": \{a.lint.length()}, ")
+  sb.write_string("\"parse_errors\": \{a.parse_errors}, ")
+  sb.write_string("\"error_cells\": \{a.errors.length()}, ")
+  sb.write_string("\"unsupported_count\": \{info.unsupported.length()}}")
+}
+
+///|
+fn render_workbook_report(
+  analyses : Array[Analysis],
+  written : Array[String],
+  opts : Options,
+) -> String {
+  let sb = StringBuilder(capacity=8192)
+  let n = analyses.length()
+  sb.write_string("# xlsx 模板体检报告（全部 \{n} 个工作表）\n\n")
+  let mut total_issues = 0
+  let mut total_lint = 0
+  let mut total_errors = 0
+  let mut total_parse = 0
+  let mut total_unsupported = 0
+  let mut file = ""
+  let mut version = ""
+  for a in analyses {
+    let issues = issue_count(a)
+    total_issues = total_issues + issues
+    total_lint = total_lint + a.lint.length()
+    total_errors = total_errors + a.errors.length()
+    total_parse = total_parse + a.parse_errors
+    total_unsupported = total_unsupported + a.load.unsupported.length()
+    file = a.file
+    version = a.cutoff_version
+  }
+  sb.write_string("- 文件：`\{md_cell(file)}`\n")
+  sb.write_string("- 模式：全部工作表（--all-sheets）；工作簿共 \{n} 个工作表\n")
+  sb.write_string("- 引擎：Cutoff \{version}\n")
+  sb.write_string("- 结论：")
+  if total_issues == 0 {
+    sb.write_string("**通过**（所有工作表未发现 lint / 公式错误 / 不支持特性）\n")
+  } else {
+    sb.write_string(
+      "**发现问题**（\{total_issues} 项：lint \{total_lint}，错误/解析 \{total_errors}，解析错误 \{total_parse}，不支持特性 \{total_unsupported}）\n",
+    )
+  }
+  if total_issues > 0 && opts.soft {
+    sb.write_string("（已指定 `--soft`，仍以 0 退出）\n")
+  }
+  sb.write_string(
+    "- 退出码：用法/读取失败为 2；体检有问题为 1（可用 `--soft` 改为 0）；否则 0\n",
+  )
+  sb.write_string("\n## 工作表汇总\n\n")
+  sb.write_string(
+    "| 工作表 | 状态 | 问题 | lint | 错误 | 解析错误 | 不支持 | 尺寸 | 已载入 |\n| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |\n",
+  )
+  for a in analyses {
+    let info = a.load
+    let issues = issue_count(a)
+    sb.write_string("| \{md_cell(info.sheet)} | ")
+    sb.write_string(if issues == 0 { "通过" } else { "发现问题" })
+    sb.write_string(
+      " | \{issues} | \{a.lint.length()} | \{a.errors.length()} | \{a.parse_errors} | \{info.unsupported.length()} | \{info.cols}×\{info.rows} | \{info.cells.length()} |\n",
+    )
+  }
+  if written.length() > 0 {
+    sb.write_string("\n## 写出文件\n\n")
+    for f in written {
+      sb.write_string("- `\{f}`\n")
+    }
+  }
+  let sheet_opts = Options::{
+    edits: [],
+    slices: [],
+    want_trace: false,
+    out_dir: None,
+    soft: opts.soft,
+  }
+  for a in analyses {
+    sb.write_string("\n\n---\n\n## 工作表：\{md_cell(a.load.sheet)}\n\n")
+    let body = render_report(a, sheet_opts, [])
+    match body.find("\n\n") {
+      Some(pos) => sb.write_string(body[pos + 2:].to_owned())
+      None => sb.write_string(body)
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn render_workbook_cells_csv(analyses : Array[Analysis]) -> String {
+  let sb = StringBuilder(capacity=512)
+  sb.write_string(
+    "sheet,cell,kind,original,cutoff_text,value,error_kind,error_source,xlsx_display\n",
+  )
+  for a in analyses {
+    let sheet = csv_field(a.load.sheet)
+    for c in a.cells {
+      sb.write_string(sheet)
+      sb.write_char(',')
+      sb.write_string(csv_field(@cutoff.cell_name(c.col, c.row)))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.kind))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.original))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.text))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.value))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.error_kind))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.error_source))
+      sb.write_char(',')
+      sb.write_string(csv_field(c.display))
+      sb.write_char('\n')
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn render_workbook_lint_csv(analyses : Array[Analysis]) -> String {
+  let sb = StringBuilder(capacity=256)
+  sb.write_string("sheet,cell,message\n")
+  for a in analyses {
+    let sheet = csv_field(a.load.sheet)
+    for f in a.lint {
+      sb.write_string(sheet)
+      sb.write_char(',')
+      sb.write_string(csv_field(@cutoff.cell_name(f.col, f.row)))
+      sb.write_char(',')
+      sb.write_string(csv_field(f.msg))
+      sb.write_char('\n')
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn render_workbook_errors_csv(analyses : Array[Analysis]) -> String {
+  let sb = StringBuilder(capacity=256)
+  sb.write_string("sheet,cell,value,kind,formula,source,detail\n")
+  for a in analyses {
+    let sheet = csv_field(a.load.sheet)
+    for e in a.errors {
+      sb.write_string(sheet)
+      sb.write_char(',')
+      sb.write_string(csv_field(@cutoff.cell_name(e.col, e.row)))
+      sb.write_char(',')
+      sb.write_string(csv_field(e.value))
+      sb.write_char(',')
+      sb.write_string(csv_field(e.kind))
+      sb.write_char(',')
+      sb.write_string(csv_field(e.formula))
+      sb.write_char(',')
+      sb.write_string(csv_field(e.source))
+      sb.write_char(',')
+      sb.write_string(csv_field(e.detail))
+      sb.write_char('\n')
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn render_workbook_summary_json(
+  analyses : Array[Analysis],
+  all_names : Array[LoadedName],
+  file : String,
+) -> String {
+  let sb = StringBuilder(capacity=2048)
+  let n = analyses.length()
+  let mut total_issues = 0
+  let mut total_lint = 0
+  let mut total_parse = 0
+  let mut total_errors = 0
+  let mut total_unsupported = 0
+  let mut total_cells = 0
+  let mut total_formulas = 0
+  let mut total_literals = 0
+  let mut max_cols = 0
+  let mut max_rows = 0
+  let mut version = ""
+  for a in analyses {
+    total_issues = total_issues + issue_count(a)
+    total_lint = total_lint + a.lint.length()
+    total_parse = total_parse + a.parse_errors
+    total_errors = total_errors + a.errors.length()
+    total_unsupported = total_unsupported + a.load.unsupported.length()
+    total_cells = total_cells + a.load.cells.length()
+    total_formulas = total_formulas + a.load.formulas
+    total_literals = total_literals + a.load.literals
+    if a.load.cols > max_cols {
+      max_cols = a.load.cols
+    }
+    if a.load.rows > max_rows {
+      max_rows = a.load.rows
+    }
+    version = a.cutoff_version
+  }
+  let mut names_loaded = 0
+  let mut names_skipped = 0
+  for nm in all_names {
+    if nm.status == "已载入" {
+      names_loaded = names_loaded + 1
+    } else {
+      names_skipped = names_skipped + 1
+    }
+  }
+  sb.write_string("{\n")
+  sb.write_string("  \"tool\": \"shine-gengar/xlsx-check\",\n")
+  sb.write_string("  \"mode\": \"all-sheets\",\n")
+  sb.write_string("  \"cutoff_version\": \"\{json_escape(version)}\",\n")
+  sb.write_string("  \"file\": \"\{json_escape(file)}\",\n")
+  sb.write_string("  \"sheet\": \"全部 \{n} 个工作表\",\n")
+  sb.write_string("  \"sheet_count\": \{n},\n")
+  sb.write_string("  \"cols\": \{max_cols},\n")
+  sb.write_string("  \"rows\": \{max_rows},\n")
+  sb.write_string("  \"cells_loaded\": \{total_cells},\n")
+  sb.write_string("  \"formulas\": \{total_formulas},\n")
+  sb.write_string("  \"literals\": \{total_literals},\n")
+  sb.write_string("  \"names_loaded\": \{names_loaded},\n")
+  sb.write_string("  \"names_skipped\": \{names_skipped},\n")
+  if n > 0 {
+    let full = analyses[0].full
+    sb.write_string(
+      "  \"full\": {\"visited\": \{full.visited}, \"recomputed\": \{full.recomputed}, \"skipped\": \{full.skipped}, \"changed\": \{full.changed}, \"cycles\": \{full.cycles}},\n",
+    )
+  } else {
+    sb.write_string(
+      "  \"full\": {\"visited\": 0, \"recomputed\": 0, \"skipped\": 0, \"changed\": 0, \"cycles\": 0},\n",
+    )
+  }
+  sb.write_string("  \"lint_findings\": \{total_lint},\n")
+  sb.write_string("  \"parse_errors\": \{total_parse},\n")
+  sb.write_string("  \"error_cells\": \{total_errors},\n")
+  sb.write_string("  \"unsupported_count\": \{total_unsupported},\n")
+  sb.write_string("  \"unsupported\": [],\n")
+  sb.write_string("  \"edit\": null,\n")
+  sb.write_string("  \"trace\": null,\n")
+  sb.write_string("  \"slices\": [],\n")
+  sb.write_string("  \"issues\": \{total_issues},\n")
+  let status_text = if total_issues == 0 { "pass" } else { "fail" }
+  sb.write_string("  \"status\": \"" + status_text + "\",\n")
+  sb.write_string("  \"sheets\": [")
+  for i in 0..<analyses.length() {
+    if i > 0 {
+      sb.write_string(", ")
+    }
+    write_sheet_summary_object(sb, analyses[i])
+  }
+  sb.write_string("]\n}\n")
+  sb.to_string()
 }

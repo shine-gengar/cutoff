@@ -1,9 +1,11 @@
-// Reading an xlsx worksheet with mbtexcel and turning it into a Cutoff sheet.
+// Reading an xlsx workbook with mbtexcel and turning it into Cutoff sheets.
 //
-// This is deliberately a separate, opt-in tool: the published engine has no
-// xlsx dependency. Here mbtexcel owns the file format, Cutoff owns the
-// recalculation and reporting, and the tool keeps every normalization it makes
-// visible in the report.
+// The published engine evaluates one sheet; this loader reads every worksheet
+// once, lays them out side by side in one Cutoff sheet (`sheetmap.mbt`), and
+// keeps each worksheet's local metadata so reports, CSVs, slices and traces can
+// still speak in original `A1` / `Sheet2!A1` addresses. mbtexcel owns the file
+// format and Cutoff owns recalculation; every normalization stays visible in
+// the report.
 
 ///|
 fn owned_trim(s : String) -> String {
@@ -12,13 +14,7 @@ fn owned_trim(s : String) -> String {
 
 ///|
 fn find_sheet_name(names : Array[String], requested : String) -> Int32? {
-  let needle = lower_ascii(owned_trim(requested))
-  for i in 0..<names.length() {
-    if lower_ascii(names[i]) == needle {
-      return Some(i)
-    }
-  }
-  None
+  sheet_lookup(names, requested)
 }
 
 ///|
@@ -46,104 +42,61 @@ fn unquote_sheet_name(s : String) -> String {
 }
 
 ///|
-/// Parses a workbook defined name that points at one A1 cell/rectangle on the
-/// chosen sheet. Returns the parsed rectangle or a human-readable skip reason.
-fn parse_defined_name_rect(
+/// Parses a workbook defined name that points at one A1 cell/rectangle on any
+/// sheet of this workbook. Returns `(target sheet index, local rect, status)`.
+fn parse_defined_name_target(
   refers_to : String,
-  selected_lower : String,
-) -> ((Int32, Int32, Int32, Int32)?, String) {
+  sheet_names : Array[String],
+) -> (Int32?, (Int32, Int32, Int32, Int32)?, String) {
   let mut s = owned_trim(refers_to)
   if s.has_prefix("=") {
     s = owned_trim(s[1:].to_owned())
   }
+  if s.contains("[") {
+    return (None, None, "跳过：引用外部工作簿：\{refers_to}")
+  }
   match s.find("!") {
-    None => (None, "引用不是当前工作表的 A1 矩形：\{refers_to}")
+    None => (None, None, "引用不是工作表的 A1 矩形：\{refers_to}")
     Some(bang) => {
       let sheet_part = owned_trim(s[:bang].to_owned())
       let cell_part = owned_trim(s[bang + 1:].to_owned())
       let target = unquote_sheet_name(sheet_part)
-      if lower_ascii(target) != selected_lower {
-        (None, "引用了其它工作表：\{target}")
-      } else {
-        // Normalize `$` anchors / lower-case coordinates, then split on ':'.
-        let normalized = normalize_excel_formula("=\{cell_part}")
-        let body = if normalized.has_prefix("=") {
-          normalized[1:].to_owned()
-        } else {
-          normalized
-        }
-        match body.find(":") {
-          None =>
-            match @cutoff.parse_cell_name(body) {
-              Some(p) => (Some((p.0, p.1, p.0, p.1)), "已载入")
-              None =>
-                (None, "不是单个单元格或矩形引用：\{refers_to}")
-            }
-          Some(colon) => {
-            let a = owned_trim(body[:colon].to_owned())
-            let b = owned_trim(body[colon + 1:].to_owned())
-            match (@cutoff.parse_cell_name(a), @cutoff.parse_cell_name(b)) {
-              (Some(p), Some(q)) => {
-                let c1 = if p.0 < q.0 { p.0 } else { q.0 }
-                let c2 = if p.0 < q.0 { q.0 } else { p.0 }
-                let r1 = if p.1 < q.1 { p.1 } else { q.1 }
-                let r2 = if p.1 < q.1 { q.1 } else { p.1 }
-                (Some((c1, r1, c2, r2)), "已载入")
+      match sheet_lookup(sheet_names, target) {
+        None => (None, None, "引用了不存在的工作表：\{target}")
+        Some(target_idx) => {
+          let normalized = normalize_excel_formula("=\{cell_part}")
+          let body = if normalized.has_prefix("=") {
+            normalized[1:].to_owned()
+          } else {
+            normalized
+          }
+          match body.find(":") {
+            None =>
+              match @cutoff.parse_cell_name(body) {
+                Some(p) =>
+                  (Some(target_idx), Some((p.0, p.1, p.0, p.1)), "已载入")
+                None => (None, None, "不是单个单元格或矩形引用：\{refers_to}")
               }
-              _ => (None, "不是单个单元格或矩形引用：\{refers_to}")
+            Some(colon) => {
+              let a = owned_trim(body[:colon].to_owned())
+              let b = owned_trim(body[colon + 1:].to_owned())
+              match (@cutoff.parse_cell_name(a), @cutoff.parse_cell_name(b)) {
+                (Some(p), Some(q)) => {
+                  let c1 = if p.0 < q.0 { p.0 } else { q.0 }
+                  let c2 = if p.0 < q.0 { q.0 } else { p.0 }
+                  let r1 = if p.1 < q.1 { p.1 } else { q.1 }
+                  let r2 = if p.1 < q.1 { q.1 } else { p.1 }
+                  (Some(target_idx), Some((c1, r1, c2, r2)), "已载入")
+                }
+                _ =>
+                  (None, None, "不是单个单元格或矩形引用：\{refers_to}")
+              }
             }
           }
         }
       }
     }
   }
-}
-
-///|
-/// Largest cell reference mentioned outside string literals in a formula.
-fn formula_max_ref(text : String) -> (Int32, Int32) {
-  let mut max_c = -1
-  let mut max_r = -1
-  let n = text.length()
-  let mut i = 0
-  while i < n {
-    let c = ch_at(text, i)
-    if c == '"' {
-      i = i + 1
-      while i < n {
-        let ch = ch_at(text, i)
-        i = i + 1
-        if ch == '"' {
-          break
-        }
-      }
-    } else if c == '$' || is_ascii_letter(c) || c == '_' {
-      let start = i
-      while i < n &&
-            (
-              ch_at(text, i) == '$' ||
-              ch_at(text, i) == '_' ||
-              ch_at(text, i) == '.' ||
-              is_ascii_digit(ch_at(text, i)) ||
-              is_ascii_letter(ch_at(text, i))
-            ) {
-        i = i + 1
-      }
-      let token = text[start:i].to_owned()
-      let is_call = i < n && ch_at(text, i) == '('
-      if !is_call && parse_excel_ref_token(token) is Some(r) {
-        if r.col > max_c {
-          max_c = r.col
-        }
-        if r.row > max_r {
-          max_r = r.row
-        }
-      }
-    } else {
-      i = i + 1
-    }
-  }
-  (max_c, max_r)
 }
 
 ///|
@@ -232,56 +185,14 @@ fn read_cell_formula(
 }
 
 ///|
-/// Parses workbook bytes from memory (or from the CLI's file read) and builds
-/// a Cutoff sheet. Formula text is kept in its original spelling on
-/// `CellInput.original` and normalized on `CellInput.text`; every skipped item
-/// is recorded in `warnings`.
-fn load_workbook_bytes(
-  bytes : Bytes,
-  requested_sheet : String?,
-  source_label~ : String = "<memory>",
-) -> Prepared raise ToolError {
-  let wb = @mbtexcel.read(bytes) catch {
-    e =>
-      raise Failure(
-        "解析 xlsx 失败：\{source_label}（\{@debug.to_string(e)}）",
-      )
-  }
-  let sheet_names = wb.get_sheet_list()
-  if sheet_names.length() == 0 {
-    raise Failure("工作簿里没有工作表：\{source_label}")
-  }
-  let sheet_index = match requested_sheet {
-    Some(name) =>
-      match find_sheet_name(sheet_names, name) {
-        Some(i) => i
-        None =>
-          raise Failure(
-            "找不到工作表「\{name}」。可用工作表：\{sheet_names.join("、")}",
-          )
-      }
-    None => {
-      let active = wb.active_sheet_index()
-      if active >= 0 && active < sheet_names.length() {
-        active
-      } else {
-        0
-      }
-    }
-  }
-  let sheet_name = sheet_names[sheet_index]
-  let selected_lower = lower_ascii(sheet_name)
-  let ws = match wb.sheet(sheet_name) {
-    Some(value) => value
-    None => raise Failure("打开工作表失败：\{sheet_name}")
-  }
-  let warnings : Array[String] = []
-  let unsupported : Array[String] = []
-  let merged_cells = ws.merged_cells().length()
-  let stored_cells = ws.stored_cell_count()
-
-  // ---- defined names -------------------------------------------------------
-  let parsed_names : Array[LoadedName] = []
+/// Parses every workbook defined name once. `scope_sheet` records a
+/// worksheet-scoped name; `target_sheet` + `rect` describe the referenced
+/// rectangle in that sheet's local coordinates when it loaded cleanly.
+fn parse_all_names(
+  wb : @xlsx.Workbook,
+  sheet_names : Array[String],
+) -> Array[LoadedName] {
+  let out : Array[LoadedName] = []
   for dn in wb.get_defined_names() {
     let name = owned_trim(dn.name)
     let refers_to = owned_trim(dn.refers_to)
@@ -289,29 +200,104 @@ fn load_workbook_bytes(
     let scope_lower = lower_ascii(scope)
     let name_lower = lower_ascii(name)
     if name_lower.has_prefix("_xlnm.") {
-      parsed_names.push(LoadedName::{
+      out.push(LoadedName::{
         name,
         refers_to,
         rect: None,
         status: "跳过：Excel 内置名称",
+        scope_sheet: None,
+        target_sheet: None,
       })
-    } else if !(scope_lower == "" ||
-      scope_lower == "workbook" ||
-      scope_lower == selected_lower) {
-      parsed_names.push(LoadedName::{
-        name,
-        refers_to,
-        rect: None,
-        status: "跳过：作用域为其它工作表（\{scope}）",
-      })
+      continue
+    }
+    let scope_idx : Int32? = if scope_lower == "" || scope_lower == "workbook" {
+      None
     } else {
-      let (rect, status) = parse_defined_name_rect(refers_to, selected_lower)
-      parsed_names.push(LoadedName::{ name, refers_to, rect, status, })
+      match sheet_lookup(sheet_names, scope) {
+        Some(i) => Some(i)
+        None => {
+          out.push(LoadedName::{
+            name,
+            refers_to,
+            rect: None,
+            status: "跳过：作用域为其它工作表（\{scope}）",
+            scope_sheet: None,
+            target_sheet: None,
+          })
+          continue
+        }
+      }
+    }
+    let (target_sheet, rect, base_status) = parse_defined_name_target(
+      refers_to,
+      sheet_names,
+    )
+    let status = if base_status == "已载入" {
+      let name_err : @cutoff.NameError? = try {
+        ignore(@cutoff.check_name(name))
+        None
+      } catch {
+        e => Some(e)
+      }
+      match name_err {
+        Some(e) => "未载入：\{@cutoff.name_error_msg(e)}"
+        None => "已载入"
+      }
+    } else {
+      base_status
+    }
+    out.push(LoadedName::{
+      name,
+      refers_to,
+      rect,
+      status,
+      scope_sheet: scope_idx,
+      target_sheet,
+    })
+  }
+  out
+}
+
+///|
+fn names_for_block(
+  all_names : Array[LoadedName],
+  block_idx : Int32,
+  sheet_names : Array[String],
+) -> Array[LoadedName] {
+  let out : Array[LoadedName] = []
+  for nm in all_names {
+    match nm.scope_sheet {
+      Some(s) =>
+        if s != block_idx {
+          out.push(LoadedName::{
+            name: nm.name,
+            refers_to: nm.refers_to,
+            rect: None,
+            status: "跳过：作用域为其它工作表（\{sheet_names[s]}）",
+            scope_sheet: nm.scope_sheet,
+            target_sheet: nm.target_sheet,
+          })
+        } else {
+          out.push(nm)
+        }
+      None => out.push(nm)
     }
   }
+  out
+}
 
-  // ---- stored cells -------------------------------------------------------
+///|
+/// Reads one worksheet's stored cells, formulas and literals in row-major order.
+fn read_sheet_cells(
+  wb : @xlsx.Workbook,
+  ws : @xlsx.Worksheet,
+  sheet_name : String,
+  warnings : Array[String],
+  unsupported : Array[String],
+) -> (Array[CellInput], Int32, Int32) raise ToolError {
   let cells : Array[CellInput] = []
+  let merged_cells = ws.merged_cells().length()
+  let stored_cells = ws.stored_cell_count()
   let rows = ws.rows()
   while rows.next() {
     let row_idx = match rows.row_index() {
@@ -321,7 +307,7 @@ fn load_workbook_bytes(
     let columns = rows.columns() catch {
       e =>
         raise Failure(
-          "读取工作表第 \{row_idx} 行失败：\{xlsx_error_msg(e)}",
+          "读取工作表「\{sheet_name}」第 \{row_idx} 行失败：\{xlsx_error_msg(e)}",
         )
     }
     for ci in 0..<columns.length() {
@@ -368,7 +354,6 @@ fn load_workbook_bytes(
           } else {
             match read_cell_formula(ws, row_idx, col_idx, fi, address) {
               Some(original_formula) => {
-                let text = normalize_excel_formula(original_formula)
                 let kind = if fi.shared_index is Some(_) {
                   "shared_formula"
                 } else {
@@ -379,7 +364,7 @@ fn load_workbook_bytes(
                   row: row_idx - 1,
                   kind,
                   original: original_formula,
-                  text,
+                  text: normalize_excel_formula(original_formula),
                   display: "",
                 })
                 formula_loaded = true
@@ -461,112 +446,204 @@ fn load_workbook_bytes(
       }
     }
   }
+  (cells, stored_cells, merged_cells)
+}
 
-  // ---- dimensions: cells + names + formula references ----------------------
-  let mut max_col = 0
-  let mut max_row = 0
-  let mut formula_count = 0
-  let mut literal_count = 0
-  for c in cells {
-    if c.col > max_col {
-      max_col = c.col
-    }
-    if c.row > max_row {
-      max_row = c.row
-    }
-    if c.kind == "literal" {
-      literal_count = literal_count + 1
-    } else {
-      formula_count = formula_count + 1
-      let (fc, fr) = formula_max_ref(c.text)
-      if fc > max_col {
-        max_col = fc
+///|
+/// Parses workbook bytes from memory and builds the flattened multi-sheet
+/// Cutoff sheet plus the selected worksheet's metadata. Formula text keeps its
+/// original spelling on `CellInput.original` and its local Cutoff spelling on
+/// `CellInput.text`; the flattened formula installed into Cutoff lives in the
+/// parallel install list built here.
+fn load_workbook_bytes(
+  bytes : Bytes,
+  requested_sheet : String?,
+  source_label~ : String = "<memory>",
+) -> Prepared raise ToolError {
+  let wb = @mbtexcel.read(bytes) catch {
+    e =>
+      raise Failure(
+        "解析 xlsx 失败：\{source_label}（\{@debug.to_string(e)}）",
+      )
+  }
+  let sheet_names = wb.get_sheet_list()
+  if sheet_names.length() == 0 {
+    raise Failure("工作簿里没有工作表：\{source_label}")
+  }
+  let n = sheet_names.length()
+  let selected = match requested_sheet {
+    Some(name) =>
+      match find_sheet_name(sheet_names, name) {
+        Some(i) => i
+        None =>
+          raise Failure(
+            "找不到工作表「\{name}」。可用工作表：\{sheet_names.join("、")}",
+          )
       }
-      if fr > max_row {
-        max_row = fr
+    None => {
+      let active = wb.active_sheet_index()
+      if active >= 0 && active < n {
+        active
+      } else {
+        0
       }
     }
   }
-  for n in parsed_names {
-    match n.rect {
-      Some(r) => {
-        if r.2 > max_col {
-          max_col = r.2
+  let all_names = parse_all_names(wb, sheet_names)
+  let cells_by_sheet : Array[Array[CellInput]] = []
+  let warnings_by_sheet : Array[Array[String]] = []
+  let unsupported_by_sheet : Array[Array[String]] = []
+  let stored_by_sheet : Array[Int32] = []
+  let merged_by_sheet : Array[Int32] = []
+  let max_cols : Array[Int32] = Array::make(n, 0)
+  let max_rows : Array[Int32] = Array::make(n, 0)
+  for si in 0..<n {
+    let sheet_name = sheet_names[si]
+    let ws = match wb.sheet(sheet_name) {
+      Some(value) => value
+      None => raise Failure("打开工作表失败：\{sheet_name}")
+    }
+    let warnings : Array[String] = []
+    let unsupported : Array[String] = []
+    let (cells, stored, merged) = read_sheet_cells(
+      wb, ws, sheet_name, warnings, unsupported,
+    )
+    for c in cells {
+      if c.col > max_cols[si] {
+        max_cols[si] = c.col
+      }
+      if c.row > max_rows[si] {
+        max_rows[si] = c.row
+      }
+    }
+    cells_by_sheet.push(cells)
+    warnings_by_sheet.push(warnings)
+    unsupported_by_sheet.push(unsupported)
+    stored_by_sheet.push(stored)
+    merged_by_sheet.push(merged)
+  }
+  // Defined name rectangles also extend their target sheet.
+  for nm in all_names {
+    match (nm.target_sheet, nm.rect) {
+      (Some(t), Some(r)) => {
+        if r.2 > max_cols[t] {
+          max_cols[t] = r.2
         }
-        if r.3 > max_row {
-          max_row = r.3
+        if r.3 > max_rows[t] {
+          max_rows[t] = r.3
         }
       }
-      None => ()
+      _ => ()
     }
   }
-  let cols = max_col + 1
-  let rows_n = max_row + 1
-  if cols > 65535 ||
-    rows_n > 65535 ||
-    cols.to_double() * rows_n.to_double() > 262144.0 {
+  // Scan every formula once (in local coordinates) to grow the referenced
+  // sheets' bounds, including cells reached through `Sheet2!C10`.
+  for si in 0..<n {
+    for c in cells_by_sheet[si] {
+      if c.kind != "literal" && c.original.length() > 0 {
+        scan_formula_bounds(
+          c.original, si, sheet_names, all_names, max_cols, max_rows,
+        )
+      }
+    }
+  }
+  let local_cols : Array[Int32] = Array::make(n, 1)
+  let local_rows : Array[Int32] = Array::make(n, 1)
+  for si in 0..<n {
+    let cols_i = max_cols[si] + 1
+    let rows_i = max_rows[si] + 1
+    if cols_i > 65535 || rows_i > 65535 {
+      raise Failure(
+        "工作表「\{sheet_names[si]}」需要的尺寸 \{cols_i}×\{rows_i} 超过 Cutoff 引擎上限（单边 65535）",
+      )
+    }
+    local_cols[si] = cols_i
+    local_rows[si] = rows_i
+  }
+  let col_bases : Array[Int32] = Array::make(n, 0)
+  let mut total_cols = 0
+  let mut flat_rows = 1
+  for si in 0..<n {
+    col_bases[si] = total_cols
+    total_cols = total_cols + local_cols[si]
+    if si + 1 < n {
+      // One blank column between sheets; no reference can accidentally cross
+      // from one sheet's block into a neighbour and look like a real cell.
+      total_cols = total_cols + 1
+    }
+    if local_rows[si] > flat_rows {
+      flat_rows = local_rows[si]
+    }
+  }
+  if total_cols > 65535 ||
+    flat_rows > 65535 ||
+    total_cols.to_double() * flat_rows.to_double() > 262144.0 {
     raise Failure(
-      "工作表「\{sheet_name}」需要的尺寸 \{cols}×\{rows_n} 超过 Cutoff 引擎上限（总格数 262144、单边 65535）",
+      "工作簿 \{n} 个工作表合并后需要 \{total_cols}×\{flat_rows}（共 \{total_cols * flat_rows} 格），超过 Cutoff 引擎上限（总格数 262144、单边 65535）；请先用 --sheet 分表检查",
     )
   }
-  let sheet = @cutoff.new_sheet(cols, rows_n)
-
-  // ---- install names, then cells ------------------------------------------
-  let names : Array[LoadedName] = []
-  for n in parsed_names {
-    match n.rect {
-      Some(r) => {
-        let failure : @cutoff.NameError? = try {
-          ignore(@cutoff.set_name(sheet, n.name, r.0, r.1, r.2, r.3))
-          None
-        } catch {
-          e => Some(e)
-        }
-        match failure {
-          Some(e) =>
-            names.push(LoadedName::{
-              name: n.name,
-              refers_to: n.refers_to,
-              rect: Some(r),
-              status: "未载入：\{@cutoff.name_error_msg(e)}",
-            })
-          None =>
-            names.push(LoadedName::{
-              name: n.name,
-              refers_to: n.refers_to,
-              rect: Some(r),
-              status: "已载入",
-            })
-        }
-      }
-      None =>
-        names.push(LoadedName::{
-          name: n.name,
-          refers_to: n.refers_to,
-          rect: None,
-          status: n.status,
-        })
-    }
-  }
+  let flat_sheet = @cutoff.new_sheet(total_cols, flat_rows)
+  let blocks : Array[SheetBlock] = []
   let pairs : Array[(Int32, Int32, String)] = []
-  for c in cells {
-    pairs.push((c.col, c.row, c.text))
+  for si in 0..<n {
+    let cols_i = local_cols[si]
+    let new_cells : Array[CellInput] = []
+    let local_texts : Map[Int32, String] = Map([])
+    let mut formula_count = 0
+    let mut literal_count = 0
+    for c in cells_by_sheet[si] {
+      let local_text = c.text
+      let flat_text = if c.kind == "literal" {
+        local_text
+      } else {
+        flatten_formula(
+          c.original, si, sheet_names, col_bases, all_names,
+        )
+      }
+      new_cells.push(CellInput::{
+        col: c.col,
+        row: c.row,
+        kind: c.kind,
+        original: c.original,
+        text: local_text,
+        display: c.display,
+      })
+      local_texts[c.row * cols_i + c.col] = local_text
+      pairs.push((c.col + col_bases[si], c.row, flat_text))
+      if c.kind == "literal" {
+        literal_count = literal_count + 1
+      } else {
+        formula_count = formula_count + 1
+      }
+    }
+    let info = LoadInfo::{
+      sheet_names,
+      sheet: sheet_names[si],
+      used_default: requested_sheet is None && si == selected,
+      cols: cols_i,
+      rows: local_rows[si],
+      stored_cells: stored_by_sheet[si],
+      merged_cells: merged_by_sheet[si],
+      cells: new_cells,
+      names: names_for_block(all_names, si, sheet_names),
+      warnings: warnings_by_sheet[si],
+      unsupported: unsupported_by_sheet[si],
+      formulas: formula_count,
+      literals: literal_count,
+    }
+    blocks.push(SheetBlock::{
+      info,
+      col_base: col_bases[si],
+      local_texts,
+    })
   }
-  ignore(@cutoff.load_cells(sheet, pairs))
-  let info = LoadInfo::{
-    sheet_names,
-    sheet: sheet_name,
-    used_default: requested_sheet is None,
-    cols,
-    rows: rows_n,
-    stored_cells,
-    merged_cells,
-    cells,
-    names,
-    warnings,
-    unsupported,
-    formulas: formula_count,
-    literals: literal_count,
+  ignore(@cutoff.load_cells(flat_sheet, pairs))
+  let _ = flat_rows
+  Prepared::{
+    sheet: flat_sheet,
+    blocks,
+    selected,
+    flat_cols: total_cols,
+    all_names,
   }
-  Prepared::{ info, sheet, }
 }

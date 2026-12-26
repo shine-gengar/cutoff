@@ -2,7 +2,8 @@
 //
 // Drives web/xlsx-check.html in headless Chrome: the real budget fixture must
 // report pass (0 issues), the deliberately unhealthy sample must report
-// 9 issues, the file-input path must work, and the page must fit 430px.
+// 9 issues, the multi-sheet fixture must run with --all-sheets and aggregate
+// 3 sheets, the file-input path must work, and the page must fit 430px.
 // Also checks the committed browser bundle has no Node built-in imports.
 //
 // Usage: node scripts/xlsx-check-smoke.mjs
@@ -122,7 +123,7 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/xlsx-check.html` });
   await waitFor(`document.readyState === "complete" && document.body.textContent.includes("xlsx 模板体检")`);
   const initial = await evaluate(`document.body.textContent`);
-  check("page loads with case study and sample", initial.includes("9 项问题") && initial.includes("budget-template.xlsx"));
+  check("page loads with case study and sample", initial.includes("9 项问题") && initial.includes("budget-template.xlsx") && initial.includes("multisheet-template.xlsx"));
 
   await evaluate(`document.getElementById("run-budget").click()`);
   check(
@@ -154,6 +155,29 @@ try {
     sampleReport.slice(0, 200),
   );
   check("sample summary cards show fail / 9 issues / trace", sampleCards.includes("发现问题") && sampleCards.includes("9") && sampleCards.includes("10 行"), sampleCards);
+
+  await evaluate(`document.getElementById("run-multisheet").click()`);
+  check(
+    "multi-sheet fixture runs all sheets and passes",
+    await waitFor(`document.getElementById("status").textContent.includes("status=pass")`),
+    await evaluate(`document.getElementById("status").textContent`),
+  );
+  const multiReport = await evaluate(`document.getElementById("report").textContent`);
+  const multiCards = await evaluate(`document.getElementById("summary-cards").textContent`);
+  check(
+    "multi-sheet report aggregates 3 sheets with cross-sheet formulas",
+    multiReport.includes("全部 3 个工作表") &&
+      multiReport.includes("工作表汇总") &&
+      multiReport.includes("工作表：Inputs") &&
+      multiReport.includes("工作表：Summary") &&
+      multiReport.includes("工作表：Notes"),
+    multiReport.slice(0, 200),
+  );
+  check(
+    "multi-sheet summary cards list the 3 sheets",
+    multiCards.includes("全部 3 个工作表") && multiCards.includes("Inputs") && multiCards.includes("Summary") && multiCards.includes("Notes"),
+    multiCards,
+  );
 
   // File input path (same as drag & drop handler after FileReader).
   const fileRan = await evaluate(`(async () => {

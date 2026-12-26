@@ -5,6 +5,7 @@
 ///|
 pub(all) struct CheckOptions {
   sheet : String?
+  all_sheets : Bool
   edits : Array[String]
   slices : Array[String]
   want_trace : Bool
@@ -93,6 +94,57 @@ pub fn check_bytes(
       None
     },
     soft: req.soft,
+  }
+  if req.all_sheets {
+    if req.sheet is Some(_) {
+      raise Failure("--sheet 与 --all-sheets 不能同时使用")
+    }
+    if edits.length() > 0 || slices.length() > 0 || req.want_trace {
+      raise Failure(
+        "--all-sheets 目前不能与 --edit / --slice / --trace 同用；先用 --all-sheets 体检整个工作簿，再用 --sheet 对单表做 what-if",
+      )
+    }
+    let prepared = load_workbook_bytes(bytes, None, source_label=file_label)
+    let analyses = analyze_all_sheets(file_label, prepared)
+    let names : Array[String] = [
+      "report.md", "cells.csv", "lint.csv", "errors.csv", "summary.json",
+    ]
+    let written : Array[String] = if req.has_out { names } else { [] }
+    let report = render_workbook_report(analyses, written, opts)
+    let cells_csv = render_workbook_cells_csv(analyses)
+    let lint_csv = render_workbook_lint_csv(analyses)
+    let errors_csv = render_workbook_errors_csv(analyses)
+    let summary = render_workbook_summary_json(
+      analyses, prepared.all_names, file_label,
+    )
+    let mut total_issues = 0
+    for a in analyses {
+      total_issues = total_issues + issue_count(a)
+    }
+    let files : Array[(String, String)] = []
+    if req.has_out {
+      files.push(("report.md", report))
+      files.push(("cells.csv", cells_csv))
+      files.push(("lint.csv", lint_csv))
+      files.push(("errors.csv", errors_csv))
+      files.push(("summary.json", summary))
+    }
+    return CheckResult::{
+      report,
+      summary,
+      cells_csv,
+      lint_csv,
+      errors_csv,
+      trace_csv: "",
+      slices: [],
+      files,
+      issues: total_issues,
+      status: if total_issues == 0 {
+        "pass"
+      } else {
+        "fail"
+      },
+    }
   }
   let prepared = load_workbook_bytes(bytes, req.sheet, source_label=file_label)
   let a = analyze_prepared(opts, file_label, prepared)

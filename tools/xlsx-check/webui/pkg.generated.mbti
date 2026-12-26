@@ -2,7 +2,7 @@
 package "shine-gengar/xlsx-check/webui"
 
 // Values
-pub fn xlsx_check(String, String, String, String, String, Bool) -> String
+pub fn xlsx_check(String, String, String, String, String, Bool, Bool) -> String
 
 // Errors
 

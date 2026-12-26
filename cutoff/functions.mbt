@@ -1340,6 +1340,201 @@ fn eval_sqrt(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
   }
 }
 
+// ---------------------------------------------------------------- 0.3.48 additions
+
+///|
+/// Normalised rectangle behind `INDEX`/`MATCH`'s array argument. Only a range
+/// (or a single cell) names a reference; an arbitrary expression does not.
+fn range_bounds_of(arg : Ast) -> (Int32, Int32, Int32, Int32)? {
+  match arg {
+    ARange(c1, r1, c2, r2) => {
+      let lo_c = if c1 < c2 { c1 } else { c2 }
+      let hi_c = if c1 < c2 { c2 } else { c1 }
+      let lo_r = if r1 < r2 { r1 } else { r2 }
+      let hi_r = if r1 < r2 { r2 } else { r1 }
+      Some((lo_c, lo_r, hi_c, hi_r))
+    }
+    ARef(c, r) => Some((c, r, c, r))
+    _ => None
+  }
+}
+
+///|
+/// One integer index argument for `INDEX`/`MATCH`. Excel truncates a fractional
+/// index; NaN and values outside the Int32-safe range are `#VALUE!`.
+fn index_arg(arg : Ast, values : Array[Value], cols : Int32) -> Result[Int32, ErrKind] {
+  match to_num(eval_ast(arg, values, cols)) {
+    Err(e) => Err(e)
+    Ok(x) =>
+      if x != x {
+        Err(EValue)
+      } else if x > 1.0e9 || x < -1.0e9 {
+        Err(EValue)
+      } else {
+        Ok(x.to_int())
+      }
+  }
+}
+
+///|
+/// `INDEX(array, row_num, [column_num])`: the one-based cell inside a range.
+///
+/// Only the scalar form is implemented (no array/spill results): a zero index,
+/// a two-dimensional range with `column_num` omitted, or a non-range argument is
+/// `#VALUE!`; an index past the range is `#REF!`. This is the shape real workbook
+/// formulas use through `INDEX(range, MATCH(...), MATCH(...))`.
+fn eval_index(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() < 2 || args.length() > 3 {
+    return VErr(EValue)
+  }
+  let bounds = match range_bounds_of(args[0]) {
+    Some(b) => b
+    None => return VErr(EValue)
+  }
+  let (lo_c, lo_r, hi_c, hi_r) = bounds
+  let nrows = hi_r - lo_r + 1
+  let ncols = hi_c - lo_c + 1
+  let row_num = match index_arg(args[1], values, cols) {
+    Err(e) => return VErr(e)
+    Ok(n) => n
+  }
+  if row_num < 1 {
+    return VErr(EValue)
+  }
+  let (rr, cc) = if args.length() == 3 {
+    let col_num = match index_arg(args[2], values, cols) {
+      Err(e) => return VErr(e)
+      Ok(n) => n
+    }
+    if col_num < 1 {
+      return VErr(EValue)
+    }
+    (row_num, col_num)
+  } else if ncols == 1 {
+    (row_num, 1)
+  } else if nrows == 1 {
+    (1, row_num)
+  } else {
+    // A 2-D range needs both indices; returning a whole row would be an array.
+    return VErr(EValue)
+  }
+  if rr > nrows || cc > ncols {
+    return VErr(ERef)
+  }
+  read_cell(values, cols, lo_c + cc - 1, lo_r + rr - 1)
+}
+
+///|
+/// Comparable ordering for `MATCH`: `None` when the two values are different
+/// kinds (numbers never match text, matching the rest of the engine). Text
+/// comparison is ASCII case-insensitive, as in Excel.
+fn match_cmp(a : Value, b : Value) -> Int32? {
+  match (a, b) {
+    (VNum(x), VNum(y)) => Some(order_of(x, y))
+    (VStr(x), VStr(y)) =>
+      Some(str_cmp(map_case(x, false), map_case(y, false)))
+    (VBool(x), VBool(y)) =>
+      Some(
+        if x == y {
+          0
+        } else if x {
+          1
+        } else {
+          -1
+        },
+      )
+    (VBlank, VBlank) => Some(0)
+    _ => None
+  }
+}
+
+///|
+/// Exact `MATCH` equality (case-insensitive for text; no wildcard expansion).
+fn match_eq(a : Value, b : Value) -> Bool {
+  match match_cmp(a, b) {
+    Some(0) => true
+    _ => false
+  }
+}
+
+///|
+/// `MATCH(lookup_value, lookup_array, [match_type])`: one-based position of the
+/// lookup value in a single row or column range. `match_type` defaults to 1
+/// (largest value <= lookup in ascending data); 0 is exact, -1 is smallest
+/// value >= lookup in descending data. Not found, or a 2-D lookup array, is
+/// `#N/A` — the new eighth error kind added with this function. Error cells
+/// inside the range are skipped, matching the tolerant aggregate rule.
+fn eval_match(args : Array[Ast], values : Array[Value], cols : Int32) -> Value {
+  if args.length() < 2 || args.length() > 3 {
+    return VErr(EValue)
+  }
+  let lookup = eval_ast(args[0], values, cols)
+  match lookup {
+    VErr(e) => return VErr(e)
+    _ => ()
+  }
+  let bounds = match range_bounds_of(args[1]) {
+    Some(b) => b
+    None => return VErr(EValue)
+  }
+  let (lo_c, lo_r, hi_c, hi_r) = bounds
+  if lo_c < 0 || lo_r < 0 || hi_c >= cols || hi_r >= rows_of(values, cols) {
+    return VErr(ERef)
+  }
+  let nrows = hi_r - lo_r + 1
+  let ncols = hi_c - lo_c + 1
+  if nrows > 1 && ncols > 1 {
+    return VErr(ENa)
+  }
+  let mode = if args.length() == 3 {
+    match index_arg(args[2], values, cols) {
+      Err(e) => return VErr(e)
+      Ok(n) => if n > 0 { 1 } else if n < 0 { -1 } else { 0 }
+    }
+  } else {
+    1
+  }
+  let count = if nrows == 1 { ncols } else { nrows }
+  let mut best = 0
+  let mut k = 0
+  while k < count {
+    let c = if nrows == 1 { lo_c + k } else { lo_c }
+    let r = if nrows == 1 { lo_r } else { lo_r + k }
+    let v = read_cell(values, cols, c, r)
+    match v {
+      VErr(_) => ()
+      _ =>
+        if mode == 0 {
+          if match_eq(lookup, v) {
+            return VNum((k + 1).to_double())
+          }
+        } else {
+          match match_cmp(v, lookup) {
+            None => ()
+            Some(ord) =>
+              if mode == 1 {
+                if ord <= 0 {
+                  best = k + 1
+                } else if best > 0 {
+                  break
+                }
+              } else if ord >= 0 {
+                best = k + 1
+              } else if best > 0 {
+                break
+              }
+          }
+        }
+    }
+    k = k + 1
+  }
+  if best > 0 {
+    VNum(best.to_double())
+  } else {
+    VErr(ENa)
+  }
+}
+
 ///|
 /// Dispatch for everything not handled in `eval_call`. Returning `None` leaves
 /// the name to be reported as `#NAME?`.
@@ -1403,6 +1598,12 @@ fn eval_extra(
   }
   if name == "SQRT" {
     return Some(eval_sqrt(args, values, cols))
+  }
+  if name == "INDEX" {
+    return Some(eval_index(args, values, cols))
+  }
+  if name == "MATCH" {
+    return Some(eval_match(args, values, cols))
   }
   if name == "LEFT" || name == "RIGHT" || name == "MID" {
     return Some(eval_slice(name, args, values, cols))

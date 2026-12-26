@@ -286,51 +286,6 @@ fn shift_formula_excel(text : String, dcol : Int32, drow : Int32) -> String {
 }
 
 ///|
-/// True when a formula contains a sheet-qualified or external reference
-/// (`Sheet2!A1`, `'My Sheet'!B2`, `[Book.xlsx]Sheet1!A1`) outside string
-/// literals. `#REF!` error literals are not cross-sheet references.
-fn has_cross_sheet_ref(text : String) -> Bool {
-  let n = text.length()
-  let mut i = 0
-  while i < n {
-    let c = ch_at(text, i)
-    if c == '"' {
-      i = i + 1
-      while i < n {
-        let ch = ch_at(text, i)
-        i = i + 1
-        if ch == '"' {
-          break
-        }
-      }
-    } else if c == '!' {
-      let mut j = i - 1
-      while j >= 0 && ch_at(text, j) == ' ' {
-        j = j - 1
-      }
-      let mut error_literal = false
-      if j >= 0 {
-        let mut k = j
-        while k >= 0 &&
-              (is_ascii_letter(ch_at(text, k)) || ch_at(text, k) == '.') {
-          k = k - 1
-        }
-        if k >= 0 && ch_at(text, k) == '#' {
-          error_literal = true
-        }
-      }
-      if !error_literal {
-        return true
-      }
-      i = i + 1
-    } else {
-      i = i + 1
-    }
-  }
-  false
-}
-
-///|
 fn csv_field(s : String) -> String {
   let mut needs = false
   for c in s {

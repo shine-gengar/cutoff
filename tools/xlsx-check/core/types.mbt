@@ -39,16 +39,21 @@ priv struct CellInput {
 }
 
 ///|
-/// One defined name considered while loading the workbook.
+/// One defined name considered while loading the workbook. `scope_sheet` is
+/// `None` for workbook-level names and `Some(index)` for sheet-scoped names;
+/// `target_sheet` and `rect` describe the named rectangle in that sheet's local
+/// coordinates (both `None` when the reference could not be loaded).
 priv struct LoadedName {
   name : String
   refers_to : String
   rect : (Int32, Int32, Int32, Int32)?
   status : String
+  scope_sheet : Int32?
+  target_sheet : Int32?
 }
 
 ///|
-/// Everything the xlsx reader produced for the chosen worksheet.
+/// Everything the xlsx reader produced for one worksheet.
 priv struct LoadInfo {
   sheet_names : Array[String]
   sheet : String
@@ -66,10 +71,25 @@ priv struct LoadInfo {
 }
 
 ///|
-/// A worksheet plus the Cutoff sheet built from it.
-priv struct Prepared {
+/// One worksheet's metadata plus its column offset in the flattened Cutoff
+/// sheet. All worksheets share row 0 and are placed left to right with one
+/// blank column between neighbours, so a local cell (c, r) lives at
+/// (col_base + c, r) and cross-sheet references only change the column.
+priv struct SheetBlock {
   info : LoadInfo
+  col_base : Int32
+  local_texts : Map[Int32, String]
+}
+
+///|
+/// The whole workbook flattened into one Cutoff sheet plus the selected
+/// worksheet's metadata (the single-sheet report keeps using `info`/`sheet`).
+priv struct Prepared {
   sheet : @cutoff.Sheet
+  blocks : Array[SheetBlock]
+  selected : Int32
+  flat_cols : Int32
+  all_names : Array[LoadedName]
 }
 
 ///|

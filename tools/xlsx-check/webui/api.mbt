@@ -50,6 +50,7 @@ pub fn xlsx_check(
   edit : String,
   slice : String,
   want_trace : Bool,
+  all_sheets : Bool,
 ) -> String {
   let bytes = @base64.decode(data_b64[:]) catch {
     _ => return error_json("无法解码文件内容（base64 无效）")
@@ -68,6 +69,7 @@ pub fn xlsx_check(
     } else {
       Some(sheet)
     },
+    all_sheets,
     edits,
     slices,
     want_trace,
