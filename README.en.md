@@ -1,6 +1,7 @@
 # Cutoff
 
 English | [简体中文](README.md) · [Judge acceptance page](https://shine-gengar.github.io/cutoff/judge.html) · [60-second demo script](docs/demo-script.md)
+
 **Edit one cell; it tells you what was recomputed, what was skipped, and why it stopped there.**
 
 > **Shipped product: [xlsx template checker (pure frontend)](https://shine-gengar.github.io/cutoff/xlsx-check.html)** — drag an `.xlsx` into the browser to get lint / parse errors / error values / cycles, Cutoff full + incremental recalculation and where propagation stopped; the file never leaves your machine. Standalone package [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check) (web page + MoonBit CLI + Node one-line CLI (single-file release asset, no clone needed; the in-repo `bin/` needs a clone) + GitHub Action + browser bundle; CLI/web js-only, core library native/js/wasm; source [`tools/xlsx-check/`](tools/xlsx-check/README.md)). Real budget template passes; the 9-issue sample is itemised cell by cell.

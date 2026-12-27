@@ -1,6 +1,7 @@
 # Cutoff
 
 简体中文 | [English](README.en.md) · [评委验收页](https://shine-gengar.github.io/cutoff/judge.html) · [60 秒演示脚本](docs/demo-script.md)
+
 **改一格，告诉你重算了哪些、跳过了哪些、为什么在那里停。**
 
 > **成品入口：[xlsx 模板体检（纯前端）](https://shine-gengar.github.io/cutoff/xlsx-check.html)** —— 把 `.xlsx` 拖进浏览器就能体检：lint / 解析错误 / 错误值 / 环、Cutoff 全量 + 增量重算与传播停点；文件不上传。独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（网页 + MoonBit CLI + Node 一行 CLI（Release 单文件无需 clone；仓库内 `bin/` 需 clone 仓库）+ GitHub Action + 浏览器 bundle；CLI/网页限 js，core 库支持 native/js/wasm；源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)）。真实预算模板通过；9 项问题样例逐格可查。
