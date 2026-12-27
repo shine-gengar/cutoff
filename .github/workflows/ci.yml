@@ -162,7 +162,7 @@ jobs:
           grep -q "needs a clone" README.en.md
           grep -q "moon check --target native ./core" tools/xlsx-check/README.md
           grep -q "187 KB" web/judge.html
-          grep -q "xlsx-check@0.1.6" web/judge.html
+          grep -q "xlsx-check@0.1.7" web/judge.html
           grep -q 'supported_targets = "native+js+wasm"' tools/xlsx-check/core/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/examples/consumer/moon.pkg

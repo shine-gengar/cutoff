@@ -311,10 +311,10 @@ try {
   await sleep(250);
   const interopBody = await evaluate(`document.body.textContent`);
   check(
-    "the interop page carries 93.6%, 5618 and cutoff@0.3.47",
+    "the interop page carries 93.6%, 5618 and cutoff@0.3.51",
     interopBody.includes("93.6%") &&
       interopBody.includes("5618") &&
-      interopBody.includes("cutoff@0.3.47"),
+      interopBody.includes("cutoff@0.3.51"),
   );
   await shot("interop", 2200, "6000 格跨引擎对拍：一致率 93.6%，每一格都归了类");
 
