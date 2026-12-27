@@ -3,7 +3,9 @@
 //
 // The checker's core is pure MoonBit (+ mbtexcel) and has no Node built-ins;
 // the page imports one ESM function `xlsx_check(base64, name, sheet, edit,
-// slice, trace)` that returns a JSON envelope. The bundle gets the same
+// slice, trace, all_sheets, soft)` that returns a JSON envelope. `soft` is the
+// CLI's `--soft` (report note + exit 0); the browser page passes false because
+// it has no exit code. The bundle gets the same
 // NOTICE header and source-hash stamp as the Cutoff bundles.
 //
 // The compiler emits a few floating point literals differently on Windows and

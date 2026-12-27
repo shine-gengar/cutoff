@@ -94,6 +94,7 @@ try {
       slices.join("\u001f"),
       trace,
       allSheets,
+      soft,
     ),
   );
 } catch (e) {

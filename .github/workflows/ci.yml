@@ -158,7 +158,7 @@ jobs:
           grep -q "needs a clone" README.en.md
           grep -q "moon check --target native ./core" tools/xlsx-check/README.md
           grep -q "186 KB" web/judge.html
-          grep -q "xlsx-check@0.1.5" web/judge.html
+          grep -q "xlsx-check@0.1.6" web/judge.html
           grep -q 'supported_targets = "native+js+wasm"' tools/xlsx-check/core/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/examples/consumer/moon.pkg
@@ -386,11 +386,16 @@ jobs:
           test -s "$out/errors.csv"
           grep -q '"status": "fail"' "$out/summary.json"
           grep -q "发现问题" "$out/report.md"
+          if grep -q '已指定 `--soft`' "$out/report.md"; then
+            echo "::error::non-soft report must not mention --soft"; exit 1
+          fi
           grep -qF 'B2,cutoff,10,=B1*2,no,B1' "$out/trace.csv"
           grep -qF '=$A$1+B3' "$out/lint.csv"
           grep -qF 'SUM(Budget)' "$out/slice_D1.csv"
           # --soft keeps the report but returns 0 for non-gating runs.
-          moon run --target js . -- fixtures/sample.xlsx --soft > /dev/null
+          softout="$RUNNER_TEMP/xlsx-sample-soft"
+          moon run --target js . -- fixtures/sample.xlsx --soft --out "$softout" > /dev/null
+          grep -q '已指定 `--soft`，仍以 0 退出' "$softout/report.md"
 
       - name: realistic budget template passes (shared formulas, name, date, merge)
         shell: bash
@@ -436,8 +441,13 @@ jobs:
           test -s "$out/slice_D1.csv"
           test -s "$out/slice_B1.csv"
           grep -q '"status": "fail"' "$out/summary.json"
+          if grep -q '已指定 `--soft`' "$out/report.md"; then
+            echo "::error::non-soft Node report must not mention --soft"; exit 1
+          fi
           grep -qF 'B2,cutoff,10,=B1*2,no,B1' "$out/trace.csv"
-          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --soft > /dev/null
+          softout="$RUNNER_TEMP/xlsx-node-soft"
+          node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --soft --out "$softout" > /dev/null
+          grep -q '已指定 `--soft`，仍以 0 退出' "$softout/report.md"
           node bin/xlsx-check.mjs tools/xlsx-check/fixtures/budget-template.xlsx > /dev/null
           node bin/xlsx-check.mjs tools/xlsx-check/fixtures/multisheet-template.xlsx \
             --all-sheets --out "$RUNNER_TEMP/xlsx-node-multi"
@@ -462,6 +472,12 @@ jobs:
           test -s "$out/report.md"
           test -s "$out/trace.csv"
           grep -q '"status": "fail"' "$out/summary.json"
+          if grep -q '已指定 `--soft`' "$out/report.md"; then
+            echo "::error::non-soft single-file report must not mention --soft"; exit 1
+          fi
+          softout="$RUNNER_TEMP/xlsx-single-soft"
+          node _build/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --soft --out "$softout" > /dev/null
+          grep -q '已指定 `--soft`，仍以 0 退出' "$softout/report.md"
           node _build/xlsx-check.mjs tools/xlsx-check/fixtures/budget-template.xlsx > /dev/null
           node _build/xlsx-check.mjs tools/xlsx-check/fixtures/multisheet-template.xlsx \
             --all-sheets --out "$RUNNER_TEMP/xlsx-single-multi"

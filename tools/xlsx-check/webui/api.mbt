@@ -68,6 +68,7 @@ pub fn xlsx_check(
   slice : String,
   want_trace : Bool,
   all_sheets : Bool,
+  soft : Bool,
 ) -> String {
   let bytes = @base64.decode(data_b64[:]) catch {
     _ => return error_json("无法解码文件内容（base64 无效）")
@@ -86,7 +87,9 @@ pub fn xlsx_check(
   if want_trace {
     opts = opts.with_trace()
   }
-  opts = opts.with_soft()
+  if soft {
+    opts = opts.with_soft()
+  }
   let result = @core.check_bytes(bytes, file_name, opts) catch {
     @core.Failure(msg) => return error_json(msg)
   }

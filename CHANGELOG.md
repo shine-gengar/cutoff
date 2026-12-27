@@ -28,6 +28,8 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 - **发布后审计修补（Release 资产内嵌许可证与演示断言）**：`scripts/build-xlsx-cli.mjs` 在单文件顶部注释内嵌完整 `NOTICE` 与 `LICENSE`（Apache-2.0 §4(a)/§4(d) 合规；CI 检查这两份文本存在），重新上传同一 Release `xlsx-check-v0.1.5` 的 `xlsx-check.mjs` 并更新 `docs/publishing.md` 的 sha256；修正 `scripts/judge-demo.mjs` 的评委页断言 `326 KB` → `328 KB`（与 0.3.50 实测发布包 328 KB / 849 KB 一致）；`docs/publishing.md` 补 GitHub Release 单文件 CLI 的构建 / 上传 / 验证步骤；`docs/scope.md`、`web/judge.html`、中英文 README 的「外部采用 0」旁补上 `t-ujiie-g/yxl#142` 维护者互动（未采用）的链接；`web/judge-demo.gif` 重新截帧，演示脚本的页面数字断言恢复通过。
 
+- **xlsx-check 0.1.6（修复非 `--soft` 报告自称 `--soft`）**：JS 桥接 `xlsx_check(..., soft)` 补上 `soft` 参数并透传（之前 `webui/api.mbt` 无条件 `with_soft()`，导致单文件/`bin` 在退出码 1 时报告仍写「已指定 `--soft`，仍以 0 退出」）；`bin/xlsx-check.mjs` 与单文件把真实 `soft` 传给桥接，浏览器页面没有退出码、固定传 `false`（报告不再出现那句话）。新增白盒断言（soft 报告文案开/关）与 CI 断言（MoonBit CLI、`bin`、单文件 `--out` 在非 soft 时报告不含 `已指定 --soft`，`--soft` 时含该句；浏览器 smoke 样例报告不含 `已指定 --soft`）；版本 `0.1.6`、package.json `0.1.6`、browser bundle 重打（source hash `08ecc6b7095e1e7e`）。
+
 ## [0.3.50] - 2026-12
 
 **改了什么**
