@@ -33,6 +33,8 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.5` 已发布（2026-12）**：评审 API 与单文件 Release CLI——`CheckOptions::default()` + `with_edits` / `with_slices` / `with_all_sheets` 等 builder、`check_issues(...) -> Array[Issue]`、`Status` 枚举、单文件 `xlsx-check.mjs` 资产（GitHub Release `xlsx-check-v0.1.5`，顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `8caa803f3108eaf37ca39952a9569790c04dc17464f3b9c1d9634eda367e7c0c`，`releases/latest/download/xlsx-check.mjs` 下载字节一致并实测 budget 退出 0 / sample 退出 1 / multisheet `--all-sheets` 退出 0）、`docs/adoption.md` 互动记录；依赖 `shine-gengar/cutoff@0.3.50`，bundle 重打（source hash `968c28c141343ced`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 71 KB / 解压 186 KB），解包后 `moon check` 通过。
 
+**独立模块 `shine-gengar/xlsx-check@0.1.6` 已发布（2026-12）**：修复非 `--soft` 报告自称 `--soft`——JS 桥接 `xlsx_check(..., soft)` 补 `soft` 参数并透传（`bin`/单文件传真实标志，浏览器页面没有退出码、固定传 `false`），新增白盒 / CI / 浏览器 smoke 断言；单文件资产 GitHub Release `xlsx-check-v0.1.6`（顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `14f557095404e883c63678cf0fea75a3607af698d6036a973e9bb152553bee0c`）；依赖 `shine-gengar/cutoff@0.3.50`，bundle 重打（source hash `08ecc6b7095e1e7e`）。从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 72 KB / 解压 187 KB），解包后 `moon check` 通过。
+
 ## 名字和版本
 
 - 模块名改一次要动六处：`moon.mod`、`cmd/cutoff/moon.pkg`、`examples/recalc/moon.pkg`、`webui/moon.pkg`、`docs/onepager.md`、`webui/view.mbt` 的页脚。`.mbti` 由 `moon check` 重新生成。
