@@ -51,6 +51,12 @@ jobs:
       - name: tests on the JS backend (the one the page uses)
         run: moon test --target js
 
+      # The 50,000-sequence convergence test is marked #skip for fast local
+      # runs; run it on ubuntu in the main matrix too.
+      - name: convergence test with --include-skipped (ubuntu)
+        if: matrix.os == 'ubuntu-latest'
+        run: moon test --target wasm-gc cutoff --include-skipped
+
       - name: browser artifact builds
         run: moon build --target js --release
 
@@ -224,6 +230,12 @@ jobs:
       # Delete, CSV export and restoring the workbook from localStorage.
       - name: drive the console in a browser
         run: node scripts/ui-smoke.mjs
+
+      # Runs the same assertions used to regenerate web/judge-demo.gif. If
+      # Pillow is unavailable, GIF assembly is skipped (exit 0) while all
+      # page assertions still run.
+      - name: judge acceptance page assertions
+        run: node scripts/judge-demo.mjs
 
   # Compares this engine's answers with buguoshixc/mooncalc on the same sheets.
   # The harness gates the *recorded* numbers, not the agreement rate: a

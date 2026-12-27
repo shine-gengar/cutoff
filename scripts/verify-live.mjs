@@ -6,9 +6,10 @@
 // Default base URL is the published console. Requires Node >= 22 for the global
 // WebSocket, and a Chromium-based browser (MSEDGE / CHROME override the search).
 //
-// This is deliberately not a CI job: it talks to the public site, so a DNS blip or
-// a GitHub Pages hiccup would turn the build red for a reason that has nothing to
-// do with the code. Run it after a deploy, or before quoting a live URL anywhere.
+// This is not part of push CI: it talks to the public site, so a DNS blip or
+// a GitHub Pages hiccup would turn a build red for a reason that has nothing to
+// do with the code. It runs weekly and on workflow_dispatch via
+// .github/workflows/live.yml; run it after a deploy or before quoting a live URL.
 //
 // It answers four questions that only the deployed artifact can answer:
 //   1. does the footer say a version at all (the page reads it from the bundle)?
