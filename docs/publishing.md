@@ -1,6 +1,6 @@
 # 发布到 mooncakes
 
-`shine-gengar/cutoff@0.3.50` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
+`shine-gengar/cutoff@0.3.51` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
 
 ## 为什么模块叫 `shine-gengar/cutoff`
 
@@ -17,7 +17,9 @@ moon publish
 
 `--dry-run` 不是走个过场：它把 zip 解到一个临时目录、在那里重新 `moon check`，所以能提前发现「本地能编、包里缺文件」。`moon package --list` 可以先看会传哪些文件。
 
-**引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.50`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
+**引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.50`；0.3.51 为纯文档收尾版本，xlsx-check 0.1.6 保持 pin 0.3.50），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
+
+**`shine-gengar/cutoff@0.3.51` 已发布（2026-12）**：文档与验收收尾——README / README.en 补 `moonc ≥ 1.0.0-rc3` 门槛与 rc3 实测；`docs/adoption.md` 增 rc3 复核（rc2 保留为历史记录）；`docs/validation.md` 两处 127 → 131；`moon.mod` / `version()` 0.3.51，bundle 重打（source hash `e4320107211dc32b`）；发布包 81 个文件，压缩 335 KB / 解压 865 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
 
 **`shine-gengar/cutoff@0.3.50` 已发布（2026-12）**：非破坏性新增 A1 地址 API（`set_a1(sheet, "C1", "=A1*2")`、`value_a1(sheet, "C1")`）与结构化 trace（`trace_entries(report) -> Array[TraceEntry]`，`why` 直接是 `TraceWhy` 枚举）；控制台 `GNode.why` / 「为什么」面板 / 回放文案改用 `TraceWhy` 比较而不是字符串；新增 `moon bench` 场景「open and first edit the last row of a 400 x 250 sheet」（共 41 个），`scripts/bench-gate.mjs` 的机器无关门禁从 open/alloc（实测 0.025、上限 1.0，40× 冗余）换成 open+末行首次编辑/alloc（上限 20，实测约 11.6）；文档同步测试数 129 → 130（另有 1 条 nightly `#skip` 收敛测试，`--include-skipped` 共 131）。发布包 81 个文件，压缩 328 KB / 解压 849 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
 
@@ -45,7 +47,7 @@ moon publish
 
 ## 包里有什么
 
-`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.50 的包 328 KB（压缩后，解压 849 KB，81 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
+`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.51 的包 335 KB（压缩后，解压 865 KB，81 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
 
 ## 消费方验证：每一条都从空目录开始
 
@@ -55,7 +57,7 @@ moon publish
 mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
 cp consumer/{main.mbt.in,moon.pkg.in,moon.mod.in} .   # 换成 main.mbt / moon.pkg / moon.mod
 moon add shine-gengar/cutoff
-moon run --target wasm-gc .        # consumer ok · cutoff 0.3.50
+moon run --target wasm-gc .        # consumer ok · cutoff 0.3.51
 ```
 
 CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么快**。一位外部使用者删掉缓存后量了六次：**29–448 秒**（取决于到 GitHub 的链路），`moon run --target wasm-gc .` 4 秒——而且那几分钟里 `moon add` 一行输出都没有，只在结束时空降两行。README 的「作为库使用」那句因此加了提醒，见 [`docs/adoption.md`](adoption.md)。

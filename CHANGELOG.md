@@ -4,12 +4,13 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.50` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`、0.3.50 新增 `set_a1` / `value_a1` / `trace_entries` 并让控制台的 `why` 使用 `TraceWhy` 枚举）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.51` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`、0.3.50 新增 `set_a1` / `value_a1` / `trace_entries` 并让控制台的 `why` 使用 `TraceWhy` 枚举）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
-## [Unreleased]
+## [0.3.51] - 2026-12-27
 
 **改了什么**
 
+- **0.3.51 文档与验收收尾（2026-12-27）**：README / README.en 补 `moonc ≥ 1.0.0-rc3` 门槛与 rc3 实测（wasm-gc / js 双后端、默认目标三路 `consumer ok · cutoff 0.3.51`、`moon check --deny-warn` 0 告警、131 条测试 130 过 / 1 跳过）；`docs/adoption.md` 增 rc3 复核（rc2 行保留为历史记录）；`docs/validation.md` 两处 127 → 131；`version()` / `moon.mod` 0.3.51，bundle 重打（source hash `e4320107211dc32b`）；发布包 81 个文件，压缩 335 KB / 解压 865 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
 - **xlsx-check 0.1.2（面向消费者的六处修补）**：文首明确 **CLI/示例/网页限 js 后端**（`mbtexcel` 不支持 wasm-gc，`moon check --target wasm-gc` 会报依赖图不支持；引擎仍双后端）；工具 README 的库示例改为可编译的 `try ... catch { @xlsxcheck.Failure(msg) => ... }` 并补上 `moon add moonbitlang/x`，新增 `examples/consumer/` 完整示例包（CI 构建并运行）；新增不需要 MoonBit 工具链的 Node 一行 CLI `bin/xlsx-check.mjs` + 根 `package.json`（复用 `web/vendor/xlsx-check.mjs`，支持重复 `--edit`/`--slice`，Ubuntu/Windows CI 实测）；根中英文 README、`web/xlsx-check.html` 同步库用法、js 后端边界与 Node CLI，修复评委页遗留的 `v0.3.48` 徽标 → `v0.3.49`；工具 pin 升到 Cutoff `0.3.49`、版本 `0.1.2`，浏览器 bundle 重打（source hash `28c9e9bdc088d679`），根 `.moonignore` 排除 `bin/` 与 `package.json`。独立包已在 mooncakes 发布（`shine-gengar/xlsx-check@0.1.2`，`moon publish` 200 OK，29 个文件含 `examples/consumer/`，解包后 `moon check` 通过）。
 
 **为什么**

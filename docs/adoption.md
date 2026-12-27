@@ -8,12 +8,20 @@
 >
 > 下面新增的两节是 2026-12 的真实外部互动：一次公开 GitHub issue 往来（`t-ujiie-g/yxl#142`，作者发起、维护者回复、最终未采用），以及几轮外部评审的逐条反馈与对应版本。它们证明「反馈被采纳并落到可核对的版本」，**不等于**「有人把 Cutoff 用在自己的工作里」——后者仍然是 0。
 
+## 2026-12-27 · 验收工具链 rc3 复核
+
+| 项 | 值 |
+|---|---|
+| 环境 | Linux（GitHub Actions ubuntu-latest）· `moon 0.1.20261218` · `moonc v1.0.0-rc3+59b6157b9` · `moonrun 0.1.20261218` |
+| 命令 | `moon check --deny-warn`；`moon test --target wasm-gc` / `moon test --target js`；空目录 `moon add shine-gengar/cutoff` 后按默认目标、`--target wasm-gc`、`--target js` 三路运行 |
+| 结果 | `moon check --deny-warn` 0 告警；双后端 131 条测试（130 过 / 1 跳过）；三路 `consumer ok · cutoff 0.3.51` |
+
 ## 2026-12-13 · 第一轮外部冷启动（0.3.14）
 
 | 项 | 值 |
 |---|---|
 | 运行者 | 豆包工作模式代理（外部执行，结果由作者转达） |
-| 环境 | Linux（Debian 12，内核 6.6，x86_64）· `moon 0.1.20261207` · `moonc v1.0.0-rc2` |
+| 环境 | Linux（Debian 12，内核 6.6，x86_64）· `moon 0.1.20261207` · `moonc v1.0.0-rc2`（历史记录） |
 | 命令 | `moon add shine-gengar/cutoff && moon run --target wasm-gc .` |
 | 结果 | **一次通过**，无编译错误、无断言失败 |
 

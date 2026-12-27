@@ -130,6 +130,10 @@ jobs:
           grep -q "44 个函数" docs/adr/0008-known-limits-and-where-to-change.md
           grep -q "130 个测试" README.md
           grep -q "130 个测试" docs/onepager.md
+          grep -q "131 条测试" README.md
+          grep -q "moonc ≥ 1.0.0-rc3" README.md
+          grep -q "131 条测试" docs/validation.md
+          ! grep -q "127 个测试" docs/validation.md
           grep -q "70 项" README.md
           # The judge acceptance page and the English README quote the same
           # counts as the Chinese documents; keep the entry points honest.
@@ -137,9 +141,9 @@ jobs:
           grep -q "93.6%" web/judge.html
           grep -q "130 个测试" web/judge.html
           grep -q "47 条" web/judge.html
-          grep -q "328 KB" web/judge.html
-          grep -q "0.3.50" web/judge.html
-          grep -q "v0.3.50" web/judge.html
+          grep -q "335 KB" web/judge.html
+          grep -q "0.3.51" web/judge.html
+          grep -q "v0.3.51" web/judge.html
           grep -q "README.en.md" web/judge.html
           grep -q "mooncakes.io/docs/shine-gengar/cutoff" web/judge.html
           grep -q "demo-script.md" web/judge.html
@@ -182,9 +186,9 @@ jobs:
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -qF "## [0.3.50]" CHANGELOG.md
-          grep -q "0.3.50" docs/comparison.md
-          grep -q "0.3.50" docs/publishing.md
+          grep -qF "## [0.3.51]" CHANGELOG.md
+          grep -q "0.3.51" docs/comparison.md
+          grep -q "0.3.51" docs/publishing.md
           grep -q "set_a1" README.md
           grep -q "value_a1" README.md
           grep -q "trace_entries" README.md
@@ -287,6 +291,8 @@ jobs:
           # is the consumer's own line, exactly as the README spells it out.
           moon add shine-gengar/cutoff
           moon run --target wasm-gc .
+          moon run --target js .
+          moon run .
 
   # Timing regression gate: compares the engine benchmark suite on the tested
   # commit against its base in the same job and on the same runner (the base is
