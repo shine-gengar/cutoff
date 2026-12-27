@@ -151,7 +151,8 @@ try {
       sampleReport.includes("G1 → G2") &&
       sampleReport.includes("unexpected end of formula") &&
       sampleReport.includes("B1") &&
-      sampleReport.includes("recomputed=9"),
+      sampleReport.includes("recomputed=9") &&
+      !sampleReport.includes("已指定 `--soft`"),
     sampleReport.slice(0, 200),
   );
   check("sample summary cards show fail / 9 issues / trace", sampleCards.includes("发现问题") && sampleCards.includes("9") && sampleCards.includes("10 行"), sampleCards);

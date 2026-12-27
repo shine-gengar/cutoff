@@ -460,6 +460,12 @@ test "CheckOptions default/builders, Status enum and check_issues" {
   )
   assert_true(full.issues > 0)
   assert_eq(full.status.name(), "fail")
+  assert_true(
+    full.report.contains("（已指定 `--soft`，仍以 0 退出）"),
+  )
+  let plain = check_bytes(bytes, "memory.xlsx", CheckOptions::default())
+  assert_eq(plain.issues, full.issues)
+  assert_false(plain.report.contains("已指定 `--soft`"))
   let issues = check_issues(bytes, "memory.xlsx", CheckOptions::default())
   assert_eq(issues.length(), full.issues.to_int())
   let kind_names : Array[String] = []

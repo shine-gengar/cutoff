@@ -42,6 +42,15 @@ test "Windows-style output paths normalize and write reports" {
   let bytes = @xfs.read_file(fixture)
   let opts = @core.CheckOptions::default().with_out()
   let result = @core.check_bytes(bytes, "fixtures/sample.xlsx", opts)
+  assert_false(result.report.contains("已指定 `--soft`"))
+  let soft_result = @core.check_bytes(
+    bytes,
+    "fixtures/sample.xlsx",
+    @core.CheckOptions::default().with_soft(),
+  )
+  assert_true(
+    soft_result.report.contains("（已指定 `--soft`，仍以 0 退出）"),
+  )
   let out = "_build\\xlsx-check-test-out\\nested"
   match write_result_files(out, result.files) {
     Some(err) => fail(err)
