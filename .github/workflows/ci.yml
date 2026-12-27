@@ -132,7 +132,7 @@ jobs:
           grep -q "130 个测试" docs/onepager.md
           grep -q "131 条测试" README.md
           grep -q "moonc ≥ 1.0.0-rc3" README.md
-          grep -q "131 条测试" docs/validation.md
+          grep -q "131 个测试" docs/validation.md
           ! grep -q "127 个测试" docs/validation.md
           grep -q "70 项" README.md
           # The judge acceptance page and the English README quote the same
