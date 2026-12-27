@@ -66,7 +66,7 @@ moon run --target js . -- fixtures/sample.xlsx \
 
 ### 一行 Node CLI（不需要 MoonBit 工具链）
 
-**Release 单文件（推荐，无需 clone 仓库）**：GitHub Release 资产 `xlsx-check.mjs` 把网页 bundle 与 CLI 打成一个文件（约 4.1 MB，由 `node scripts/build-xlsx-cli.mjs` 生成并在 CI 实测），只需要 Node：
+**Release 单文件（推荐，无需 clone 仓库）**：GitHub Release 资产 `xlsx-check.mjs` 把网页 bundle 与 CLI 打成一个文件（约 4.2 MB，由 `node scripts/build-xlsx-cli.mjs` 生成并在 CI 实测），只需要 Node：
 
 ```bash
 curl -fsSLO https://github.com/shine-gengar/cutoff/releases/latest/download/xlsx-check.mjs
