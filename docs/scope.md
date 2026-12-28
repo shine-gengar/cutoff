@@ -10,20 +10,20 @@
 
 | 项 | 证据 | 一句话 |
 | --- | --- | --- |
-| 区间依赖作为一等节点 | `cutoff/engine.mbt`、[ADR-0001](adr/0001-range-dependencies-as-rectangles.md) | `SUM(A1:A1000)` 是一条矩形 + 两个方向的反向索引 |
+| 区间依赖作为一等节点 | `cutoff/range_index.mbt`、[ADR-0001](adr/0001-range-dependencies-as-rectangles.md) | `SUM(A1:A1000)` 是一条矩形 + 两个方向的反向索引 |
 | 摘除矩形按格子计费 | [ADR-0012](adr/0012-2d-interval-tree-and-direct-deletion.md) | 0.3.2 墓碑 + 压缩把 287 µs 降到 8.3 µs；0.3.32 改为直接删除 + 槽位复用，去掉墓碑/压缩 |
-| early cutoff + 逐格 reason | `engine.mbt` 的 `TraceWhy`、页面传播子图 | 报告 `visited / recomputed / skipped / changed`，每格带 why |
-| 公式语言 44 个函数 | `cutoff/functions.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 从 26 个加到 42 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER、CHOOSE/FIND/SUBSTITUTE/SQRT，每一个都进对拍语料；0.3.48 再加 `INDEX` / `MATCH` 与第 8 类错误 `#N/A`（MATCH 的未找到） |
+| early cutoff + 逐格 reason | `cutoff/engine.mbt` 的 `TraceWhy`、页面传播子图 | 报告 `visited / recomputed / skipped / changed`，每格带 why |
+| 公式语言 44 个函数 | `cutoff/functions.mbt`、`criteria.mbt`、`functions_wbtest.mbt`、`more_wbtest.mbt` | 从 26 个加到 42 个：SUMIFS/COUNTIFS/AVERAGEIF、ISERROR/ISBLANK/ISNUMBER/ISTEXT、MEDIAN、ROUNDUP/ROUNDDOWN/TRUNC、POWER、CHOOSE/FIND/SUBSTITUTE/SQRT，每一个都进对拍语料；0.3.48 再加 `INDEX` / `MATCH` 与第 8 类错误 `#N/A`（MATCH 的未找到） |
 | CSV 的 BOM 与裸 CR | `cutoff/csv.mbt`、`csv_wbtest.mbt` | Excel 导出的文件与老 Mac 换行不再被静默吃掉 |
 | 与朴素实现逐格对拍 | `cutoff/oracle.mbt`、`diff_wbtest.mbt` | 语料现在也会生成 SUMIF 与 LEFT，覆盖新函数的依赖边 |
 | `moon bench` 41 个场景 | `cutoff/bench_engine_wbtest.mbt` | 不需要 Node 就能复现性能数字，CI 每次跑 |
 | 增量渲染 | `webui/view.mbt`、`scripts/ui-smoke.mjs` | 10 万格改一格只写 1 个节点（之前 3000 个） |
-| 粘贴与拖拽填充 | `webui/main.mbt` 的 `paste_block` / `fill_to`、`cutoff/refs.mbt` 的 `shift_formula` | 一块粘贴或一次填充 = 一次扫描、一条撤销记录；公式的相对引用随位移平移 |
-| 公式求值过程 | `cutoff/explain.mbt`、`webui/view.mbt` 的 `steps_html` | 一个公式拆成子表达式 + 每个的值；区间写「（区间）」而不是给它编一个值 |
+| 粘贴与拖拽填充 | `webui/input.mbt` 的 `paste_block` / `fill_to`、`cutoff/refs.mbt` 的 `shift_formula` | 一块粘贴或一次填充 = 一次扫描、一条撤销记录；公式的相对引用随位移平移 |
+| 公式求值过程 | `cutoff/explain.mbt`、`webui/panels.mbt` 的 `steps_html` | 一个公式拆成子表达式 + 每个的值；区间写「（区间）」而不是给它编一个值 |
 | 依赖切片（`--slice`） | `cutoff/slice.mbt`、`cmd/cutoff`、工具栏「依赖切片」按钮 | 把一格的依赖闭包导成排序的 `cell,text` CSV：一个能拿去复核的子工作簿，而不是整张表 |
 | 静态体检（`--lint`） | `cutoff/lint.mbt` | 四条带规则标签的静态规则：`fill-break`（默认 block 模式要求上方 ≥2 行同形）、`off-sheet`、`name-shadow`、`name-unused`；`--lint-mode=pair` 可切回旧相邻行比较，`--ignore=RULE` 可忽略规则 |
 | 传播报告 | `cutoff/trace_report.mbt`、页面的「传播报告」按钮 | 一次重算的逐格原因导出成 CSV：触发 / 输入变化 / 跳过 / 环，以及值有没有变 |
-| 落地页即演示 | `webui/main.mbt` 的 `boot` | 首次访问直接落在「重算 2 / 跳过 10」上 |
+| 落地页即演示 | `webui/boot.mbt` 的 `boot` | 首次访问直接落在「重算 2 / 跳过 10」上 |
 | 发布到 mooncakes | `docs/publishing.md` | `moon add shine-gengar/cutoff`，发布后用全新目录验证过 |
 | 相邻工作地图 | [comparison.md](comparison.md) | 12 个项目，重叠与差距写在最前面 |
 | 跨引擎对拍的独立页面 | `web/interop.html`，线上 <https://shine-gengar.github.io/cutoff/interop.html> | 评审不必读 Markdown：同一份报告、同一套配色，点开就是 |

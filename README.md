@@ -259,14 +259,21 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
 │   ├── parser.mbt       Pratt 解析
 │   ├── ast.mbt          AST
 │   ├── eval.mbt         求值
+│   ├── functions.mbt    文本、统计与其余函数
+│   ├── criteria.mbt     SUMIF/COUNTIF 判据
 │   ├── refs.mbt         A1 <-> (col, row)
-│   ├── engine.mbt       依赖图、区间索引、DFS、cutoff
+│   ├── engine.mbt       表模型、报告类型、依赖边与访问器
+│   ├── range_index.mbt  两级区间树、槽位与点/交叠查询
+│   ├── install.mbt      解析与单元格安装
+│   ├── propagate.mbt    受影响集合、环标记、DFS 序
+│   ├── sweep.mbt        sweep、编辑/重算入口、SUM(range) 快路径
+│   ├── queries.mbt      前驱/后继、环、find、provenance
 │   ├── oracle.mbt       朴素实现、随机语料
 │   ├── demo.mbt         三个场景
 │   ├── api.mbt          浏览器协议
 │   ├── csv.mbt          CSV 导入导出
 │   └── *_wbtest.mbt     测试
-├── webui/               页面源码：状态、渲染、事件、DOM 绑定（也是 MoonBit）
+├── webui/               页面源码：状态/编辑(main)、动作(actions)、输入(input)、启动(boot)、渲染(view)、面板(panels)、DOM 绑定
 ├── web/                 页面产物：index.html、interop.html、disagreements.html、judge.html、xlsx-check.html、style.css、vendor/*.mjs
 ├── examples/            最小可运行示例（recalc）与 Node 消费者（node）
 ├── cmd/cutoff/          命令行：读 NAME=TEXT，打印同样的报告

@@ -258,14 +258,21 @@ repository root
 │   ├── parser.mbt       Pratt parser
 │   ├── ast.mbt          AST
 │   ├── eval.mbt         evaluation
+│   ├── functions.mbt    text, aggregates and other functions
+│   ├── criteria.mbt     SUMIF/COUNTIF criteria
 │   ├── refs.mbt         A1 <-> (col, row)
-│   ├── engine.mbt       dependency graph, range index, DFS, cutoff
+│   ├── engine.mbt       sheet model, report types, dependency edges, accessors
+│   ├── range_index.mbt  two-level interval tree, slots, point/overlap queries
+│   ├── install.mbt      parsing and cell installation
+│   ├── propagate.mbt    affected set, cycle marking, DFS order
+│   ├── sweep.mbt        sweep, edit/recompute entry points, SUM(range) fast path
+│   ├── queries.mbt      precedents/dependents, cycles, find, provenance
 │   ├── oracle.mbt       naive implementation, random corpus
 │   ├── demo.mbt         three scenarios
 │   ├── api.mbt          browser protocol
 │   ├── csv.mbt          CSV import/export
 │   └── *_wbtest.mbt     tests
-├── webui/               page source: state, rendering, events, DOM bindings (also MoonBit)
+├── webui/               page source: state/editing (main), actions, input, boot, rendering (view), panels, DOM bindings
 ├── web/                 page artifacts: index.html, interop.html, disagreements.html, judge.html, xlsx-check.html, style.css, vendor/*.mjs
 ├── examples/            minimal runnable example (recalc) and Node consumer (node)
 ├── cmd/cutoff/          CLI: read NAME=TEXT, print the same report

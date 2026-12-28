@@ -61,17 +61,23 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `cutoff/engine.mbt` | 表结构、边与索引、一次编辑的完整流程、报告 |
+| `cutoff/engine.mbt` | 表模型、报告类型、依赖边与读写访问器 |
+| `cutoff/range_index.mbt` | 两级区间树、槽位管理、点/交叠查询 |
+| `cutoff/install.mbt` | 单元格解析与安装 |
+| `cutoff/propagate.mbt` | 受影响集合、环标记、DFS 序 |
+| `cutoff/sweep.mbt` | sweep、编辑/重算入口、`SUM(range)` 求值快路径 |
+| `cutoff/queries.mbt` | 前驱/后继、矩形交叠、环、搜索与错误溯源 |
 | `cutoff/refs.mbt` | 从 AST 提取依赖（单元格 + 区间） |
 | `cutoff/parser.mbt` / `lexer.mbt` | 递归下降解析、优先级、深度上限 |
 | `cutoff/eval.mbt` | 求值、聚合、比较与 `IF` |
-| `cutoff/functions.mbt` | 文本、条件计数、`PRODUCT`/`MOD`/`IFERROR` |
+| `cutoff/criteria.mbt` | `SUMIF`/`COUNTIF` 条件判据 |
+| `cutoff/functions.mbt` | 文本、统计与其余函数 |
 | `cutoff/value.mbt` | 值类型、错误、比较与格式化 |
 | `cutoff/csv.mbt` | CSV 导入导出（不依赖 DOM，所以留在引擎侧） |
 | `cutoff/oracle.mbt` | 朴素全量实现，只用于对拍 |
 | `cutoff/api.mbt` | 字符串协议（`set` / `bulk` / `full` / `trace` …），给基准脚本和第三方用 |
 | `cutoff/bench_engine_wbtest.mbt` | `moon bench cutoff` 的 40 个场景，不需要 Node |
-| `webui/*.mbt` | 页面：DOM 绑定、渲染、事件、状态 |
+| `webui/*.mbt` | 页面：状态/编辑（`main`）、动作（`actions`）、输入与事件（`input`）、启动（`boot`）、渲染（`view`）、面板（`panels`）与 DOM 绑定 |
 | `examples/recalc/` | 最小可运行示例 |
 | `tools/xlsx-check/` | 独立包 `shine-gengar/xlsx-check`：mbtexcel 读 xlsx → Cutoff 体检/切片/trace 报告（纯前端 / CLI / GitHub Action，不进发布包） |
 | `scripts/*.mjs` | 构建、静态服务、基准、冒烟、GIF 生成 |
