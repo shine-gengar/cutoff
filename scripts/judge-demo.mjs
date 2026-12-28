@@ -191,7 +191,7 @@ try {
   check("judge page is served with its headline", judgeBody.includes("3 分钟怎么验"));
   check(
     "judge page quotes the gated numbers",
-    ["93.6%", "132 个测试", "47 条", "335 KB", "0.3.51"].every((s) => judgeBody.includes(s)),
+    ["93.6%", "132 个测试", "47 条", "343 KB", "0.3.52"].every((s) => judgeBody.includes(s)),
   );
   check(
     "judge page links the English README, demo script and GIF",
@@ -311,10 +311,10 @@ try {
   await sleep(250);
   const interopBody = await evaluate(`document.body.textContent`);
   check(
-    "the interop page carries 93.6%, 5618 and cutoff@0.3.51",
+    "the interop page carries 93.6%, 5618 and cutoff@0.3.52",
     interopBody.includes("93.6%") &&
       interopBody.includes("5618") &&
-      interopBody.includes("cutoff@0.3.51"),
+      interopBody.includes("cutoff@0.3.52"),
   );
   await shot("interop", 2200, "6000 格跨引擎对拍：一致率 93.6%，每一格都归了类");
 

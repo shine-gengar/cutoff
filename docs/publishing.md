@@ -1,6 +1,6 @@
 # 发布到 mooncakes
 
-`shine-gengar/cutoff@0.3.51` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
+`shine-gengar/cutoff@0.3.52` 已经在注册表上。这份文件只记**下一次发布**要做什么，以及上次踩过的地方。
 
 ## 为什么模块叫 `shine-gengar/cutoff`
 
@@ -17,7 +17,9 @@ moon publish
 
 `--dry-run` 不是走个过场：它把 zip 解到一个临时目录、在那里重新 `moon check`，所以能提前发现「本地能编、包里缺文件」。`moon package --list` 可以先看会传哪些文件。
 
-**引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.51`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
+**引擎发布后同步工具 pin**：`tools/xlsx-check` 是独立包 `shine-gengar/xlsx-check`（独立模块），`tools/xlsx-check/moon.mod` 里把 Cutoff pin 在已发布的版本（当前 `0.3.52`），`moon add` 的消费者不会拉入它（`.moonignore` 排除 `tools/`）。发布新的 Cutoff 版本后，在 release commit 里把这一行改成刚发布的版本，并在 `tools/xlsx-check` 里重跑 `moon update && moon test --target js`；发布前不要把它改成尚未上架的新版本，否则 `template-check` CI job 会解析不到依赖。
+
+**`shine-gengar/cutoff@0.3.52` 已发布（2026-12）**：安全审计加固（64 MB 输入上限、262144 存储格上限、JSON/Markdown/HTML 转义、导出文件名与本地服务加固、CI 供应链收紧）与 5 处验收反馈修复（lint fill-break 默认 block 模式、规则标签与 `--ignore`、`--lint-mode=pair`；`set_name` 重名抛 `NameExists` 并新增 `redefine_name`；三份 CSV 默认带表头且表格裁到活跃矩形，新增 `CsvOptions` 与 CLI `--csv` / `--full` / `--no-header`；`RecalcReport` / `ErrKind` / xlsx-check `Issue` 补 `Show`；`letters_of_col` 返回 `String?`）；测试 131 → 133（132 默认 + 1 nightly）；`version()` / `moon.mod` 0.3.52，bundle 重打（source hash `f38727bbc1379bc2`）；发布包 81 个文件，压缩 343 KB / 解压 890 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
 
 **`shine-gengar/cutoff@0.3.51` 已发布（2026-12）**：文档与验收收尾——README / README.en 补 `moonc ≥ 1.0.0-rc3` 门槛与 rc3 实测；`docs/adoption.md` 增 rc3 复核（rc2 保留为历史记录）；`docs/validation.md` 两处 127 → 131；`moon.mod` / `version()` 0.3.51，bundle 重打（source hash `e4320107211dc32b`）；发布包 81 个文件，压缩 335 KB / 解压 865 KB，`moon publish` 200 OK，解包后 `moon check` 通过。
 
@@ -35,6 +37,8 @@ moon publish
 
 **独立模块 `shine-gengar/xlsx-check@0.1.5` 已发布（2026-12）**：评审 API 与单文件 Release CLI——`CheckOptions::default()` + `with_edits` / `with_slices` / `with_all_sheets` 等 builder、`check_issues(...) -> Array[Issue]`、`Status` 枚举、单文件 `xlsx-check.mjs` 资产（GitHub Release `xlsx-check-v0.1.5`，顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `8caa803f3108eaf37ca39952a9569790c04dc17464f3b9c1d9634eda367e7c0c`，`releases/latest/download/xlsx-check.mjs` 下载字节一致并实测 budget 退出 0 / sample 退出 1 / multisheet `--all-sheets` 退出 0）、`docs/adoption.md` 互动记录；依赖 `shine-gengar/cutoff@0.3.50`，bundle 重打（source hash `968c28c141343ced`）。同样从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 71 KB / 解压 186 KB），解包后 `moon check` 通过。
 
+**独立模块 `shine-gengar/xlsx-check@0.1.8` 已发布（2026-12）**：同步 Cutoff 依赖 pin 到 `0.3.52`，并同步 0.3.52 的体检与导出约定（lint block/pair 模式、`LintOptions` / `check_bytes_with_lint` / `check_issues_with_lint`、规则标签与 `--lint-mode` / `--ignore`、`lint.csv` 增 `rule` 列、slice CSV 增 `cell,text` 表头、`Issue` / `IssueKind` `Show`、`sample.xlsx` 默认 6 项问题）；`moon.mod` / `package.json` 0.1.8，browser bundle 重打（source hash `8f21af9b48d7c8c0`），单文件资产 GitHub Release `xlsx-check-v0.1.8`（顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `8b77841b7eb09bc6c247518093e85da7b76f24edfa5fd6e4b72ff245893d5e27`，4.23 MB）；从仓库外副本发布：`moon publish --dry-run` 返回 202、`moon publish` 200 OK，包内 29 个文件（压缩 76 KB / 解压 202 KB），解包后 `moon check` 通过。
+
 **独立模块 `shine-gengar/xlsx-check@0.1.7` 已发布（2026-12）**：同步 Cutoff 依赖 pin 到 `0.3.51`；`moon.mod` / `package.json` 0.1.7，browser bundle 重打（source hash `364a02ad47a48a5e`），单文件资产 GitHub Release `xlsx-check-v0.1.7`（顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `d4e43625ba2f5cd86937a65e2851eaff2aea08956f57a72affb14b6148f19d14`）；从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 72 KB / 解压 187 KB），解包后 `moon check` 通过。
 
 **独立模块 `shine-gengar/xlsx-check@0.1.6` 已发布（2026-12）**：修复非 `--soft` 报告自称 `--soft`——JS 桥接 `xlsx_check(..., soft)` 补 `soft` 参数并透传（`bin`/单文件传真实标志，浏览器页面没有退出码、固定传 `false`），新增白盒 / CI / 浏览器 smoke 断言；单文件资产 GitHub Release `xlsx-check-v0.1.6`（顶部注释内嵌完整 `NOTICE` 与 `LICENSE`，sha256 `14f557095404e883c63678cf0fea75a3607af698d6036a973e9bb152553bee0c`）；依赖 `shine-gengar/cutoff@0.3.50`，bundle 重打（source hash `08ecc6b7095e1e7e`）。从仓库外副本发布：`--dry-run` 返回 202、正式发布 200 OK，包内 29 个文件（压缩 72 KB / 解压 187 KB），解包后 `moon check` 通过。
@@ -49,7 +53,7 @@ moon publish
 
 ## 包里有什么
 
-`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.51 的包 335 KB（压缩后，解压 865 KB，81 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
+`.moonignore` 排掉了 `web/`、`webui/`、`scripts/`、截图和 CI 配置，所以发布出去的是引擎、命令行、示例、设计文档和测试——0.3.52 的包 343 KB（压缩后，解压 890 KB，81 个文件）。`webui` 不在包里是故意的：它是仓库自己的验证台，消费方不需要，也不该被 `extern "js"` 绑住后端。
 
 ## 消费方验证：每一条都从空目录开始
 
@@ -59,7 +63,7 @@ moon publish
 mkdir -p "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
 cp consumer/{main.mbt.in,moon.pkg.in,moon.mod.in} .   # 换成 main.mbt / moon.pkg / moon.mod
 moon add shine-gengar/cutoff
-moon run --target wasm-gc .        # consumer ok · cutoff 0.3.51
+moon run --target wasm-gc .        # consumer ok · cutoff 0.3.52
 ```
 
 CI 的机器上 registry 索引已经在了；**别人第一次跑不会这么快**。一位外部使用者删掉缓存后量了六次：**29–448 秒**（取决于到 GitHub 的链路），`moon run --target wasm-gc .` 4 秒——而且那几分钟里 `moon add` 一行输出都没有，只在结束时空降两行。README 的「作为库使用」那句因此加了提醒，见 [`docs/adoption.md`](adoption.md)。

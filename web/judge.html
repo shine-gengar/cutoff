@@ -6,7 +6,7 @@
     <title>Cutoff · 评委验收捷径</title>
     <meta
       name="description"
-      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，132 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.51 发布包 335 KB。"
+      content="Cutoff 3 分钟评委验收页：改一格之后重算了哪些、跳过了哪些、为什么停；10 万格只重算 7 格，6000 格跨引擎对拍 93.6%，132 个测试 / 70 项浏览器断言 / 47 条抓错记录，0.3.52 发布包 343 KB。"
     />
     <meta name="theme-color" content="#0b0f17" />
     <meta name="color-scheme" content="dark" />
@@ -313,7 +313,7 @@
         </div>
       </div>
       <div class="badges">
-        <span class="badge">v0.3.51</span>
+        <span class="badge">v0.3.52</span>
         <span class="badge">3 分钟验收</span>
         <a class="badge ghost" href="./">← 回到验证台</a>
       </div>
@@ -359,9 +359,9 @@
           <span class="sub">另有 1 条 nightly 50,000 序列收敛测试（<code>--include-skipped</code>，共 133）、70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
         </div>
         <div class="metric">
-          <span class="big">335 KB</span>
-          <span class="label">0.3.51 已发布包</span>
-          <span class="sub">解压 865 KB / 81 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
+          <span class="big">343 KB</span>
+          <span class="label">0.3.52 已发布包</span>
+          <span class="sub">解压 890 KB / 81 个文件 / 0 第三方依赖；空目录 <code>moon add</code> 每次 CI 都验证。</span>
         </div>
       </div>
 
@@ -404,7 +404,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <p class="note">
             作为库使用：<code>moon add shine-gengar/cutoff</code>，在 <code>moon.pkg</code> 写
             <code>import { "shine-gengar/cutoff/cutoff" @cutoff }</code>（发布包文档：
-            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.51）。
+            <a href="https://mooncakes.io/docs/shine-gengar/cutoff">mooncakes.io/docs/shine-gengar/cutoff</a>，当前 0.3.52）。
             最小示例之外，还有 <code>moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41 --trace</code> 与独立的
             <code>curl -fsSLO https://github.com/shine-gengar/cutoff/releases/latest/download/xlsx-check.mjs &amp;&amp; node xlsx-check.mjs 模板.xlsx</code>（单文件 Node CLI，无需 clone/MoonBit 工具链）以及
             <a href="https://github.com/shine-gengar/cutoff/tree/main/tools/xlsx-check">xlsx 模板体检工具</a>。
@@ -456,7 +456,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
           <tr>
             <td>能运行 / 完成度</td>
             <td>
-              已发布 <code>shine-gengar/cutoff@0.3.51</code>（335 KB / 解压 865 KB / 81 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
+              已发布 <code>shine-gengar/cutoff@0.3.52</code>（343 KB / 解压 890 KB / 81 文件 / 0 第三方依赖）；空目录 <code>moon add</code> 的 consumer 每次 CI 验证；
               一份内核同时编 wasm-gc 与 JS；页面、控制台、命令行、示例全部 MoonBit；另有线上验证台、Node 示例与
               <code>tools/xlsx-check</code> GitHub Action。
             </td>
@@ -497,7 +497,7 @@ node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言
       <div class="honest">
         <ul>
           <li><strong>不是完整 Excel</strong>：44 个函数、8 类错误、<code>A1:B3</code> 区间、无数组公式/没有 498 个函数；这是为了把「增量调度」讲清楚而主动收紧的子集。</li>
-          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；它是独立包 <code>shine-gengar/xlsx-check@0.1.7</code>（mbtexcel 读 xlsx → Cutoff 体检/切片/trace，支持多工作表、跨表引用与 <code>INDEX</code>/<code>MATCH</code>，纯前端 / CLI / GitHub Action），压缩 72 KB / 解压 187 KB / 29 个文件（<code>core</code> + <code>fixtures</code> + README + <code>examples</code> + <code>webui</code>；Node 一行 CLI 的 Release 单文件 <code>xlsx-check.mjs</code> 无需 clone，仓库内 <code>bin/</code> 需 clone 仓库；库 API 有 <code>CheckOptions::default()</code>、<code>check_issues</code> 与 <code>Status</code> 枚举），<code>core</code> 库支持 native / js / wasm（CI 每轮检查；wasm-gc 缺 <code>mbtexcel</code> 上游声明），不进发布包依赖图；<a href="./xlsx-check.html">纯前端网页版</a>可以直接拖入模板。</li>
+          <li><strong>xlsx 不在内核里</strong>：内核不做 xlsx I/O；它是独立包 <code>shine-gengar/xlsx-check@0.1.8</code>（mbtexcel 读 xlsx → Cutoff 体检/切片/trace，支持多工作表、跨表引用与 <code>INDEX</code>/<code>MATCH</code>，纯前端 / CLI / GitHub Action），压缩 76 KB / 解压 202 KB / 29 个文件（<code>core</code> + <code>fixtures</code> + README + <code>examples</code> + <code>webui</code>；Node 一行 CLI 的 Release 单文件 <code>xlsx-check.mjs</code> 无需 clone，仓库内 <code>bin/</code> 需 clone 仓库；库 API 有 <code>CheckOptions::default()</code>、<code>check_issues</code> 与 <code>Status</code> 枚举），<code>core</code> 库支持 native / js / wasm（CI 每轮检查；wasm-gc 缺 <code>mbtexcel</code> 上游声明），不进发布包依赖图；<a href="./xlsx-check.html">纯前端网页版</a>可以直接拖入模板。</li>
           <li><strong>外部人类采用仍为 0</strong>：仓库里如实记录，没有把它包装成「有人用了」；另有 1 次外部维护者互动（<code>t-ujiie-g/yxl#142</code>，明确未采用）与四轮外部评审反馈，见 <a href="https://github.com/shine-gengar/cutoff/blob/main/docs/adoption.md">docs/adoption.md</a>；空目录 consumer 验证的是「拿到手能不能跑」的那一半。</li>
           <li><strong>性能只在这份语料/形状上成立</strong>：改动的影响面等于全表时，增量反而比全量慢（同样写在 <code>docs/performance.md</code> 与 ADR-0008 里）。</li>
         </ul>

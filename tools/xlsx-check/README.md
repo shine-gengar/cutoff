@@ -10,10 +10,10 @@ English one-liner: a standalone MoonBit xlsx template checker — mbtexcel reads
 - **MoonBit CLI**：`cd tools/xlsx-check && moon run --target js . -- 模板.xlsx`
 - **Node 一行 CLI（Release 单文件，不需要 MoonBit 工具链、也不需要 clone）**：`curl -fsSLO https://github.com/shine-gengar/cutoff/releases/latest/download/xlsx-check.mjs && node xlsx-check.mjs 模板.xlsx`
 - **仓库内 Node CLI（需 clone 仓库）**：`node bin/xlsx-check.mjs 模板.xlsx [选项]`（复用 `web/vendor/xlsx-check.mjs`）
-- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.7`，独立模块）
+- **mooncakes 包**：<https://mooncakes.io/docs/shine-gengar/xlsx-check>（`shine-gengar/xlsx-check@0.1.8`，独立模块）
 - **GitHub Action**：`uses: shine-gengar/cutoff/tools/xlsx-check@main`
 
-它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.51`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
+它**不进入**已发布的 `shine-gengar/cutoff` 引擎包：它有独立的 `moon.mod`，依赖 `moonbitlang/mbtexcel@0.4.1` 与已发布的 Cutoff（当前 pin `0.3.52`），根目录 `.moonignore` 排除了 `tools/`，所以 `moon add shine-gengar/cutoff` 的消费者不会多拉 xlsx 依赖。引擎内核仍然不做 xlsx I/O。
 
 ## 什么时候用它
 
@@ -304,9 +304,9 @@ moon test --target js -p shine-gengar/xlsx-check/core
 rm moon.work
 ```
 
-- 测试 11 条：`core/xlsx_check_wbtest.mbt` 9 条（Excel 方言归一化/移位、从 xlsx 字节载入单元格/名称、完整分析/lint 修正/错误归因/trace/切片/CSV/JSON、共享公式与数组公式、跨表引用与不存在工作表诊断、多工作表跨表/名称/跨表环、真实预算模板、多工作表 fixture、`CheckOptions::default()`/builders/`Status`/`check_issues`/soft 报告文案）与 `main_wbtest.mbt` 2 条（CLI 参数与 Windows 风格 `--out` 路径写出）。浏览器端另有 `scripts/xlsx-check-smoke.mjs`（14 条：预算通过、样例 6 项、多工作表 `--all-sheets` 3 表、文件输入、430px）。`core` 库另在 CI 做 `moon check --target native ./core` 与 `moon check --target wasm ./core`。
+- 测试 11 条：`core/xlsx_check_wbtest.mbt` 9 条（Excel 方言归一化/移位、从 xlsx 字节载入单元格/名称、完整分析/lint 修正/错误归因/trace/切片/CSV/JSON、共享公式与数组公式、跨表引用与不存在工作表诊断、多工作表跨表/名称/跨表环、真实预算模板、多工作表 fixture、`CheckOptions::default()`/builders/`Status`/`check_issues`/soft 报告文案、`LintOptions`/lint block/pair 模式/`--ignore` rule 与 `Issue` / `IssueKind` 的 `Show`）与 `main_wbtest.mbt` 2 条（CLI 参数与 Windows 风格 `--out` 路径写出）。浏览器端另有 `scripts/xlsx-check-smoke.mjs`（14 条：预算通过、样例 6 项、多工作表 `--all-sheets` 3 表、文件输入、430px）。`core` 库另在 CI 做 `moon check --target native ./core` 与 `moon check --target wasm ./core`。
 - 可编译示例 [`examples/consumer/`](examples/consumer/) 与 README 的三份文件相同：CI 用 `moon run --target js examples/consumer -- fixtures/budget-template.xlsx`（退出 0）与 `fixtures/sample.xlsx`（退出 1）实测；`bin/xlsx-check.mjs` 与单文件 `_build/xlsx-check.mjs` 在 CI 的 Ubuntu job 都实测（样例退出 1、预算退出 0、`--all-sheets` 3 表）。
 - Fixtures：`clean.xlsx`（干净最小模板，退出 0）、`budget-template.xlsx`（真实风格预算模板，退出 0）、`multisheet-template.xlsx`（3 个表、跨表引用、命名区间与 INDEX/MATCH，退出 0）、`sample.xlsx`（故意包含 lint/错误/环/解析错误/文本布尔字面量，默认 block 模式下 6 项问题、退出 1；`--lint-mode=pair` 时恢复 9 项问题）。fixture 由 `mbtexcel` / openpyxl 生成，仓库里直接读取，不需要运行生成脚本。
 - CI：`template-check`（Ubuntu：fmt/check/测试/`core` 的 native 与 wasm 检查/CLI fixtures/真实模板/多工作表/本地引擎 workspace 测试/示例包运行（预算 0、样例 1）/Node 一行 CLI/复合 Action 实测/浏览器 bundle 校验与冒烟）与 `template-check-windows`（Windows：测试 + Windows 路径 CLI 输出 + Node 一行 CLI）。
-- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.51`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
-- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`（0.1.0、0.1.1、0.1.2、0.1.3、0.1.4、0.1.5、0.1.6 与 0.1.7 均按此发布，Server status 200 OK；0.1.6 包内 29 个文件（压缩 72 KB / 解压 187 KB），0.1.7 包内 29 个文件（压缩 72 KB / 解压 187 KB，bundle source hash `364a02ad47a48a5e`，依赖 `shine-gengar/cutoff@0.3.51`），均含 `examples/consumer/`，解包后 `moon check` 通过；Node CLI 的 `bin/` 与 `web/` 不在包里，仓库内副本需 clone 仓库，Release 单文件 `xlsx-check.mjs` 不需要）。
+- `moon.mod` 里的 Cutoff 版本是发布版 pin（当前 `0.3.52`）；引擎发布新版本后把这一行同步改掉即可，工具只使用 Cutoff 的公开 API（发布流程见 `docs/publishing.md`）。
+- 根目录 `.moonignore` 为引擎发布排除了 `tools/`，嵌套模块打包会继承父目录忽略规则——在仓库内直接 `moon publish` 会打出空包；把 `tools/xlsx-check` 复制到仓库外干净目录（含 `.mooncakes` 或先 `moon update`）再 `moon publish --dry-run` / `moon publish`（0.1.0、0.1.1、0.1.2、0.1.3、0.1.4、0.1.5、0.1.6、0.1.7 与 0.1.8 均按此发布，Server status 200 OK；0.1.6 包内 29 个文件（压缩 72 KB / 解压 187 KB），0.1.7 包内 29 个文件（压缩 72 KB / 解压 187 KB，bundle source hash `364a02ad47a48a5e`，依赖 `shine-gengar/cutoff@0.3.51`），0.1.8 包内 29 个文件（压缩 76 KB / 解压 202 KB，bundle source hash `8f21af9b48d7c8c0`，依赖 `shine-gengar/cutoff@0.3.52`），均含 `examples/consumer/`，解包后 `moon check` 通过；Node CLI 的 `bin/` 与 `web/` 不在包里，仓库内副本需 clone 仓库，Release 单文件 `xlsx-check.mjs` 不需要）。
