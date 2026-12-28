@@ -354,9 +354,9 @@
           <span class="sub">与 <code>buguoshixc/mooncalc</code> 对拍 5618 / 6000 一致；382 格分歧逐行可筛、每类配最小复现。</span>
         </div>
         <div class="metric">
-          <span class="big">130 测试</span>
+          <span class="big">132 测试</span>
           <span class="label">wasm-gc + JS 双后端</span>
-          <span class="sub">另有 1 条 nightly 50,000 序列收敛测试（<code>--include-skipped</code>，共 131）、70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
+          <span class="sub">另有 1 条 nightly 50,000 序列收敛测试（<code>--include-skipped</code>，共 133）、70 项真实浏览器断言、47 条「检查实际抓到过什么」、10 万轮差分 oracle 与 10 万条 fuzz。</span>
         </div>
         <div class="metric">
           <span class="big">335 KB</span>
@@ -397,7 +397,7 @@
           <h3><span class="tag">B</span>60 秒：跑源码 / 发布包 / 演示脚本</h3>
           <pre><code>git clone https://github.com/shine-gengar/cutoff &amp;&amp; cd cutoff
 moon run --target wasm-gc examples/recalc   # 最小可运行示例：重算/跳过计数 + 命名区间 + 求值过程
-moon test --target wasm-gc cutoff           # 130/130（JS 后端另跑 moon test --target js cutoff；--include-skipped 共 131）
+moon test --target wasm-gc cutoff           # 132/132（JS 后端另跑 moon test --target js cutoff；--include-skipped 共 133）
 node scripts/bench.mjs --check              # 5 组计数门禁，打印 GATE: ok
 node scripts/judge-demo.mjs                 # 真实页面 60 秒演示：断言 + 生成 web/judge-demo.gif
 </code></pre>
