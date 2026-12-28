@@ -38,6 +38,8 @@ fn find_cell_result(a : Analysis, col : Int32, row : Int32) -> CellResult? {
 ///|
 test "normalize Excel dialect strips anchors and preserves strings/functions" {
   assert_eq(normalize_excel_formula("=sum($a$1:$B$2)"), "=sum(A1:B2)")
+  assert_eq(md_cell("a|b`c\nd"), "a\\|b\u{FF40}c d")
+  assert_eq(json_escape("a\u{1}b\"c"), "a\\u0001b\\\"c")
   assert_eq(normalize_excel_formula("=$a$1+$B2+C$3+$D$4"), "=A1+B2+C3+D4")
   assert_eq(normalize_excel_formula("=\"$A$1\""), "=\"$A$1\"")
   assert_eq(normalize_excel_formula("=LOG10($B$1)"), "=LOG10(B1)")
@@ -412,6 +414,14 @@ test "multi-sheet fixture passes with cross-sheet INDEX/MATCH values" {
 
 ///|
 test "CheckOptions default/builders, Status enum and check_issues" {
+  reject_oversized_len(MAX_XLSX_BYTES)
+  let too_big = try {
+    reject_oversized_len(MAX_XLSX_BYTES + 1)
+    false
+  } catch {
+    Failure(_) => true
+  }
+  assert_true(too_big)
   let base = CheckOptions::default()
   assert_eq(base.sheet, None)
   assert_false(base.all_sheets)

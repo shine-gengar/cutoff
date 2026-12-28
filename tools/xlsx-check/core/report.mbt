@@ -1,6 +1,44 @@
 // Markdown report, CSV exports, JSON summary, and output directory writing.
 
 ///|
+/// Wraps `content` in a fenced code block whose fence is longer than any
+/// backtick run inside it, so cell text or CSV fields cannot close the fence
+/// early and turn the rest of the report into Markdown.
+fn write_code_block(
+  sb : StringBuilder,
+  lang : String,
+  content : String,
+) -> Unit {
+  let mut run = 0
+  let mut longest = 0
+  for c in content {
+    if c == '`' {
+      run = run + 1
+      if run > longest {
+        longest = run
+      }
+    } else {
+      run = 0
+    }
+  }
+  let n = if longest < 3 { 3 } else { longest + 1 }
+  sb.write_char('\n')
+  for _ in 0..<n {
+    sb.write_char('`')
+  }
+  sb.write_string(lang)
+  sb.write_char('\n')
+  sb.write_string(content)
+  if !content.has_suffix("\n") {
+    sb.write_char('\n')
+  }
+  for _ in 0..<n {
+    sb.write_char('`')
+  }
+  sb.write_char('\n')
+}
+
+///|
 fn issue_count(a : Analysis) -> Int32 {
   let mut n = a.lint.length() + a.errors.length() + a.load.unsupported.length()
   match a.edit {
@@ -44,7 +82,7 @@ fn write_report_lines(
     let others : Array[String] = []
     for name in info.sheet_names {
       if name != info.sheet {
-        others.push(name)
+        others.push(md_cell(name))
       }
     }
     sb.write_string(
@@ -245,7 +283,7 @@ fn write_report_lines(
       }
       sb.write_string("\n")
       if opts.want_trace {
-        sb.write_string("\n```csv\n\{edit.trace.csv}```\n")
+        write_code_block(sb, "csv", edit.trace.csv)
       } else if opts.out_dir is Some(_) {
         sb.write_string(
           "- 逐格 trace 已写入 `trace.csv`（加 `--trace` 也会在本报告展开）\n",
@@ -265,7 +303,7 @@ fn write_report_lines(
           if t.truncated {
             sb.write_string("（触发 512 行上限）")
           }
-          sb.write_string("\n\n```csv\n\{t.csv}```\n")
+          write_code_block(sb, "csv", t.csv)
         }
         None =>
           sb.write_string(
@@ -290,7 +328,7 @@ fn write_report_lines(
       }
       sb.write_string("\n")
       if opts.out_dir is None {
-        sb.write_string("\n```csv\n\{s.csv}```\n")
+        write_code_block(sb, "csv", s.csv)
       }
     }
   }

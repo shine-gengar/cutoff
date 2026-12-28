@@ -43,6 +43,14 @@ runs:
         XLSX_ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
+        # Paths are written to $GITHUB_OUTPUT below; reject CR/LF so a path
+        # cannot inject a second output line.
+        case "$XLSX_INPUT" in
+          *$'\n'*|*$'\r'*) echo "::error::xlsx input path must not contain newlines"; exit 1 ;;
+        esac
+        case "$XLSX_OUT" in
+          *$'\n'*|*$'\r'*) echo "::error::xlsx out path must not contain newlines"; exit 1 ;;
+        esac
         workdir="$GITHUB_WORKSPACE"
         resolve_ws() {
           case "$1" in
@@ -63,5 +71,4 @@ runs:
         cd "$XLSX_ACTION_PATH"
         moon update
         moon run --target js . -- "$input" --out "$out" "${extra[@]}" "${user_args[@]}"
-        echo "report=$out/report.md" >> "$GITHUB_OUTPUT"
-        echo "summary=$out/summary.json" >> "$GITHUB_OUTPUT"
+        printf 'report=%s\nsummary=%s\n' "$out/report.md" "$out/summary.json" >> "$GITHUB_OUTPUT"

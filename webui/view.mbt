@@ -473,7 +473,7 @@ fn names_summary(a : App) -> String {
   }
   let labels : Array[String] = []
   for r in names {
-    labels.push(r.label())
+    labels.push(html_escape(r.label()))
   }
   " · 名称 " + labels.join(" · ")
 }

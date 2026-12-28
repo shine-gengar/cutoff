@@ -6,6 +6,20 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 > **版本说明（2026-12）**：`0.3.17`–`0.3.51` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`、0.3.50 新增 `set_a1` / `value_a1` / `trace_entries` 并让控制台的 `why` 使用 `TraceWhy` 枚举）。自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
+## [Unreleased] - 2026-12
+
+**改了什么**
+
+- **安全与健壮性审计加固（无公开 API 变化）**：引擎 `write_json_string` 与 xlsx-check `json_escape` 转义全部 C0 控制字符（以及 U+2028/U+2029），含控制字符的单元格/工作表名不再破坏 JSON；xlsx-check 报告里的 Markdown 表格/代码围栏做统一转义（反引号、竖线、换行，围栏长度按内容自适应）；引擎 API、xlsx-check 核心三方共用 64 MB 输入上限并在展开公式前拒绝超过 262144 个存储单元格的工作簿；`--out` 写出器拒绝带路径分隔符/盘符冒号的文件名，Node CLI 校验切片单元格坐标；浏览器端 localStorage 恢复限制在引擎 262144 格上限内，名称摘要做 HTML 转义，xlsx 网页对超大文件在读取前报错并清洗下载文件名；`scripts/serve.mjs` 修复畸形 `%` 崩溃、前缀误判导致的目录越界与读取流错误崩溃；复合 Action 拒绝换行注入 `GITHUB_OUTPUT`；工作流补顶层 `permissions: contents: read` 并把第三方 action 固定到提交 SHA，bench-gate 的 SHA 改由环境变量传入；NOTICE 补齐 xlsx-check bundle 内第三方依赖（mbtexcel/ooxml/moonbitlang/x/Milky2018/xml）与三份 bundle 的说明，CI 增加 NOTICE/LICENSE 同步与 mbtexcel 归属检查。bundle 重打（cutoff/ui source hash `f068479aaf8805a1`；xlsx-check source hash `4235fd1a0592e25e`；未发布新版本）。
+
+**为什么**
+
+- 验收前对边界与信任面做一次系统排查：本地服务器与导出文件名、JSON/Markdown 输出、超大/恶意 xlsx、浏览器存储与 DOM、CI 供应链逐个收口，避免把「演示能跑」当成「输入可信」。
+
+**代价 / 边界**
+
+- 公开 API、退出码约定（0/1/2）与报告主体格式不变；新增 64 MB 与 262144 存储格上限、以及超大输入提前失败；改动仅在仓库内，未发布新版本或重传 Release 资产。
+
 ## [0.3.51] - 2026-12-27
 
 **改了什么**

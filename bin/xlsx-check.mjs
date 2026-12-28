@@ -6,7 +6,7 @@
 // built from this file by `scripts/build-xlsx-cli.mjs` and runs standalone.
 // Flags / exit codes mirror tools/xlsx-check: 0 pass, 1 findings, 2 usage/read failure.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { xlsx_check } from "../web/vendor/xlsx-check.mjs";
 
@@ -26,6 +26,9 @@ const USAGE = `用法: node xlsx-check.mjs <模板.xlsx> [选项]
       仓库里的 bin/xlsx-check.mjs 复用 web/vendor/xlsx-check.mjs（需在 clone 的仓库根目录运行）；
       网页/CLI 限定 js 后端（mbtexcel 暂不支持 wasm-gc；core 库支持 native/js/wasm），
       本脚本与网页/CLI 的体检结果一致。`;
+
+const MAX_XLSX_BYTES = 64 * 1024 * 1024;
+const SLICE_CELL_RE = /^[A-Z]{1,4}[0-9]{1,7}$/;
 
 function fail(msg, code = 2) {
   console.error("xlsx-check: " + msg);
@@ -79,6 +82,10 @@ if (allSheets && (sheet || edits.length || slices.length || trace)) {
 
 let bytes;
 try {
+  const info = statSync(input);
+  if (info.size > MAX_XLSX_BYTES) {
+    fail(`xlsx 文件过大：${info.size} 字节（上限 ${MAX_XLSX_BYTES} 字节 / 64 MB）`);
+  }
   bytes = readFileSync(input);
 } catch (e) {
   fail(`读取文件失败：${input}（${e && e.message ? e.message : e}）`);
@@ -113,7 +120,13 @@ if (outDir) {
       "errors.csv": res.errors_csv,
     };
     if (res.trace_csv) files["trace.csv"] = res.trace_csv;
-    for (const s of res.slices || []) files[`slice_${s.cell}.csv`] = s.csv;
+    for (const s of res.slices || []) {
+      const cell = String(s.cell ?? "");
+      if (!SLICE_CELL_RE.test(cell)) {
+        fail(`切片单元格坐标无效：${cell || "?"}`);
+      }
+      files[`slice_${cell}.csv`] = s.csv;
+    }
     for (const [name, content] of Object.entries(files)) {
       writeFileSync(join(outDir, name), content, "utf8");
     }

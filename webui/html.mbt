@@ -182,7 +182,16 @@ pub fn decode_store(text : String) -> Stored? {
     Some(v) => v.to_int()
     None => return None
   }
-  if cols <= 0 || rows <= 0 {
+  if cols <= 0 ||
+    rows <= 0 ||
+    cols > 65535 ||
+    rows > 65535 ||
+    cols.to_double() * rows.to_double() > 262144.0 {
+    return None
+  }
+  // localStorage is still untrusted input: reject absurd line counts before
+  // allocating arrays for them.
+  if lines.length() > 400000 {
     return None
   }
   let cells : Array[(Int32, Int32, String)] = []

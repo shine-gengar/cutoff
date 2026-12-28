@@ -468,6 +468,7 @@ fn load_workbook_bytes(
   requested_sheet : String?,
   source_label~ : String = "<memory>",
 ) -> Prepared raise ToolError {
+  reject_oversized_input(bytes)
   let wb = @mbtexcel.read(bytes) catch {
     e =>
       raise Failure(
@@ -505,11 +506,21 @@ fn load_workbook_bytes(
   let merged_by_sheet : Array[Int32] = []
   let max_cols : Array[Int32] = Array::make(n, 0)
   let max_rows : Array[Int32] = Array::make(n, 0)
+  let mut total_stored = 0
   for si in 0..<n {
     let sheet_name = sheet_names[si]
     let ws = match wb.sheet(sheet_name) {
       Some(value) => value
       None => raise Failure("打开工作表失败：\{sheet_name}")
+    }
+    // Stored cell records are bounded by the same 262144-cell ceiling as the
+    // merged Cutoff sheet; rejecting the count before iterating keeps a huge
+    // (or zip-bombed) workbook from materialising cells that can never fit.
+    total_stored = total_stored + ws.stored_cell_count()
+    if total_stored > 262144 {
+      raise Failure(
+        "工作簿存储的单元格超过 Cutoff 引擎上限（262144），在读取公式前已停止：\{source_label}",
+      )
     }
     let warnings : Array[String] = []
     let unsupported : Array[String] = []

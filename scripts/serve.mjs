@@ -7,7 +7,7 @@
 
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "web");
@@ -24,20 +24,73 @@ const MIME = {
   ".woff2": "font/woff2",
 };
 
+function send_text(res, status, text) {
+  res.writeHead(status, {
+    "content-type": "text/plain; charset=utf-8",
+    "cache-control": "no-store",
+  });
+  res.end(text);
+}
+
 const server = createServer((req, res) => {
-  const url = decodeURIComponent((req.url || "/").split("?")[0]);
-  const rel = normalize(url === "/" ? "/index.html" : url).replace(/^([/\\])+/, "");
-  const file = join(root, rel);
-  if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
-    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
-    res.end("404");
+  const method = req.method || "GET";
+  if (method !== "GET" && method !== "HEAD") {
+    res.writeHead(405, {
+      allow: "GET, HEAD",
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "no-store",
+    });
+    res.end("405");
+    return;
+  }
+  let decoded;
+  try {
+    decoded = decodeURIComponent((req.url || "/").split("?")[0]);
+  } catch {
+    send_text(res, 400, "400");
+    return;
+  }
+  if (decoded.includes("\0")) {
+    send_text(res, 400, "400");
+    return;
+  }
+  // Resolve the URL under web/ and check the relative path instead of a
+  // string prefix: `../secret` and a sibling `web2/` both escape a prefix test.
+  const rel = decoded.replace(/^[/\\]+/, "");
+  const file = join(root, rel === "" ? "index.html" : rel);
+  const inside = relative(root, file);
+  if (inside.startsWith("..") || isAbsolute(inside)) {
+    send_text(res, 404, "404");
+    return;
+  }
+  let stat;
+  try {
+    stat = statSync(file);
+  } catch {
+    send_text(res, 404, "404");
+    return;
+  }
+  if (!stat.isFile()) {
+    send_text(res, 404, "404");
     return;
   }
   res.writeHead(200, {
     "content-type": MIME[extname(file).toLowerCase()] || "application/octet-stream",
+    "content-length": stat.size,
     "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
   });
-  createReadStream(file).pipe(res);
+  if (method === "HEAD") {
+    res.end();
+    return;
+  }
+  const stream = createReadStream(file);
+  stream.on("error", () => {
+    // A late read error cannot be turned into a 500 once headers are sent;
+    // cut the connection instead of leaving a truncated body looking complete.
+    res.destroy();
+  });
+  stream.pipe(res);
 });
 
 server.listen(port, "127.0.0.1", () => {

@@ -225,6 +225,26 @@ fn parse_edit_arg(spec : String) -> Edit raise ToolError {
 }
 
 ///|
+/// Hard cap on an in-memory workbook. Every consumer (CLI, browser page,
+/// single-file Node CLI) shares this check so a huge file is rejected before
+/// the zip/xml reader allocates memory for it.
+const MAX_XLSX_BYTES : Int32 = 64 * 1024 * 1024
+
+///|
+fn reject_oversized_len(n : Int32) -> Unit raise ToolError {
+  if n > MAX_XLSX_BYTES {
+    raise Failure(
+      "xlsx 文件过大（\{n} 字节；上限 64 MB = \{MAX_XLSX_BYTES} 字节）",
+    )
+  }
+}
+
+///|
+fn reject_oversized_input(bytes : Bytes) -> Unit raise ToolError {
+  reject_oversized_len(bytes.length())
+}
+
+///|
 /// Check an xlsx workbook held in memory. `file_label` is only the display name
 /// in the report; `edits`/`slices` use the CLI spelling (`A1=150`, `B1==A1*2`,
 /// `D1`).
@@ -233,6 +253,7 @@ pub fn check_bytes(
   file_label : String,
   req : CheckOptions,
 ) -> CheckResult raise ToolError {
+  reject_oversized_input(bytes)
   let edits : Array[Edit] = []
   for spec in req.edits {
     edits.push(parse_edit_arg(spec))
@@ -428,6 +449,7 @@ pub fn check_issues(
   file_label : String,
   req : CheckOptions,
 ) -> Array[Issue] raise ToolError {
+  reject_oversized_input(bytes)
   let edits : Array[Edit] = []
   for spec in req.edits {
     edits.push(parse_edit_arg(spec))

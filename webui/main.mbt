@@ -1520,26 +1520,50 @@ fn start_fps_sample() -> Unit {
   a.fps_gaps = []
   a.fps_start = now_ms()
   a.fps_last = a.fps_start
+  let start = a.fps_start
+  // In a hidden or throttled tab requestAnimationFrame can stop firing
+  // indefinitely, which used to leave fps_on stuck and the heading without a
+  // number forever. A timer settles the sample with the frames seen so far.
+  on_timer(
+    fn() {
+      let cur = app()
+      if cur.fps_on && cur.fps_start == start {
+        finish_fps_sample(cur)
+      }
+    },
+    450.0,
+  )
   sample_fps_frame()
+}
+
+///|
+fn finish_fps_sample(a : App) -> Unit {
+  if !a.fps_on {
+    return
+  }
+  a.fps_on = false
+  let gaps = a.fps_gaps
+  gaps.sort_by((x, y) => if x < y { -1 } else if x > y { 1 } else { 0 })
+  a.scroll_gap_ms = if gaps.length() == 0 {
+    0.0
+  } else {
+    gaps[gaps.length() / 2]
+  }
+  render_status(a)
 }
 
 ///|
 fn sample_fps_frame() -> Unit {
   let a = app()
+  if !a.fps_on {
+    return
+  }
   let now = now_ms()
   a.fps_gaps.push(now - a.fps_last)
   a.fps_last = now
   let elapsed = now - a.fps_start
   if elapsed >= 400.0 {
-    a.fps_on = false
-    let gaps = a.fps_gaps
-    gaps.sort_by((x, y) => if x < y { -1 } else if x > y { 1 } else { 0 })
-    a.scroll_gap_ms = if gaps.length() == 0 {
-      0.0
-    } else {
-      gaps[gaps.length() / 2]
-    }
-    render_status(a)
+    finish_fps_sample(a)
   } else {
     on_frame(sample_fps_frame)
   }

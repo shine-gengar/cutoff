@@ -723,6 +723,7 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
       let currentB64 = null;
       let currentName = "";
       let checkerPromise = null;
+      const MAX_XLSX_BYTES = 64 * 1024 * 1024;
 
       function setStatus(text) {
         el("status").textContent = text;
@@ -864,7 +865,8 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
         el("summary-cards").innerHTML = cards.join("");
         const dl = el("downloads");
         dl.innerHTML = "";
-        const base = (currentName || "workbook").replace(/\.xlsx$/i, "");
+        const rawBase = (currentName || "workbook").replace(/\.xlsx$/i, "");
+        const base = rawBase.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 120) || "workbook";
         addDownload("report.md", `${base}.report.md`, res.report, "text/markdown;charset=utf-8");
         addDownload("summary.json", `${base}.summary.json`, res.summary, "application/json;charset=utf-8");
         addDownload("cells.csv", `${base}.cells.csv`, res.cells_csv, "text/csv;charset=utf-8");
@@ -913,11 +915,28 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
         }
       }
 
+      function rejectOversized(name, size) {
+        currentB64 = null;
+        currentName = "";
+        el("run-check").disabled = true;
+        el("file-note").textContent = `文件过大：${name}（${(size / 1024 / 1024).toFixed(1)} MB）`;
+        setStatus("文件过大");
+        renderResult({
+          ok: false,
+          error: `xlsx 文件过大（${name || "文件"}：${size} 字节；上限 ${MAX_XLSX_BYTES} 字节 / 64 MB）`,
+        });
+      }
+
       function setFile(bytes, name) {
+        if (bytes.length > MAX_XLSX_BYTES) {
+          rejectOversized(name, bytes.length);
+          return false;
+        }
         currentB64 = bytesToBase64(bytes);
         currentName = name;
         el("file-note").textContent = `已选择：${name}（${(bytes.length / 1024).toFixed(1)} KB）`;
         el("run-check").disabled = false;
+        return true;
       }
 
       async function loadFixture(name, options) {
@@ -925,7 +944,7 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
           setStatus(`加载 ${name}…`);
           const res = await fetch(`./xlsx-fixtures/${name}`);
           if (!res.ok) throw new Error("HTTP " + res.status);
-          setFile(new Uint8Array(await res.arrayBuffer()), name);
+          if (!setFile(new Uint8Array(await res.arrayBuffer()), name)) return;
           if (options) {
             el("opt-sheet").value = options.sheet || "";
             el("opt-edit").value = options.edit || "";
@@ -942,8 +961,9 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
       el("file").addEventListener("change", async (ev) => {
         const file = ev.target.files && ev.target.files[0];
         if (!file) return;
+        if (file.size > MAX_XLSX_BYTES) { rejectOversized(file.name, file.size); return; }
         const buf = await file.arrayBuffer();
-        setFile(new Uint8Array(buf), file.name);
+        if (!setFile(new Uint8Array(buf), file.name)) return;
         el("opt-edit").value = "";
         el("opt-slice").value = "";
         el("opt-trace").checked = false;
@@ -961,8 +981,9 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
       drop.addEventListener("drop", async (ev) => {
         const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
         if (!file) return;
+        if (file.size > MAX_XLSX_BYTES) { rejectOversized(file.name, file.size); return; }
         const buf = await file.arrayBuffer();
-        setFile(new Uint8Array(buf), file.name);
+        if (!setFile(new Uint8Array(buf), file.name)) return;
         await runCheck();
       });
 

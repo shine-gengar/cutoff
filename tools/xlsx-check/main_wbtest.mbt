@@ -34,6 +34,10 @@ test "Windows-style output paths normalize and write reports" {
   assert_eq(out_path_steps("D:\\work\\out"), ["D:/work", "D:/work/out"])
   assert_eq(out_path_steps("out\\nested"), ["out", "out/nested"])
   assert_eq(out_path_steps("/tmp/xlsx-out"), ["/tmp", "/tmp/xlsx-out"])
+  assert_true(safe_output_name("report.md"))
+  assert_false(safe_output_name("../escape.txt"))
+  assert_false(safe_output_name("sub/report.md"))
+  assert_false(safe_output_name("C:report.md"))
   let fixture = if @xfs.path_exists("fixtures/sample.xlsx") {
     "fixtures/sample.xlsx"
   } else {

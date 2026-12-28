@@ -70,6 +70,22 @@ fn write_text_file_checked(path : String, content : String) -> String? {
 }
 
 ///|
+/// Output files are written under `--out`; core generates fixed names plus
+/// `slice_<CELL>.csv`, but keep the writer honest about path separators and
+/// Windows drive/ADS colons so a future name cannot escape the directory.
+fn safe_output_name(name : String) -> Bool {
+  if name.length() == 0 || name == "." || name == ".." {
+    return false
+  }
+  for c in name {
+    if c == '/' || c == '\\' || c == ':' || c == '\u{0}' {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn write_result_files(
   out_dir : String,
   files : Array[(String, String)],
@@ -81,6 +97,9 @@ fn write_result_files(
   }
   for item in files {
     let (name, content) = item
+    if !safe_output_name(name) {
+      return Some("拒绝写出不安全的文件名：\{name}")
+    }
     match write_text_file_checked(out + "/" + name, content) {
       Some(err) => return Some(err)
       None => ()

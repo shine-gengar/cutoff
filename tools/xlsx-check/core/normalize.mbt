@@ -317,6 +317,11 @@ fn md_cell(s : String) -> String {
       sb.write_string("\\|")
     } else if c == '\n' || c == '\r' {
       sb.write_char(' ')
+    } else if c == '`' {
+      // A raw backtick would close the surrounding Markdown code span and let
+      // the rest of the cell be parsed as Markdown; use the visually similar
+      // full-width accent instead.
+      sb.write_char('\u{FF40}')
     } else {
       sb.write_char(c)
     }
@@ -338,6 +343,22 @@ fn json_escape(s : String) -> String {
       sb.write_string("\\r")
     } else if c == '\t' {
       sb.write_string("\\t")
+    } else if c == '\u{08}' {
+      sb.write_string("\\b")
+    } else if c == '\u{0C}' {
+      sb.write_string("\\f")
+    } else if c < '\u{20}' {
+      // JSON requires all C0 controls to be escaped. A cell or sheet name
+      // carrying 0x01 would otherwise make summary.json unparseable.
+      let v = c.to_int()
+      let hex = "0123456789abcdef"
+      sb.write_string("\\u00")
+      sb.write_char(ch_at(hex, (v >> 4) & 15))
+      sb.write_char(ch_at(hex, v & 15))
+    } else if c == '\u{2028}' {
+      sb.write_string("\\u2028")
+    } else if c == '\u{2029}' {
+      sb.write_string("\\u2029")
     } else {
       sb.write_char(c)
     }

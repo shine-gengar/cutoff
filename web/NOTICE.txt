@@ -1,23 +1,33 @@
 Cutoff
 Copyright 2026 shine-gengar
 
-This repository ships two compiled JavaScript bundles:
+This repository ships three compiled JavaScript bundles:
 
-    web/vendor/cutoff.mjs    the engine plus its JSON API
-    web/vendor/ui.mjs        the verification console
+    web/vendor/cutoff.mjs      the engine plus its JSON API
+    web/vendor/ui.mjs          the verification console
+    web/vendor/xlsx-check.mjs  the xlsx template checker
 
-Both are produced by the MoonBit compiler from this repository's sources and
-from MoonBit's core library (https://github.com/moonbitlang/core), which is
-licensed under the Apache License, Version 2.0. Those bundles therefore contain
-code developed at the International Digital Economy Academy, and the upstream
-NOTICE below is reproduced verbatim as required by Apache-2.0 section 4(d).
+All three are produced by the MoonBit compiler from this repository's sources
+and from third-party packages licensed under the Apache License, Version 2.0.
+The cutoff and ui bundles include the MoonBit core library
+(https://github.com/moonbitlang/core); the xlsx-check bundle additionally
+includes the MoonBit core library, mbtexcel and ooxml
+(https://github.com/moonbitlang/office.mbt), moonbitlang/x
+(https://github.com/moonbitlang/x), and Milky2018/xml
+(https://github.com/moonbit-community/xml-mbt). Those dependencies ship no
+separate NOTICE file; the Apache-2.0 license text is distributed with this
+repository.
+
+The bundles contain code developed at the International Digital Economy
+Academy, and the upstream NOTICE below is reproduced verbatim as required by
+Apache-2.0 section 4(d).
 
 The upstream notice is unmodified. The bundles carry a pointer to this file in
 their header comment, and a copy is served at /NOTICE.txt by the published site.
 
 The license text itself is distributed with the page as well, as required by
-Apache-2.0 section 4(a): /LICENSE.txt (and /LICENSE) in the published site,
-web/LICENSE and web/LICENSE.txt in the repository, plus LICENSE at the root.
+Apache-2.0 section 4(a): LICENSE at the repository root and web/LICENSE.txt
+(served as /LICENSE.txt by the published site).
 
 -------------------------------------------------------------------------------
 Upstream NOTICE, reproduced verbatim:

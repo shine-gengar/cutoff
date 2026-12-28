@@ -387,7 +387,7 @@ fn write_json_string(sb : StringBuilder, s : String) -> Unit {
   let mut i = 0
   while i < n {
     let u = s[i]
-    if u == '"' || u == '\\' || u == '\n' || u == '\r' || u == '\t' {
+    if u == '"' || u == '\\' || u < ' ' {
       if i > start {
         sb.write_substring(s, start, i - start)
       }
@@ -399,8 +399,16 @@ fn write_json_string(sb : StringBuilder, s : String) -> Unit {
         sb.write_string("\\n")
       } else if u == '\r' {
         sb.write_string("\\r")
-      } else {
+      } else if u == '\t' {
         sb.write_string("\\t")
+      } else {
+        // JSON requires every other C0 control character to be escaped; a raw
+        // 0x01 in a cell's text would otherwise make the whole response invalid.
+        let v = u.to_int()
+        let hex = "0123456789abcdef"
+        sb.write_string("\\u00")
+        sb.write_char(nth_char(hex, (v >> 4) & 15))
+        sb.write_char(nth_char(hex, v & 15))
       }
       start = i + 1
     }
@@ -410,6 +418,19 @@ fn write_json_string(sb : StringBuilder, s : String) -> Unit {
     sb.write_substring(s, start, n - start)
   }
   sb.write_char('"')
+}
+
+///|
+/// One lower-case hex digit, bounds-safe for the `write_json_string` escapes.
+fn nth_char(s : String, i : Int32) -> Char {
+  if i >= 0 && i < s.length() {
+    match s.get_char(i) {
+      Some(c) => c
+      None => '0'
+    }
+  } else {
+    '0'
+  }
 }
 
 ///|
@@ -443,6 +464,9 @@ test "upper and json" {
   let sb2 = StringBuilder()
   write_json_string(sb2, "a\nb")
   assert_eq(sb2.to_string(), "\"a\\nb\"")
+  let sb3 = StringBuilder()
+  write_json_string(sb3, "a\u{1}b\u{1f}c")
+  assert_eq(sb3.to_string(), "\"a\\u0001b\\u001fc\"")
 }
 
 ///|
