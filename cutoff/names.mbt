@@ -27,6 +27,7 @@ pub suberror NameError {
   BadNameChar(String)
   LooksLikeACell(String)
   Reserved(String)
+  NameExists(String)
 }
 
 ///|
@@ -41,6 +42,8 @@ pub fn name_error_msg(e : NameError) -> String {
       "「\{n}」只能由字母、数字、下划线组成，且不能以数字开头"
     LooksLikeACell(n) => "「\{n}」看起来是单元格引用，换一个"
     Reserved(n) => "「\{n}」是保留字"
+    NameExists(n) =>
+      "名称「\{n}」已经存在；先删除，或调用 redefine_name 显式覆盖"
   }
 }
 
@@ -246,9 +249,11 @@ fn reinstall_name_users(sheet : Sheet, key : String) -> RecalcReport {
 }
 
 ///|
-/// Defines `name` over a rectangle, or redefines it. The rectangle is clamped to
-/// the sheet: a name cannot point outside it, and clamping keeps `=SUM(name)`
-/// answering with the cells that exist rather than `#REF!`.
+/// Defines `name` over a rectangle. A name that already exists is refused with
+/// `NameExists` instead of silently moving every formula that mentions it; use
+/// `redefine_name` when moving an existing name is intentional. The rectangle
+/// is clamped to the sheet: a name cannot point outside it, and clamping keeps
+/// `=SUM(name)` answering with the cells that exist rather than `#REF!`.
 pub fn set_name(
   sheet : Sheet,
   name : String,
@@ -257,7 +262,37 @@ pub fn set_name(
   c2 : Int32,
   r2 : Int32,
 ) -> RecalcReport raise NameError {
+  install_name(sheet, name, c1, r1, c2, r2, false)
+}
+
+///|
+/// Explicitly defines or replaces `name` over a rectangle. Unlike `set_name`,
+/// overwriting an existing name is allowed and named as an intentional move.
+pub fn redefine_name(
+  sheet : Sheet,
+  name : String,
+  c1 : Int32,
+  r1 : Int32,
+  c2 : Int32,
+  r2 : Int32,
+) -> RecalcReport raise NameError {
+  install_name(sheet, name, c1, r1, c2, r2, true)
+}
+
+///|
+fn install_name(
+  sheet : Sheet,
+  name : String,
+  c1 : Int32,
+  r1 : Int32,
+  c2 : Int32,
+  r2 : Int32,
+  allow_replace : Bool,
+) -> RecalcReport raise NameError {
   let key = check_name(name)
+  if !allow_replace && sheet.names.contains(key) {
+    raise NameExists(key)
+  }
   let rect = clamp_rect(sheet, c1, r1, c2, r2)
   sheet.names[key] = rect
   reinstall_name_users(sheet, key)

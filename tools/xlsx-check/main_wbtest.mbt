@@ -2,7 +2,7 @@
 test "parse_options collects raw specs and rejects unknown options" {
   let args : Array[String] = [
     "template.xlsx", "--sheet=Sheet2", "--edit", "B1==$A$1*2", "--slice", "$D$1",
-    "--trace", "--soft", "--out", "out-dir",
+    "--trace", "--soft", "--out", "out-dir", "--lint-mode=pair", "--ignore=fill-break,name-unused",
   ]
   let opts = parse_options(args[:])
   assert_eq(opts.input, "template.xlsx")
@@ -18,6 +18,8 @@ test "parse_options collects raw specs and rejects unknown options" {
   assert_true(opts.want_trace)
   assert_true(opts.soft)
   assert_eq(opts.out_dir, Some("out-dir"))
+  assert_eq(opts.lint_mode, "pair")
+  assert_eq(opts.ignored_rules, ["fill-break", "name-unused"])
   let failed = try {
     let bad_args : Array[String] = ["template.xlsx", "--nope"]
     ignore(parse_options(bad_args[:]))

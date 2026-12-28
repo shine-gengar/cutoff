@@ -527,7 +527,7 @@
 
         <div class="sample-buttons">
           <button class="btn" id="run-budget" type="button">运行真实预算模板（通过）</button>
-          <button class="btn" id="run-sample" type="button">运行问题样例（9 项问题）</button>
+          <button class="btn" id="run-sample" type="button">运行问题样例（6 项问题）</button>
           <button class="btn" id="run-multisheet" type="button">运行多工作表样例（3 表 / 跨表 + INDEX·MATCH）</button>
           <span class="note" style="align-self: center">或下载 fixture：
             <a href="./xlsx-fixtures/budget-template.xlsx" download>budget-template.xlsx</a> ·
@@ -573,7 +573,7 @@
         </div>
       </section>
 
-      <h2>案例：真实风格模板 vs 9 项问题样例</h2>
+      <h2>案例：真实风格模板 vs 6 项问题样例</h2>
       <p>
         两个 fixture 都来自真实模板会遇到的特性；「问题样例」是故意做坏的，用来展示体检到底抓什么、重算停在哪：
       </p>
@@ -597,7 +597,7 @@
         </div>
 
         <div class="case fail">
-          <h3><span class="badge-fail">发现问题</span> · sample.xlsx（9 项问题）</h3>
+          <h3><span class="badge-fail">发现问题</span> · sample.xlsx（6 项问题）</h3>
           <p class="note">
             18 个已载入单元格（14 公式 / 4 字面量），2 个工作表；再加一次 what-if 编辑
             <code>A1=150</code>、逐格 trace 与 <code>--slice D1</code>：
@@ -611,10 +611,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td>lint</td><td>B2</td><td>与上一行不再成模式：把 B1 往下拖应得 <code>=A4-A4+5</code></td></tr>
-              <tr><td>lint</td><td>G2</td><td>与上一行不再成模式：把 G1 往下拖应得 <code>=G3+1</code></td></tr>
               <tr><td>lint</td><td>E3</td><td>与上一行不再成模式：把 E2 往下拖应得 <code>=$A$1+B3</code>（<code>$</code> 锚点按 Excel 语义校正）</td></tr>
-              <tr><td>lint</td><td>A4</td><td>与上一行不再成模式：把 A3 往下拖应得 <code>=SUM($A$1:$A$2)</code></td></tr>
               <tr><td>解析错误</td><td>I1</td><td><code>=SUM(</code> → unexpected end of formula</td></tr>
               <tr><td>错误值</td><td>F1</td><td><code>#DIV/0!</code>（<code>=1/0</code>，本格）</td></tr>
               <tr><td>错误值</td><td>G1</td><td><code>#CYCLE!</code>（<code>=G2+1</code>，环 <code>G1 → G2</code>）</td></tr>

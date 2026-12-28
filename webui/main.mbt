@@ -792,24 +792,50 @@ fn handle_file(input : Elem) -> Unit {
 }
 
 ///|
+/// `csv_from_sheet` now starts with the column-letter row (`A,B,C,...`). Detect
+/// that header so a round-tripped export does not import it as cell values;
+/// headerless CSV files still import unchanged.
+fn looks_like_csv_header(row : Array[String]) -> Bool {
+  if row.length() == 0 {
+    return false
+  }
+  for i in 0..<row.length() {
+    let expected = match @engine.letters_of_col(i) {
+      Some(name) => name
+      None => return false
+    }
+    if trim(row[i]) != expected {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn import_text(text : String) -> Unit {
   let a = app()
   let rows = @engine.parse_csv(text)
+  let start_row = if rows.length() > 0 && looks_like_csv_header(rows[0]) {
+    1
+  } else {
+    0
+  }
   let cells : Array[(Int32, Int32, String)] = []
   let mut max_c = 0
   let mut max_r = 0
-  for r in 0..<rows.length() {
+  for r in start_row..<rows.length() {
     for c in 0..<rows[r.to_int()].length() {
       let t = trim(rows[r.to_int()][c])
       if t.length() > 0 && cells.length() < 20000 {
         let cc = if c > 511 { 511 } else { c }
-        let rr = if r > 511 { 511 } else { r }
+        let rr0 = r - start_row
+        let rr = if rr0 > 511 { 511 } else { rr0 }
         cells.push((cc, rr, t))
         if c > max_c {
           max_c = c
         }
-        if r > max_r {
-          max_r = r
+        if rr > max_r {
+          max_r = rr
         }
       }
     }

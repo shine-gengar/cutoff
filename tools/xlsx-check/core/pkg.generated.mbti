@@ -4,7 +4,11 @@ package "shine-gengar/xlsx-check/core"
 // Values
 pub fn check_bytes(Bytes, String, CheckOptions) -> CheckResult raise ToolError
 
+pub fn check_bytes_with_lint(Bytes, String, CheckOptions, LintOptions) -> CheckResult raise ToolError
+
 pub fn check_issues(Bytes, String, CheckOptions) -> Array[Issue] raise ToolError
+
+pub fn check_issues_with_lint(Bytes, String, CheckOptions, LintOptions) -> Array[Issue] raise ToolError
 
 pub fn usage_text() -> String
 
@@ -51,6 +55,7 @@ pub(all) struct Issue {
   cell : String
   message : String
 }
+pub impl Show for Issue
 
 pub enum IssueKind {
   Lint
@@ -60,6 +65,15 @@ pub enum IssueKind {
   EditParse
 }
 pub fn IssueKind::name(Self) -> String
+pub impl Show for IssueKind
+
+pub(all) struct LintOptions {
+  mode : String
+  ignored_rules : Array[String]
+}
+pub fn LintOptions::default() -> Self
+pub fn LintOptions::with_ignore(Self, Array[String]) -> Self
+pub fn LintOptions::with_mode(Self, String) -> Self
 
 pub enum Status {
   Pass

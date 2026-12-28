@@ -74,6 +74,15 @@ pub struct RecalcReport {
 }
 
 ///|
+/// Show prints the counters and trace size directly, so `println(set_name(...))`
+/// and `println(set_cell(...))` work without a hand-written `match`.
+pub impl Show for RecalcReport with fn output(self, logger) {
+  logger.write_string(
+    "RecalcReport{visited=\{self.visited}, recomputed=\{self.recomputed}, skipped=\{self.skipped}, changed=\{self.changed}, cycles=\{self.cycles}, trace_rows=\{self.trace.length()}, parse_msg=\"\{self.parse_msg}\", parse_pos=\{self.parse_pos}, gen=\{self.gen}, full=\{self.full}, trace_on=\{self.trace_on}}",
+  )
+}
+
+///|
 /// A range dependency as one rectangle (`c1,r1`–`c2,r2`) pointing at `target`,
 /// instead of one edge per cell in the range.
 pub struct RangeDep {

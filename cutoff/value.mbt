@@ -16,6 +16,24 @@ pub enum ErrKind {
 }
 
 ///|
+/// Manual Show (derive(Show) is deprecated in favor of Debug; consumers still
+/// print/interpolate errors and `to_num` results).
+pub impl Show for ErrKind with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      EParse => "EParse"
+      ERef => "ERef"
+      ECycle => "ECycle"
+      EDiv0 => "EDiv0"
+      EName => "EName"
+      EType => "EType"
+      EValue => "EValue"
+      ENa => "ENa"
+    },
+  )
+}
+
+///|
 fn err_eq(a : ErrKind, b : ErrKind) -> Bool {
   match (a, b) {
     (EParse, EParse) => true
@@ -240,4 +258,5 @@ test "value_eq and json" {
   assert_eq("\{VNum(2.5)}", "2.5")
   assert_eq("\{VBlank}", "")
   assert_eq("\{VErr(ERef)}", "#REF!")
+  assert_eq("\{EType}", "EType")
 }

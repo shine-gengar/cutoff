@@ -157,10 +157,10 @@ fn write_report_lines(
   if a.lint.length() == 0 {
     sb.write_string("未发现 lint 问题。\n")
   } else {
-    sb.write_string("| 单元格 | 发现 |\n| --- | --- |\n")
+    sb.write_string("| 单元格 | 规则 | 发现 |\n| --- | --- | --- |\n")
     for f in a.lint {
       sb.write_string(
-        "| \{@cutoff.cell_name(f.col, f.row)} | \{md_cell(f.msg)} |\n",
+        "| \{@cutoff.cell_name(f.col, f.row)} | \{f.rule} | \{md_cell(f.msg)} |\n",
       )
     }
   }
@@ -381,12 +381,14 @@ fn render_cells_csv(a : Analysis) -> String {
 
 ///|
 fn render_lint_csv(a : Analysis) -> String {
-  let sb = StringBuilder(capacity=64 + a.lint.length() * 48)
-  sb.write_string("cell,message\n")
+  let sb = StringBuilder(capacity=64 + a.lint.length() * 60)
+  sb.write_string("cell,message,rule\n")
   for f in a.lint {
     sb.write_string(csv_field(@cutoff.cell_name(f.col, f.row)))
     sb.write_char(',')
     sb.write_string(csv_field(f.msg))
+    sb.write_char(',')
+    sb.write_string(csv_field(f.rule))
     sb.write_char('\n')
   }
   sb.to_string()
@@ -508,6 +510,8 @@ pub fn usage_text() -> String {
     #|  --trace            在报告中展开逐格 trace（有 --edit 时总会在 --out 写 trace.csv）
     #|  --out <目录>       写出 report.md、cells.csv、lint.csv、errors.csv、summary.json、
     #|                     trace.csv（有编辑/trace 时）与 slice_<CELL>.csv
+    #|  --lint-mode MODE   lint 填充模式：block（默认，要求上方有 >=2 行同形）或 pair（旧相邻行严格模式）
+    #|  --ignore RULE      忽略某条 lint 规则（fill-break / off-sheet / name-shadow / name-unused，可重复/逗号分隔）
     #|  --soft             体检发现问题时也以 0 退出（默认：有问题 1，用法/读取失败 2）
     #|  -h, --help         显示本帮助
     #|
@@ -661,7 +665,7 @@ fn render_workbook_cells_csv(analyses : Array[Analysis]) -> String {
 ///|
 fn render_workbook_lint_csv(analyses : Array[Analysis]) -> String {
   let sb = StringBuilder(capacity=256)
-  sb.write_string("sheet,cell,message\n")
+  sb.write_string("sheet,cell,message,rule\n")
   for a in analyses {
     let sheet = csv_field(a.load.sheet)
     for f in a.lint {
@@ -670,6 +674,8 @@ fn render_workbook_lint_csv(analyses : Array[Analysis]) -> String {
       sb.write_string(csv_field(@cutoff.cell_name(f.col, f.row)))
       sb.write_char(',')
       sb.write_string(csv_field(f.msg))
+      sb.write_char(',')
+      sb.write_string(csv_field(f.rule))
       sb.write_char('\n')
     }
   }

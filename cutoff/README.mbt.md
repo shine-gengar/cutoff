@@ -34,6 +34,7 @@ let partial = trace_truncated(report)
 
 // 被跳过的格子：cutoff_reason(sheet, report, col, row) 返回停点/公式/值/跳数
 // Value 实现了 Show：println(value_at(sheet, 1, 0)) 直接打印显示文本（同 to_text）
+// RecalcReport / ErrKind 也实现了 Show，设置/重算报告和 to_num 结果可直接打印
 
 // 另一半因果：这一格手里的错误从哪来（自己算的 / 上游哪一格 / 环上的谁）
 let err = error_source(sheet, 3, 0)
@@ -72,5 +73,7 @@ moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41
 ## 边界
 
 公式语言是子集（44 个函数、`A1:B3` 区间、8 类错误值）；不做协同编辑、xlsx、图表、条件格式、迭代计算；一张表上限 262144 格；区间索引是列/行两级区间树（外层按列跨度分组、内层按行区间分组，矩形只存一次）；公开查询有 `direct_dependents` 与矩形交叠查询 `ranges_overlapping`；删除直接回收槽位，没有墓碑与压缩。
+
+三份 CSV（`csv_from_sheet` / `slice_csv` / `trace_csv`）默认带表头，表格导出裁到活跃矩形；`CsvOptions` 可关闭表头（`with_header(false)`）或导出完整表形（`with_full(true)`）。`set_name` 遇到同名会抛 `NameExists`，显式覆盖用 `redefine_name`；`letters_of_col` 返回 `Option[String]`（负列号为 `None`）。
 
 完整说明见仓库的 `README.md`、`docs/design.md` 与 `docs/adr/`；最小可运行示例在 `examples/recalc`。

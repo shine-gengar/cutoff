@@ -251,7 +251,11 @@ fn grid_skeleton(a : App, first : Int32, width : Int32) -> String {
   sb.write_string(grid_colgroup(a, width))
   sb.write_string("</colgroup><thead><tr><th class=\"corner\"></th>")
   for i in 0..<width {
-    sb.write_string("<th>\{@engine.letters_of_col(first + i)}</th>")
+    let label = match @engine.letters_of_col(first + i) {
+      Some(name) => name
+      None => "?"
+    }
+    sb.write_string("<th>\{label}</th>")
   }
   sb.write_string("</tr></thead><tbody>")
   for r in 0..<a.sheet.rows {

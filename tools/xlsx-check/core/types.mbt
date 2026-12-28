@@ -97,6 +97,7 @@ priv struct Prepared {
 priv struct LintRow {
   col : Int32
   row : Int32
+  rule : String
   msg : String
 }
 

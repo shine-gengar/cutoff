@@ -21,7 +21,7 @@
 | 粘贴与拖拽填充 | `webui/main.mbt` 的 `paste_block` / `fill_to`、`cutoff/refs.mbt` 的 `shift_formula` | 一块粘贴或一次填充 = 一次扫描、一条撤销记录；公式的相对引用随位移平移 |
 | 公式求值过程 | `cutoff/explain.mbt`、`webui/view.mbt` 的 `steps_html` | 一个公式拆成子表达式 + 每个的值；区间写「（区间）」而不是给它编一个值 |
 | 依赖切片（`--slice`） | `cutoff/slice.mbt`、`cmd/cutoff`、工具栏「依赖切片」按钮 | 把一格的依赖闭包导成排序的 `cell,text` CSV：一个能拿去复核的子工作簿，而不是整张表 |
-| 静态体检（`--lint`） | `cutoff/lint.mbt` | 两条「不会变成错误的错」：成块复制的公式断了一行、引用跑到表外 |
+| 静态体检（`--lint`） | `cutoff/lint.mbt` | 四条带规则标签的静态规则：`fill-break`（默认 block 模式要求上方 ≥2 行同形）、`off-sheet`、`name-shadow`、`name-unused`；`--lint-mode=pair` 可切回旧相邻行比较，`--ignore=RULE` 可忽略规则 |
 | 传播报告 | `cutoff/trace_report.mbt`、页面的「传播报告」按钮 | 一次重算的逐格原因导出成 CSV：触发 / 输入变化 / 跳过 / 环，以及值有没有变 |
 | 落地页即演示 | `webui/main.mbt` 的 `boot` | 首次访问直接落在「重算 2 / 跳过 10」上 |
 | 发布到 mooncakes | `docs/publishing.md` | `moon add shine-gengar/cutoff`，发布后用全新目录验证过 |

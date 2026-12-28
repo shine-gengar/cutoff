@@ -50,16 +50,31 @@ pub fn slice_cells(
 
 ///|
 /// The slice as CSV, sorted by address so two runs — and two reviewers — see the
-/// same file. Each line is `cell,text`; the text is the cell's source (a formula
-/// keeps its `=`), which is what makes the export re-loadable.
+/// same file. Default format is the unified `cell,text` header followed by one
+/// row per cell; the text is the cell's source (a formula keeps its `=`), which
+/// is what makes the export re-loadable. Use `slice_csv_with` for `--no-header`.
 pub fn slice_csv(sheet : Sheet, col : Int32, row : Int32) -> String {
+  slice_csv_with(sheet, col, row, CsvOptions::default())
+}
+
+///|
+/// The slice as CSV with explicit header options.
+pub fn slice_csv_with(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  opts : CsvOptions,
+) -> String {
   let cells = slice_cells(sheet, col, row)
   let ordered : Array[Int32] = []
   for p in cells {
     ordered.push(p.1 * sheet.cols + p.0)
   }
   ordered.sort()
-  let sb = StringBuilder()
+  let sb = StringBuilder(capacity=32 + ordered.length() * 32)
+  if opts.header {
+    sb.write_string("cell,text\n")
+  }
   for node in ordered {
     let c = node % sheet.cols
     let r = node / sheet.cols
@@ -112,7 +127,14 @@ test "the CSV is sorted, quoted and re-loadable" {
   ignore(set_cell(sheet, 1, 0, "=CONCAT(A1,\"x\")"))
   let csv = slice_csv(sheet, 1, 0)
   // Sorted by address: A1 before B1 even though the walk started at B1.
-  assert_true(csv.has_prefix("A1,\"\"\"a,b\"\"\""))
+  assert_true(csv.has_prefix("cell,text\nA1,\"\"\"a,b\"\"\""))
   // A formula with quotes in it is quoted and doubled, so the file reloads.
   assert_true(csv.contains("B1,\"=CONCAT(A1,\"\"x\"\")\""))
+  let no_header = slice_csv_with(
+    sheet,
+    1,
+    0,
+    CsvOptions::default().with_header(false),
+  )
+  assert_true(no_header.has_prefix("A1,\"\"\"a,b\"\"\""))
 }

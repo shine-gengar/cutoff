@@ -31,11 +31,39 @@ fn csv_field(s : String) -> String {
 }
 
 ///|
-/// Right/bottom edge of the used area, clamped to at least 12 x 14 so an exported
-/// file still opens as a table even when the sheet is mostly empty.
+/// CSV export options shared by the engine's workbook, slice and trace exports.
+/// Defaults are uniform: a header row, and the grid export is trimmed to the
+/// active (non-empty) rectangle instead of preserving a synthetic floor.
+pub struct CsvOptions {
+  header : Bool
+  full : Bool
+}
+
+///|
+/// Default CSV options: header included, grid trimmed to its active rectangle.
+pub fn CsvOptions::default() -> CsvOptions {
+  CsvOptions::{ header: true, full: false, }
+}
+
+///|
+/// Toggle the header row.
+pub fn CsvOptions::with_header(self : CsvOptions, header : Bool) -> CsvOptions {
+  CsvOptions::{ header, full: self.full, }
+}
+
+///|
+/// Toggle full-sheet export (for `csv_from_sheet`); slices and traces are already
+/// bounded by their own cell set.
+pub fn CsvOptions::with_full(self : CsvOptions, full : Bool) -> CsvOptions {
+  CsvOptions::{ header: self.header, full, }
+}
+
+///|
+/// Right/bottom edge of the active (non-empty) rectangle, or `(0, 0)` when the
+/// sheet has no non-empty cells.
 fn used_box(sheet : Sheet) -> (Int32, Int32) {
-  let mut max_c = 11
-  let mut max_r = 13
+  let mut max_c = -1
+  let mut max_r = -1
   let texts = sheet.texts
   let cols = sheet.cols
   // A single flat scan of the dense text column; coordinates are only
@@ -52,22 +80,45 @@ fn used_box(sheet : Sheet) -> (Int32, Int32) {
       }
     }
   }
-  let out_cols = if max_c + 1 > sheet.cols { sheet.cols } else { max_c + 1 }
-  let out_rows = if max_r + 1 > sheet.rows { sheet.rows } else { max_r + 1 }
-  (out_cols, out_rows)
+  (max_c + 1, max_r + 1)
 }
 
 ///|
-/// Exports the used area — at least 12 × 14 — as CSV: quoted fields, doubled
-/// quotes inside them, CRLF between rows.
+/// Exports the sheet as CSV. By default the first row is the column letters
+/// (`A,B,C,...`), and the body is trimmed to the active rectangle. Use
+/// `csv_from_sheet_with` for the old headerless/full-sheet forms.
 pub fn csv_from_sheet(sheet : Sheet) -> String {
-  let box = used_box(sheet)
+  csv_from_sheet_with(sheet, CsvOptions::default())
+}
+
+///|
+/// Exports the sheet as CSV with explicit header/full-sheet options. Fields are
+/// quoted, embedded quotes doubled, and rows separated by `\n`.
+pub fn csv_from_sheet_with(sheet : Sheet, opts : CsvOptions) -> String {
+  let box = if opts.full { (sheet.cols, sheet.rows) } else { used_box(sheet) }
+  let out_cols = box.0
+  let out_rows = box.1
+  if out_cols <= 0 || out_rows <= 0 {
+    return ""
+  }
   let texts = sheet.texts
   let cols = sheet.cols
-  let sb = StringBuilder()
-  for r in 0..<box.1 {
+  let sb = StringBuilder(capacity=64 + out_cols * out_rows * 8)
+  if opts.header {
+    for c in 0..<out_cols {
+      if c > 0 {
+        sb.write_char(',')
+      }
+      match letters_of_col(c) {
+        Some(name) => sb.write_string(csv_field(name))
+        None => sb.write_string("?")
+      }
+    }
+    sb.write_char('\n')
+  }
+  for r in 0..<out_rows {
     let base = r * cols
-    for c in 0..<box.0 {
+    for c in 0..<out_cols {
       if c > 0 {
         sb.write_char(',')
       }
@@ -76,7 +127,7 @@ pub fn csv_from_sheet(sheet : Sheet) -> String {
         sb.write_string(csv_field(texts[idx]))
       }
     }
-    sb.write_string("\r\n")
+    sb.write_char('\n')
   }
   sb.to_string()
 }

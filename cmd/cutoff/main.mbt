@@ -104,6 +104,24 @@ fn define_name_arg(sheet : @engine.Sheet, spec : String) -> Bool {
 }
 
 ///|
+fn push_ignore_rules(spec : String, out : Array[String]) -> Unit {
+  for part in spec.split(",") {
+    let rule = "\{part.trim()}"
+    if rule.length() > 0 {
+      out.push(rule)
+    }
+  }
+}
+
+///|
+fn known_lint_rule(rule : String) -> Bool {
+  rule == "fill-break" ||
+  rule == "off-sheet" ||
+  rule == "name-shadow" ||
+  rule == "name-unused"
+}
+
+///|
 fn main {
   let args = @env.args()[1:]
   let sheet = @engine.new_sheet(12, 14)
@@ -119,6 +137,13 @@ fn main {
   let mut named = 0
   let mut i = 0
   let mut seen_edit_flag = false
+  let mut want_csv = false
+  let mut want_full = false
+  let mut no_header = false
+  let mut lint_mode_text = "block"
+  let mut want_lint_mode_arg = false
+  let mut want_ignore_arg = false
+  let ignored_rules : Array[String] = []
   while i < args.length() {
     let arg = args[i]
     if arg == "--edit" {
@@ -140,6 +165,26 @@ fn main {
       if define_name_arg(sheet, arg) {
         named = named + 1
       }
+    } else if arg == "--csv" {
+      want_csv = true
+    } else if arg == "--full" {
+      want_full = true
+    } else if arg == "--no-header" {
+      no_header = true
+    } else if arg == "--lint-mode" {
+      want_lint_mode_arg = true
+    } else if arg.has_prefix("--lint-mode=") {
+      lint_mode_text = arg[12:].to_owned()
+    } else if want_lint_mode_arg {
+      want_lint_mode_arg = false
+      lint_mode_text = arg
+    } else if arg == "--ignore" {
+      want_ignore_arg = true
+    } else if arg.has_prefix("--ignore=") {
+      push_ignore_rules(arg[9:].to_owned(), ignored_rules)
+    } else if want_ignore_arg {
+      want_ignore_arg = false
+      push_ignore_rules(arg, ignored_rules)
     } else if arg == "--slice" {
       want_slice = true
     } else if arg == "--lint" {
@@ -172,9 +217,25 @@ fn main {
     }
     i = i + 1
   }
+  let lint_mode = if lint_mode_text == "block" {
+    @engine.LintBlock
+  } else if lint_mode_text == "pair" {
+    @engine.LintPair
+  } else {
+    println("--lint-mode expects block or pair, got \{lint_mode_text}")
+    return
+  }
+  for rule in ignored_rules {
+    if !known_lint_rule(rule) {
+      println(
+        "--ignore: unknown lint rule \{rule} (expected fill-break, off-sheet, name-shadow, name-unused)",
+      )
+      return
+    }
+  }
   if cells.is_empty() && named == 0 {
     println(
-      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--trace] [--html] [--slice B1] [--lint] [--name 预算=A1:B2] [--names]",
+      "usage: moon run cmd/cutoff -- A1=40 B1==A1*2 [--edit A1=41] [--trace] [--html] [--slice B1] [--csv] [--full] [--no-header] [--lint] [--lint-mode=block|pair] [--ignore=RULE] [--name 预算=A1:B2] [--names]",
     )
     return
   }
@@ -195,10 +256,11 @@ fn main {
     }
     None => ()
   }
+  let csv_opts = @engine.CsvOptions::default().with_header(!no_header)
   if want_trace {
     println("")
     println("trace (cell,why,value,text,changed,stopped_by):")
-    println(@engine.trace_csv(sheet, shown))
+    println(@engine.trace_csv_with(sheet, shown, csv_opts))
     if @engine.trace_truncated(shown) {
       // The cap is part of the answer: 512 rows out of a larger sweep is a prefix,
       // and a reader who is not told so will count them as the whole thing.
@@ -215,9 +277,13 @@ fn main {
     Some(p) => {
       println("")
       println("slice of \{@engine.cell_name(p.0, p.1)} (cell,text):")
-      println(@engine.slice_csv(sheet, p.0, p.1))
+      println(@engine.slice_csv_with(sheet, p.0, p.1, csv_opts))
     }
     None => ()
+  }
+  if want_csv {
+    println("")
+    println(@engine.csv_from_sheet_with(sheet, csv_opts.with_full(want_full)))
   }
   if want_names {
     let names = @engine.names_of(sheet)
@@ -228,11 +294,17 @@ fn main {
     }
   }
   if want_lint {
-    let findings = @engine.lint_sheet(sheet)
-    println("")
-    println("lint: \{findings.length()} finding(s)")
+    let findings = @engine.lint_sheet_with_mode(sheet, lint_mode)
+    let kept : Array[@engine.LintFinding] = []
     for f in findings {
-      println("  \{@engine.cell_name(f.col, f.row)}  \{f.msg}")
+      if !ignored_rules.contains(f.rule) {
+        kept.push(f)
+      }
+    }
+    println("")
+    println("lint: \{kept.length()} finding(s)")
+    for f in kept {
+      println("  \{@engine.cell_name(f.col, f.row)}  [\{f.rule}]  \{f.msg}")
     }
   }
 }

@@ -61,6 +61,51 @@ pub(all) struct Issue {
 }
 
 ///|
+/// Show for `Issue` (manual: `derive(Show)` is deprecated in this toolchain).
+pub impl Show for Issue with fn output(self, logger) {
+  logger.write_string(
+    "Issue{kind=\{self.kind}, sheet=\"\{self.sheet}\", cell=\"\{self.cell}\", message=\"\{self.message}\"}",
+  )
+}
+
+///|
+/// Show for `IssueKind` using the same stable spellings as `IssueKind::name()`.
+pub impl Show for IssueKind with fn output(self, logger) {
+  logger.write_string(self.name())
+}
+
+///|
+/// Lint engine options: fill-pattern mode (`block` default / `pair` legacy) and
+/// rule tags to ignore (`fill-break`, `off-sheet`, `name-shadow`,
+/// `name-unused`). Kept separate from `CheckOptions` so existing struct
+/// literals of `CheckOptions` keep compiling.
+pub(all) struct LintOptions {
+  mode : String
+  ignored_rules : Array[String]
+}
+
+///|
+/// Default lint options: block mode, no ignored rules.
+pub fn LintOptions::default() -> LintOptions {
+  LintOptions::{ mode: "block", ignored_rules: [], }
+}
+
+///|
+/// Choose `"block"` (default) or `"pair"` fill-pattern mode.
+pub fn LintOptions::with_mode(self : LintOptions, mode : String) -> LintOptions {
+  LintOptions::{ mode, ignored_rules: self.ignored_rules, }
+}
+
+///|
+/// Ignore findings whose rule tag is in `rules`.
+pub fn LintOptions::with_ignore(
+  self : LintOptions,
+  rules : Array[String],
+) -> LintOptions {
+  LintOptions::{ mode: self.mode, ignored_rules: rules, }
+}
+
+///|
 pub fn CheckOptions::default() -> CheckOptions {
   CheckOptions::{
     sheet: None,
@@ -231,6 +276,37 @@ fn parse_edit_arg(spec : String) -> Edit raise ToolError {
 const MAX_XLSX_BYTES : Int32 = 64 * 1024 * 1024
 
 ///|
+fn known_lint_rule(rule : String) -> Bool {
+  rule == "fill-break" ||
+  rule == "off-sheet" ||
+  rule == "name-shadow" ||
+  rule == "name-unused"
+}
+
+///|
+/// Validate and trim lint options at the public boundary.
+fn normalize_lint_options(lint : LintOptions) -> LintOptions raise ToolError {
+  let mode = owned_trim(lint.mode)
+  if mode != "block" && mode != "pair" {
+    raise Failure("--lint-mode 需要 block 或 pair：\{lint.mode}")
+  }
+  let rules : Array[String] = []
+  for rule in lint.ignored_rules {
+    let r = owned_trim(rule)
+    if r.length() == 0 {
+      continue
+    }
+    if !known_lint_rule(r) {
+      raise Failure(
+        "未知 lint 规则：\{r}（可用：fill-break / off-sheet / name-shadow / name-unused）",
+      )
+    }
+    rules.push(r)
+  }
+  LintOptions::{ mode, ignored_rules: rules, }
+}
+
+///|
 fn reject_oversized_len(n : Int32) -> Unit raise ToolError {
   if n > MAX_XLSX_BYTES {
     raise Failure(
@@ -253,7 +329,19 @@ pub fn check_bytes(
   file_label : String,
   req : CheckOptions,
 ) -> CheckResult raise ToolError {
+  check_bytes_with_lint(bytes, file_label, req, LintOptions::default())
+}
+
+///|
+/// `check_bytes` with explicit lint mode/ignored rules.
+pub fn check_bytes_with_lint(
+  bytes : Bytes,
+  file_label : String,
+  req : CheckOptions,
+  lint : LintOptions,
+) -> CheckResult raise ToolError {
   reject_oversized_input(bytes)
+  let lint = normalize_lint_options(lint)
   let edits : Array[Edit] = []
   for spec in req.edits {
     edits.push(parse_edit_arg(spec))
@@ -286,7 +374,7 @@ pub fn check_bytes(
       )
     }
     let prepared = load_workbook_bytes(bytes, None, source_label=file_label)
-    let analyses = analyze_all_sheets(file_label, prepared)
+    let analyses = analyze_all_sheets(file_label, prepared, lint)
     let names : Array[String] = [
       "report.md", "cells.csv", "lint.csv", "errors.csv", "summary.json",
     ]
@@ -330,7 +418,7 @@ pub fn check_bytes(
     }
   }
   let prepared = load_workbook_bytes(bytes, req.sheet, source_label=file_label)
-  let a = analyze_prepared(opts, file_label, prepared)
+  let a = analyze_prepared(opts, file_label, prepared, lint~)
   let trace_opt : TraceInfo? = match a.edit {
     Some(e) => Some(e.trace)
     None => a.full_trace
@@ -449,7 +537,19 @@ pub fn check_issues(
   file_label : String,
   req : CheckOptions,
 ) -> Array[Issue] raise ToolError {
+  check_issues_with_lint(bytes, file_label, req, LintOptions::default())
+}
+
+///|
+/// `check_issues` with explicit lint mode/ignored rules.
+pub fn check_issues_with_lint(
+  bytes : Bytes,
+  file_label : String,
+  req : CheckOptions,
+  lint : LintOptions,
+) -> Array[Issue] raise ToolError {
   reject_oversized_input(bytes)
+  let lint = normalize_lint_options(lint)
   let edits : Array[Edit] = []
   for spec in req.edits {
     edits.push(parse_edit_arg(spec))
@@ -477,7 +577,7 @@ pub fn check_issues(
       )
     }
     let prepared = load_workbook_bytes(bytes, None, source_label=file_label)
-    let analyses = analyze_all_sheets(file_label, prepared)
+    let analyses = analyze_all_sheets(file_label, prepared, lint)
     let out : Array[Issue] = []
     for a in analyses {
       for issue in issues_of_analysis(a) {
@@ -487,6 +587,6 @@ pub fn check_issues(
     return out
   }
   let prepared = load_workbook_bytes(bytes, req.sheet, source_label=file_label)
-  let a = analyze_prepared(opts, file_label, prepared)
+  let a = analyze_prepared(opts, file_label, prepared, lint~)
   issues_of_analysis(a)
 }

@@ -4,7 +4,7 @@
 
 **改一格，告诉你重算了哪些、跳过了哪些、为什么在那里停。**
 
-> **成品入口：[xlsx 模板体检（纯前端）](https://shine-gengar.github.io/cutoff/xlsx-check.html)** —— 把 `.xlsx` 拖进浏览器就能体检：lint / 解析错误 / 错误值 / 环、Cutoff 全量 + 增量重算与传播停点；文件不上传。独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（网页 + MoonBit CLI + Node 一行 CLI（Release 单文件无需 clone；仓库内 `bin/` 需 clone 仓库）+ GitHub Action + 浏览器 bundle；CLI/网页限 js，core 库支持 native/js/wasm；源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)）。真实预算模板通过；9 项问题样例逐格可查。
+> **成品入口：[xlsx 模板体检（纯前端）](https://shine-gengar.github.io/cutoff/xlsx-check.html)** —— 把 `.xlsx` 拖进浏览器就能体检：lint / 解析错误 / 错误值 / 环、Cutoff 全量 + 增量重算与传播停点；文件不上传。独立包 [`shine-gengar/xlsx-check`](https://mooncakes.io/docs/shine-gengar/xlsx-check)（网页 + MoonBit CLI + Node 一行 CLI（Release 单文件无需 clone；仓库内 `bin/` 需 clone 仓库）+ GitHub Action + 浏览器 bundle；CLI/网页限 js，core 库支持 native/js/wasm；源码 [`tools/xlsx-check/`](tools/xlsx-check/README.md)）。真实预算模板通过；6 项问题样例逐格可查（`--lint-mode=pair` 可复现旧的 9 项）。
 >
 > 线上页面偶尔会遇到 GitHub Pages 边缘 503（稍等重试即可）；打不开时可直接走不依赖它的入口：[mooncakes 文档](https://mooncakes.io/docs/shine-gengar/cutoff) · [60 秒演示脚本](docs/demo-script.md) · [空目录 60 秒跑发布包（`consumer/`）](consumer/README.md) · [README「跑起来」](#跑起来)。
 
@@ -37,7 +37,7 @@ Excel 兼容引擎回答「这个格子算出来是什么」；Cutoff 回答「�
 
 需要 MoonBit 工具链（https://www.moonbitlang.com/download/）。**只当库用的话不需要 Node**——Node 只有跑仓库里的页面（`node scripts/build-web.mjs`）与脚本（冒烟、对拍、基准）时才要。
 
-需要 `moonc ≥ 1.0.0-rc3`。本项目在 `moonc v1.0.0-rc3+59b6157b9` / `moon 0.1.20261218` 上实测：wasm-gc / js 双后端 + 默认目标三路 `consumer ok · cutoff 0.3.51`，`moon check --deny-warn` 0 告警，131 条测试（130 过 / 1 跳过）。
+需要 `moonc ≥ 1.0.0-rc3`。本项目在 `moonc v1.0.0-rc3+59b6157b9` / `moon 0.1.20261218` 上实测：wasm-gc / js 双后端 + 默认目标三路 `consumer ok · cutoff 0.3.51`，`moon check --deny-warn` 0 告警，133 条测试（132 过 / 1 跳过）。
 
 作为库使用：`moon add shine-gengar/cutoff`，再在你的 `moon.pkg` 里写一行 `import { "shine-gengar/cutoff/cutoff" @cutoff }`（`moon add` 只写依赖，包导入要自己写）；文档在 https://mooncakes.io/docs/shine-gengar/cutoff 。第一次 `moon add` 会**静默克隆 registry 索引**，冷启动实测 **几十秒到七分钟**（六次样本 29–448 秒，取决于到 GitHub 的链路；包本身只有 865 KB），全程一行输出都没有——不要以为卡死了按 Ctrl+C。
 
@@ -62,7 +62,7 @@ for step in @cutoff.explain_cell(sheet, 1, 0) {
 // 4. 环在哪：返回经过这一格的回路，空表示不在环上（只是被环污染）
 let ring = @cutoff.cycle_path(sheet, 1, 0)
 
-// 5. 这一格由哪些格算出来：排序的 cell,text CSV，可重载
+// 5. 这一格由哪些格算出来：带表头的 cell,text CSV，可重载
 let csv = @cutoff.slice_csv(sheet, 1, 0)
 
 // 6. 命名区间：给一块格子起名，公式里直接写它
@@ -96,17 +96,19 @@ for entry in @cutoff.trace_entries(rep3) {
 
 `set_a1(sheet, "C1", "=A1*2")` / `value_a1(sheet, "C1")` 是按 A1 地址读写的便捷入口（等价于 `set_cell(sheet, 2, 0, ...)` / `value_at(sheet, 2, 0)`；无效地址写入不改动并返回空报告、读取返回 `VErr(ERef)`）；`trace_entries(report)` 把一次重算的逐格 trace 作为 `Array[TraceEntry]` 返回（`entry.cell` 是扁平下标，`entry.why` 是 `TraceWhy` 枚举），与 `trace_csv` 是同一份行。
 
-另外几个只读的：`lint_sheet(sheet)` 是静态体检（成块复制的公式断行、引用出表、名字盖住的格子没有一个数字、名字定义了却没人用），`sheet_stats(sheet)` 是引擎自己的账本（活矩形数、最忙的列桶、活跃列桶数、累计重算）。非空矩形的范围反查用 `ranges_overlapping(sheet, c1, r1, c2, r2)`：返回依赖矩形与该矩形相交的公式格，按行主序去重。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值（96 步上限；超了带 `truncated: true`），`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
+另外几个只读的：`lint_sheet(sheet)` 是静态体检（`fill-break` 块内断行、`off-sheet` 引用出表、`name-shadow` 名字盖住的格子没有一个数字、`name-unused` 名字定义了却没人用；默认 block 模式要求断行上方已有 ≥2 行同形，`--lint-mode=pair` 切回旧相邻行比较，每条 finding 的 `rule` 可配合 `--ignore=RULE`），`sheet_stats(sheet)` 是引擎自己的账本（活矩形数、最忙的列桶、活跃列桶数、累计重算）。非空矩形的范围反查用 `ranges_overlapping(sheet, c1, r1, c2, r2)`：返回依赖矩形与该矩形相交的公式格，按行主序去重。`slice_cells` / `lint_cell` 是它们的单格版本，给每帧重新渲染的页面用。`trace_csv(sheet, report)` 把一次重算的 trace 导成 CSV：每格一行，`why` 是 `root` / `input_changed` / `cutoff` / `cycle`，`changed` 说明这次 sweep 有没有写进新值，`stopped_by` 直接写停点；`cutoff_reason(sheet, report, col, row)` 把同一件事变成结构化答案（停点、公式、值、隔几跳）（ADR-0011）。浏览器/Node 的字符串协议 `cutoff_api` 也补了 `why` 与 `trace`：`why\t3\t0` 返回停点/公式/值/跳数，`trace` 返回同一个 `trace_csv`；`examples/node` 现在直接打印 `why C1 -> B1 (=A1-A1+5, 5, 1 hop)`。trace 有 **512 格上限**，过了就不再记，所以报告自己说清楚：`trace_rows` / `trace_truncated`（`report_json` 与 `why` 也带这两列）告诉你手里的是整次扫描还是它的前 512 格；命令行在 CSV 后面补一句「trace kept 512 of 2016 visited cells」，页面的日志与 toast 写「2016 格（trace 留前 512 格）」——不让一个 512 行的文件冒充一整次扫描。另一半因果是 `error_source(sheet, col, row)`：一个格子手里的错误是它自己算出来的，还是从上游传下来的（哪一个、隔几跳），如果那个源头在环上，连环一起给出（`A1 → B1 → A1`）；字符串协议里是 `cause`。还能问「这一格的公式怎么摊开」与「这一格在不在环上」：`explain\t3\t0` 给每步子表达式与它的值（96 步上限；超了带 `truncated: true`），`cycle\t3\t0` 给回路——不在环上给空数组而不是错误，被环污染也还是空（「在环上」与「被环污染」是两件事，`cycle_path` 一直这么分）。
+
+统一约定：三份 CSV（`csv_from_sheet` / `slice_csv` / `trace_csv`）默认都带表头，表格导出裁到有内容的活跃矩形；需要旧格式时用 `CsvOptions`（`with_header(false)` / `with_full(true)`），命令行对应 `--no-header` / `--full`（`--csv` 打印整表 CSV）。`set_name` 遇到同名会抛 `NameExists` 而不是静默改范围，显式覆盖用 `redefine_name`；`RecalcReport`、`ErrKind` 与 xlsx-check 的 `Issue` 都实现了 `Show`；`letters_of_col` 与 `col_of_letters` 一样返回 `Option`（负列号为 `None`）。
 
 ```bash
-moon test                    # 130 个测试
-moon test --include-skipped  # 131 个测试：多跑一条 nightly 的 50,000 序列收敛测试（cutoff/convergence_wbtest.mbt 的 #skip）
+moon test                    # 132 个测试
+moon test --include-skipped  # 133 个测试：多跑一条 nightly 的 50,000 序列收敛测试（cutoff/convergence_wbtest.mbt 的 #skip）
 node examples/node/main.mjs   # 同一个引擎在 Node 里跑（无 DOM）
 node scripts/build-web.mjs   # 编译成两个 ESM：引擎和页面
 node scripts/serve.mjs       # http://127.0.0.1:8787/
 ```
 
-只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。想证明同一份引擎不依赖页面：`node examples/node/main.mjs`（Node 直接调用 `web/vendor/cutoff.mjs`，打印 `visited=4 recomputed=2 skipped=2`）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数，再加上命名区间与「这一格是怎么算出来的」）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`；想连命名区间一起试：`moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算) --names`；想看一格到底由哪些格算出来：`moon run cmd/cutoff -- A1=2 B1==A1*3 C1==B1+1 D1==SUM(A1:C1) --slice D1`，它把依赖闭包打成 `cell,text` 的 CSV（排序、可重载），就是一个能拿去复核的子工作簿；想看一次编辑逐格发生了什么：在 `--edit` 后面加 `--trace`，它打出 `cell,why,value,text,changed,stopped_by`——`B1,input_changed,5,=A1-A1+5,no,B1` 这一行就是传播停下的地方，`stopped_by` 直接写停点；想知道哪些公式「跑得对但可疑」：`--lint`（成块复制的公式断了一行、引用跑到表外、名字盖住的区域没有数字、名字定义了却没人用），页面工具栏的「依赖切片」按钮把同一个闭包直接下载下来。
+只看性能数字：`moon bench cutoff`（只测引擎，不需要 Node），或者 `node scripts/bench.mjs`（连页面产物一起）。想验证浏览器里的交互：`node scripts/ui-smoke.mjs`（会用无头浏览器真的点一遍）。想证明同一份引擎不依赖页面：`node examples/node/main.mjs`（Node 直接调用 `web/vendor/cutoff.mjs`，打印 `visited=4 recomputed=2 skipped=2`）。只想要一个最小可运行示例：`moon run examples/recalc`（建一张小表、改一格、打印四个计数，再加上命名区间与「这一格是怎么算出来的」）；想在命令行里改一格：`moon run cmd/cutoff -- A1=40 B1==A1*2 --edit A1=41`；想连命名区间一起试：`moon run cmd/cutoff -- A1=10 B1=20 --name 预算=A1:B1 C1==SUM(预算) --names`；想看一格到底由哪些格算出来：`moon run cmd/cutoff -- A1=2 B1==A1*3 C1==B1+1 D1==SUM(A1:C1) --slice D1`，它把依赖闭包打成带表头的 `cell,text` CSV（排序、可重读；`--no-header` 取消表头，`--csv` 加 `--full` 可导出完整表形），就是一个能拿去复核的子工作簿；想看一次编辑逐格发生了什么：在 `--edit` 后面加 `--trace`，它打出 `cell,why,value,text,changed,stopped_by`——`B1,input_changed,5,=A1-A1+5,no,B1` 这一行就是传播停下的地方，`stopped_by` 直接写停点；想知道哪些公式「跑得对但可疑」：`--lint`（规则 `fill-break` / `off-sheet` / `name-shadow` / `name-unused`；默认 block 模式要求断行上方已有 ≥2 行同形，`--lint-mode=pair` 切回旧相邻行严格模式，`--ignore=RULE` 忽略规则），页面工具栏的「依赖切片」按钮把同一个闭包直接下载下来。
 
 线上版本在 https://shine-gengar.github.io/cutoff/ ，加参数可以直接跑某个场景：
 `?demo=invoice`、`?demo=chain&edit=A1=42`（cutoff 演示）、`?demo=grid`（10 万格）。
@@ -155,7 +157,7 @@ DOM 的调用集中在 `webui/dom.mbt`，三十来条 `extern "js"`，每条一�
 
 右边四个数字是本次重算的结果：重算了几个、跳过几个、受影响几个、值真正变了几个。下面的图是这次重算碰到的格子之间的关系，黄色是触发的那一格，蓝色是因为输入变了而重算的，灰色虚线是被 cutoff 掉的。再往下是选中格子的上游依赖链。工具栏的「传播报告」把这一次重算的逐格账本下载成 CSV，旁边的「传播报告 HTML」把同一次重算导成**单文件离线页面**（计数 + 内嵌 SVG 子图 + 逐格 trace；`trace_html(sheet, report)`，命令行 `--html` 打印同一份）：`B1,input_changed,5,=A1-A1+5,no,B1` 说明它重算了但值没变，紧接着的 `C1,cutoff,...,B1` 说明传播就停在这儿。右侧的「为什么」面板把同一件事写成一句话：选中 C1，它说「上游 B1 重算后仍是 5（`=A1-A1+5`），传播在那里停住」；工具栏的「回放传播」按 trace 顺序逐格亮起，2 格重算、10 格变灰，最后停在 B1。刚载入一张表时（整表重算）它不会编一个停点，而是直说「整表重算（每个公式都算了一遍），没有传播停点」——0.3.11 修的：之前它把「重算了但值没变」读成停点，可整表重算根本没有跳过任何格子。
 
-内容会自动存到浏览器本地，刷新不丢；工具栏可以导出 CSV（导到有内容的边界为止），也可以导入一个 CSV 当新工作表用。
+内容会自动存到浏览器本地，刷新不丢；工具栏可以导出 CSV（带 `A,B,C…` 表头，并裁到有内容的活跃矩形），也可以导入一个 CSV 当新工作表用（导入会自动跳过这行表头）。
 
 顶部几个按钮用来造错误：循环引用、引用越界、除以零、公式写错。错误会顺着依赖链往下传，能直接看到哪些格子变红。
 
@@ -221,7 +223,7 @@ CI 跑 `moon check --deny-warn`、`moon fmt`、两个后端的测试、JS 产物
 
 **后端边界**：`xlsx-check` 的 `core/` 库支持 **native / js / wasm**（`mbtexcel@0.4.1` 声明 `supported_targets = "native+js+wasm"`）；**wasm-gc 暂不支持**（`mbtexcel` 的声明里没有 `wasm-gc`；把 `core` 的声明加上 `wasm-gc` 后，`moon check --target wasm-gc` 仍会报依赖图不支持；这是上游限制，不是检查器代码）。工具 CLI、`examples/consumer/` 与浏览器 bundle 目前声明 `supported_targets = "+js"`（请用 `--target js` 或 `node bin/xlsx-check.mjs`）。引擎包 `shine-gengar/cutoff` 本身仍同时支持 wasm-gc 与 js。
 
-真实模板案例：`fixtures/budget-template.xlsx`（2 工作表、47 单元格、共享公式、命名区间、日期样式、合并单元格）**通过（0 问题）**；`fixtures/sample.xlsx` 检出 **9 项问题**（4 lint + 1 解析错误 + 4 错误值/环），加 `--edit A1=150 --trace --slice D1` 展示增量重算（`recomputed=9 / skipped=1`）与传播停在 `B1`；`fixtures/multisheet-template.xlsx`（3 工作表、跨表引用、工作簿/局部命名区间、`INDEX`/`MATCH`）在 `--sheet Summary` 与 `--all-sheets` 下均**通过（0 问题）**。
+真实模板案例：`fixtures/budget-template.xlsx`（2 工作表、47 单元格、共享公式、命名区间、日期样式、合并单元格）**通过（0 问题）**；`fixtures/sample.xlsx` 检出 **6 项问题**（1 lint + 1 解析错误 + 4 错误值/环；`--lint-mode=pair` 可复现旧的 4 lint / 9 项），加 `--edit A1=150 --trace --slice D1` 展示增量重算（`recomputed=9 / skipped=1`）与传播停在 `B1`；`fixtures/multisheet-template.xlsx`（3 工作表、跨表引用、工作簿/局部命名区间、`INDEX`/`MATCH`）在 `--sheet Summary` 与 `--all-sheets` 下均**通过（0 问题）**。
 
 ```bash
 cd tools/xlsx-check
@@ -295,7 +297,7 @@ node bin/xlsx-check.mjs tools/xlsx-check/fixtures/sample.xlsx --edit A1=150 --tr
 
 **怎么验证 AI 写的代码**
 
-- 130 个 MoonBit 测试（`moon test` 默认 130；另有 1 条 `#skip("nightly only: moon test --target wasm-gc cutoff --include-skipped")` 的 50,000 条确定性编辑序列收敛测试，用 `moon test --include-skipped` 运行，共 131）。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致（其中 100,000 轮是固定种子随机编辑）；另有 10,000 条随机编辑序列的**收敛性**测试（任意增量编辑序列之后 `recompute_all` 必须逐格等于增量状态）与每次编辑的**计数不变量**（`recomputed + skipped == visited`，`changed` 等于前后值真正变化的格数）；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、表格尺寸上限的边界，以及批量写入只扫一次、填充时公式的相对引用怎么平移、求值过程与引擎自己的答案一致、0.1.8 新增的 12 个函数、0.3.48 新增的 INDEX/MATCH 与 #N/A 各自的语义、依赖切片与它的 CSV 转义、传播报告的排序与转义、cutoff_reason 的停点与跳数、静态体检的两条规则（单格与全表两条路径给同样的答案）、trace 的上限（512 格截断时报告自己会标记）、`visited` 恰好等于闭包（随机编辑下与一个朴素闭包逐次比对，多算一格就红）、`error_source` 的三种溯源（自己算的 / 上游传来的 / 环上的，环要给出环路）；
+- 132 个 MoonBit 测试（`moon test` 默认 132；另有 1 条 `#skip("nightly only: moon test --target wasm-gc cutoff --include-skipped")` 的 50,000 条确定性编辑序列收敛测试，用 `moon test --include-skipped` 运行，共 133）。核心是差分对拍：随机工作表 × 随机编辑，与一个全量重算的朴素实现逐格比较，剪枝写错会立刻变成值不一致（其中 100,000 轮是固定种子随机编辑）；另有 10,000 条随机编辑序列的**收敛性**测试（任意增量编辑序列之后 `recompute_all` 必须逐格等于增量状态）与每次编辑的**计数不变量**（`recomputed + skipped == visited`，`changed` 等于前后值真正变化的格数）；另有 CSV 往返、数字格式化往返（含随机值与指数量级）、恶意输入（越界坐标、坏公式、溢出数字）仍与朴素实现逐格一致、表格尺寸上限的边界，以及批量写入只扫一次、填充时公式的相对引用怎么平移、求值过程与引擎自己的答案一致、0.1.8 新增的 12 个函数、0.3.48 新增的 INDEX/MATCH 与 #N/A 各自的语义、依赖切片与它的 CSV 转义、传播报告的排序与转义、cutoff_reason 的停点与跳数、静态体检的四条规则（`fill-break` / `off-sheet` / `name-shadow` / `name-unused`，含 block/pair 模式与规则忽略；单格与全表两条路径给同样的答案）、trace 的上限（512 格截断时报告自己会标记）、`visited` 恰好等于闭包（随机编辑下与一个朴素闭包逐次比对，多算一格就红）、`error_source` 的三种溯源（自己算的 / 上游传来的 / 环上的，环要给出环路）；
 - 100,000 条随机字符串喂给解析器，只允许「解析成功」或「带位置的解析错误」，不允许 panic；另外覆盖 2000 层括号嵌套（返回 `#PARSE!` 而不是爆栈）和 500 项求和；
 - 70 项浏览器冒烟测试跑在真实浏览器里：双击、回车、Esc、Delete（含整块清空）、拖拽框选、Ctrl+C 复制、Ctrl+V 粘贴一块（制表符分隔）、拖右下角手柄填充（相对引用随位移平移）、依赖切片按钮真的下载一个 CSV 且内容是那一格的闭包、把切片载入成新表后地址不变而其余格子消失、传播报告按钮真的下载一次 sweep 的逐格 CSV、选中灰格时「为什么」面板点名停点、整表重算时它直说没有停点、回放按 trace 走完并停在计数器上、循环引用时环上的格子被虚线框出而下游不框、撤销/重做、依赖高亮、CSV 导出、刷新恢复、10 万格里的横向滚动（含滚动期间的帧间隔）；四条断言盯着页面上那几个数字，两条盯着页脚，三条盯着 430px 的窄窗口，九条盯着粘贴与填充（含「一次撤销改回一整块」），两条盯着「求值过程」，四条盯着传播报告与回放，三条盯着环与引擎自检，两条盯着 382 行分歧清单页，一条盯着 10 万格时报告自报 trace 上限，一条盯着环下游格子的错误溯源；另外 `node scripts/verify-live.mjs` 对**线上站点**直接打 6 条断言（版本、为什么、两条协议命令、两个报告页），`node scripts/bench.mjs --check` 把 5 组**计数**（40 / 12 / 6016 / 5000 / 5001）当门禁跑在 CI 里——这两条守的是「增量只碰该碰的」，不是速度；
 - 三平台 CI 各跑一遍，浏览器测试单开一个 job；

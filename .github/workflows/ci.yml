@@ -141,18 +141,18 @@ jobs:
           grep -q "44 个函数" README.md
           grep -q "44 个函数" docs/comparison.md
           grep -q "44 个函数" docs/adr/0008-known-limits-and-where-to-change.md
-          grep -q "130 个测试" README.md
-          grep -q "130 个测试" docs/onepager.md
-          grep -q "131 条测试" README.md
+          grep -q "132 个测试" README.md
+          grep -q "132 个测试" docs/onepager.md
+          grep -q "133 条测试" README.md
           grep -q "moonc ≥ 1.0.0-rc3" README.md
-          grep -q "131 个测试" docs/validation.md
+          grep -q "133 个测试" docs/validation.md
           ! grep -q "127 个测试" docs/validation.md
           grep -q "70 项" README.md
           # The judge acceptance page and the English README quote the same
           # counts as the Chinese documents; keep the entry points honest.
           test -s web/judge.html
           grep -q "93.6%" web/judge.html
-          grep -q "130 个测试" web/judge.html
+          grep -q "132 个测试" web/judge.html
           grep -q "47 条" web/judge.html
           grep -q "335 KB" web/judge.html
           grep -q "0.3.51" web/judge.html
@@ -162,7 +162,7 @@ jobs:
           grep -q "demo-script.md" web/judge.html
           grep -q "503" web/judge.html
           test -s web/xlsx-check.html
-          grep -q "9 项问题" web/xlsx-check.html
+          grep -q "6 项问题" web/xlsx-check.html
           grep -q "budget-template.xlsx" web/xlsx-check.html
           grep -q "multisheet-template.xlsx" web/xlsx-check.html
           grep -q "node bin/xlsx-check.mjs" web/xlsx-check.html
@@ -194,7 +194,7 @@ jobs:
           grep -q "xlsx-check.html" README.en.md
           test -s README.en.md
           grep -q "93.6%" README.en.md
-          grep -q "130" README.en.md
+          grep -q "132" README.en.md
           grep -q "47" README.en.md
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises

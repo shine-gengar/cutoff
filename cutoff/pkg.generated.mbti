@@ -12,6 +12,8 @@ pub fn col_of_letters(String) -> Int32?
 
 pub fn csv_from_sheet(Sheet) -> String
 
+pub fn csv_from_sheet_with(Sheet, CsvOptions) -> String
+
 pub fn cutoff_reason(Sheet, RecalcReport, Int32, Int32) -> CutoffReason?
 
 pub fn cycle_path(Sheet, Int32, Int32) -> Array[(Int32, Int32)]
@@ -48,11 +50,15 @@ pub fn gen_corpus(Int32, Int32, Int32, Int32) -> (Array[String], Array[(Int32, I
 
 pub fn is_error(Value) -> Bool
 
-pub fn letters_of_col(Int32) -> String
+pub fn letters_of_col(Int32) -> String?
 
 pub fn lint_cell(Sheet, Int32, Int32) -> Array[LintFinding]
 
+pub fn lint_cell_with_mode(Sheet, Int32, Int32, LintMode) -> Array[LintFinding]
+
 pub fn lint_sheet(Sheet) -> Array[LintFinding]
+
+pub fn lint_sheet_with_mode(Sheet, LintMode) -> Array[LintFinding]
 
 pub fn load_cells(Sheet, Array[(Int32, Int32, String)]) -> Int32
 
@@ -84,6 +90,8 @@ pub fn recompute_all(Sheet) -> RecalcReport
 
 pub fn recompute_all_untraced(Sheet) -> RecalcReport
 
+pub fn redefine_name(Sheet, String, Int32, Int32, Int32, Int32) -> RecalcReport raise NameError
+
 pub fn remove_name(Sheet, String) -> Bool
 
 pub fn set_a1(Sheet, String, String) -> RecalcReport
@@ -106,6 +114,8 @@ pub fn slice_cells(Sheet, Int32, Int32) -> Array[(Int32, Int32)]
 
 pub fn slice_csv(Sheet, Int32, Int32) -> String
 
+pub fn slice_csv_with(Sheet, Int32, Int32, CsvOptions) -> String
+
 pub fn text_arg(Value) -> Result[String, ErrKind]
 
 pub fn text_at(Sheet, Int32, Int32) -> String
@@ -117,6 +127,8 @@ pub fn to_num(Value) -> Result[Double, ErrKind]
 pub fn to_text(Value) -> String
 
 pub fn trace_csv(Sheet, RecalcReport) -> String
+
+pub fn trace_csv_with(Sheet, RecalcReport, CsvOptions) -> String
 
 pub fn trace_edges(Sheet, RecalcReport) -> Array[(Int32, Int32)]
 
@@ -145,6 +157,7 @@ pub suberror NameError {
   BadNameChar(String)
   LooksLikeACell(String)
   Reserved(String)
+  NameExists(String)
 }
 
 // Types and methods
@@ -172,6 +185,14 @@ pub enum BinOp {
   BGe
 }
 
+pub struct CsvOptions {
+  header : Bool
+  full : Bool
+}
+pub fn CsvOptions::default() -> Self
+pub fn CsvOptions::with_full(Self, Bool) -> Self
+pub fn CsvOptions::with_header(Self, Bool) -> Self
+
 pub struct CutoffReason {
   col : Int32
   row : Int32
@@ -190,6 +211,7 @@ pub enum ErrKind {
   EValue
   ENa
 }
+pub impl Show for ErrKind
 
 pub struct ErrorSource {
   col : Int32
@@ -210,7 +232,13 @@ pub struct ExprStep {
 pub struct LintFinding {
   col : Int32
   row : Int32
+  rule : String
   msg : String
+}
+
+pub(all) enum LintMode {
+  LintBlock
+  LintPair
 }
 
 pub struct NamedRange {
@@ -258,6 +286,7 @@ pub struct RecalcReport {
   full : Bool
   trace_on : Bool
 }
+pub impl Show for RecalcReport
 
 pub struct Sheet {
   cols : Int32

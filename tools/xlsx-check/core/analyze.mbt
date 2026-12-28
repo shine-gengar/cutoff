@@ -286,11 +286,39 @@ fn oob_ref_message(
 }
 
 ///|
+fn lint_rule_ignored(lint : LintOptions, rule : String) -> Bool {
+  for r in lint.ignored_rules {
+    if r == rule {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn push_lint_row(
+  out : Array[LintRow],
+  lint : LintOptions,
+  col : Int32,
+  row : Int32,
+  rule : String,
+  msg : String,
+) -> Unit {
+  if out.length() < 200 && !lint_rule_ignored(lint, rule) {
+    out.push(LintRow::{ col, row, rule, msg, })
+  }
+}
+
+///|
 /// Excel-aware lint for one worksheet: fill pattern with `$` anchors honoured,
 /// out-of-sheet refs, empty named ranges and unused names. Cutoff's built-in
 /// lint runs on the flattened sheet, where sheet boundaries and offsets do not
-/// exist, so the checker evaluates the same three rules in local coordinates.
-fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
+/// exist, so the checker evaluates the same rules in local coordinates.
+fn compute_lint(
+  prepared : Prepared,
+  block_idx : Int32,
+  lint : LintOptions,
+) -> Array[LintRow] {
   let block = prepared.blocks[block_idx]
   let info = block.info
   let sheet_names = info.sheet_names
@@ -303,6 +331,7 @@ fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
     }
   }
   let visible = visible_names_map(prepared.all_names, block_idx)
+  let block_mode = lint.mode != "pair"
   let out : Array[LintRow] = []
   for c in info.cells {
     if out.length() >= 200 {
@@ -323,7 +352,7 @@ fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
       Ok(_) => ()
     }
     match oob_ref_message(prepared, block_idx, c.original) {
-      Some(msg) => out.push(LintRow::{ col: c.col, row: c.row, msg, })
+      Some(msg) => push_lint_row(out, lint, c.col, c.row, "off-sheet", msg)
       None => ()
     }
     if c.row > 0 && out.length() < 200 {
@@ -332,11 +361,28 @@ fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
           let expected = shift_formula_excel(above, 0, 1)
           if normalize_excel_formula(expected) !=
             normalize_excel_formula(c.original) {
-            out.push(LintRow::{
-              col: c.col,
-              row: c.row,
-              msg: pattern_msg(c.col, c.row, expected),
-            })
+            let block_above = if !block_mode {
+              true
+            } else if c.row >= 2 {
+              match originals.get((c.row - 2) * cols + c.col) {
+                Some(above2) =>
+                  normalize_excel_formula(shift_formula_excel(above2, 0, 1)) ==
+                  normalize_excel_formula(above)
+                None => false
+              }
+            } else {
+              false
+            }
+            if block_above {
+              push_lint_row(
+                out,
+                lint,
+                c.col,
+                c.row,
+                "fill-break",
+                pattern_msg(c.col, c.row, expected),
+              )
+            }
           }
         }
         None => ()
@@ -350,11 +396,14 @@ fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
         match (nm.target_sheet, nm.rect) {
           (Some(t), Some(rect)) =>
             if rect_numbers(prepared, t, rect) == 0 {
-              out.push(LintRow::{
-                col: c.col,
-                row: c.row,
-                msg: "名称 \{key}（\{local_rect_label(rect)}）里没有一个数字，用到它只会得到 0",
-              })
+              push_lint_row(
+                out,
+                lint,
+                c.col,
+                c.row,
+                "name-shadow",
+                "名称 \{key}（\{local_rect_label(rect)}）里没有一个数字，用到它只会得到 0",
+              )
             }
           _ => ()
         }
@@ -373,11 +422,14 @@ fn compute_lint(prepared : Prepared, block_idx : Int32) -> Array[LintRow] {
           if t == block_idx && (scope is None || scope == Some(block_idx)) {
             let key = upper_ascii(nm.name)
             if !name_used_in_workbook(prepared, key, scope) {
-              out.push(LintRow::{
-                col: rect.0,
-                row: rect.1,
-                msg: "名称 \{key}（\{local_rect_label(rect)}）没有任何公式用到",
-              })
+              push_lint_row(
+                out,
+                lint,
+                rect.0,
+                rect.1,
+                "name-unused",
+                "名称 \{key}（\{local_rect_label(rect)}）没有任何公式用到",
+              )
             }
           }
         _ => ()
@@ -397,6 +449,7 @@ fn analyze_block(
   prepared : Prepared,
   block_idx : Int32,
   full : @cutoff.RecalcReport,
+  lint_opts : LintOptions,
 ) -> Analysis raise ToolError {
   let block = prepared.blocks[block_idx]
   let info = block.info
@@ -408,7 +461,7 @@ fn analyze_block(
     flat_cols: prepared.flat_cols,
     all_names: prepared.all_names,
   }
-  let lint = compute_lint(prepared, block_idx)
+  let lint = compute_lint(prepared, block_idx, lint_opts)
   let probe = prepare_parse_probe(info)
   let errors : Array[IssueError] = []
   let cells : Array[CellResult] = []
@@ -549,10 +602,11 @@ fn analyze_prepared(
   opts : Options,
   input_path : String,
   prepared : Prepared,
+  lint~ : LintOptions = LintOptions::default(),
 ) -> Analysis raise ToolError {
   let full = @cutoff.recompute_all(prepared.sheet)
   let _ = prepared.flat_cols
-  analyze_block(opts, input_path, prepared, prepared.selected, full)
+  analyze_block(opts, input_path, prepared, prepared.selected, full, lint)
 }
 
 ///|
@@ -560,6 +614,7 @@ fn analyze_prepared(
 fn analyze_all_sheets(
   input_path : String,
   prepared : Prepared,
+  lint : LintOptions,
 ) -> Array[Analysis] raise ToolError {
   let full = @cutoff.recompute_all(prepared.sheet)
   let out : Array[Analysis] = []
@@ -571,7 +626,7 @@ fn analyze_all_sheets(
     soft: false,
   }
   for bi in 0..<prepared.blocks.length() {
-    out.push(analyze_block(opts, input_path, prepared, bi, full))
+    out.push(analyze_block(opts, input_path, prepared, bi, full, lint))
   }
   out
 }

@@ -10,6 +10,8 @@ priv struct CliOptions {
   want_trace : Bool
   out_dir : String?
   soft : Bool
+  lint_mode : String
+  ignored_rules : Array[String]
   help : Bool
 }
 
@@ -19,15 +21,28 @@ fn looks_like_script_arg(arg : String) -> Bool {
 }
 
 ///|
+/// One `--ignore` spelling may carry a comma-separated rule list.
+fn push_ignored(spec : String, out : Array[String]) -> Unit {
+  for part in spec.split(",") {
+    let rule = "\{part.trim()}"
+    if rule.length() > 0 {
+      out.push(rule)
+    }
+  }
+}
+
+///|
 fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
   let edits : Array[String] = []
   let slices : Array[String] = []
+  let ignored_rules : Array[String] = []
   let mut input = ""
   let mut sheet : String? = None
   let mut all_sheets = false
   let mut want_trace = false
   let mut out_dir : String? = None
   let mut soft = false
+  let mut lint_mode = "block"
   let mut help = false
   let mut i = 0
   let mut bad = ""
@@ -41,6 +56,24 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
       want_trace = true
     } else if arg == "--soft" {
       soft = true
+    } else if arg == "--lint-mode" {
+      if i + 1 >= args.length() {
+        bad = "--lint-mode 需要 block 或 pair"
+      } else {
+        i = i + 1
+        lint_mode = args[i]
+      }
+    } else if arg.has_prefix("--lint-mode=") {
+      lint_mode = arg[12:].to_owned()
+    } else if arg == "--ignore" {
+      if i + 1 >= args.length() {
+        bad = "--ignore 需要一个规则名"
+      } else {
+        i = i + 1
+        push_ignored(args[i], ignored_rules)
+      }
+    } else if arg.has_prefix("--ignore=") {
+      push_ignored(arg[9:].to_owned(), ignored_rules)
     } else if arg == "--sheet" {
       if i + 1 >= args.length() {
         bad = "--sheet 需要一个工作表名"
@@ -96,6 +129,11 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
       "缺少 xlsx 文件。\n" + @core.usage_text(),
     )
   }
+  if lint_mode != "block" && lint_mode != "pair" {
+    raise @core.ToolError::Failure(
+      "--lint-mode 需要 block 或 pair：\{lint_mode}",
+    )
+  }
   CliOptions::{
     input,
     sheet,
@@ -105,6 +143,8 @@ fn parse_options(args : ArrayView[String]) -> CliOptions raise @core.ToolError {
     want_trace,
     out_dir,
     soft,
+    lint_mode,
+    ignored_rules,
     help,
   }
 }
@@ -152,7 +192,15 @@ fn run() -> Int32 {
   if opts.soft {
     core_opts = core_opts.with_soft()
   }
-  let result = @core.check_bytes(bytes, opts.input, core_opts) catch {
+  let lint_opts = @core.LintOptions::default()
+    .with_mode(opts.lint_mode)
+    .with_ignore(opts.ignored_rules)
+  let result = @core.check_bytes_with_lint(
+    bytes,
+    opts.input,
+    core_opts,
+    lint_opts,
+  ) catch {
     @core.ToolError::Failure(msg) => {
       println("xlsx-check: \{msg}")
       return 2

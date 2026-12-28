@@ -100,14 +100,18 @@ pub fn demo_grid_rows(
   // Rectangle aggregates over the literal columns.
   for c in 0..<8 {
     if c < cols {
-      let col = letters_of_col(c)
-      put(out, lit_cols + formula_cols, c, "=SUM(\{col}1:\{col}\{rows})")
-      put(
-        out,
-        lit_cols + formula_cols + 1,
-        c,
-        "=AVERAGE(\{col}1:\{col}\{rows})",
-      )
+      match letters_of_col(c) {
+        Some(col) => {
+          put(out, lit_cols + formula_cols, c, "=SUM(\{col}1:\{col}\{rows})")
+          put(
+            out,
+            lit_cols + formula_cols + 1,
+            c,
+            "=AVERAGE(\{col}1:\{col}\{rows})",
+          )
+        }
+        None => ()
+      }
     }
   }
   out

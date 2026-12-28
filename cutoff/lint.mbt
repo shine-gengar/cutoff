@@ -17,11 +17,23 @@
 // only rule that can change as the sheet fills in.
 
 ///|
-/// One finding: where, and what.
+/// One finding: where, which rule, and what. `rule` is the stable tag used by
+/// `lint.csv` and the CLI's `--ignore`: `fill-break`, `off-sheet`,
+/// `name-shadow` or `name-unused`.
 pub struct LintFinding {
   col : Int32
   row : Int32
+  rule : String
   msg : String
+}
+
+///|
+/// How the fill-pattern rule is applied. `LintBlock` only reports a break after
+/// an established run of at least two matching rows above it; `LintPair` is the
+/// older adjacent-row comparison and is available for callers that want it.
+pub(all) enum LintMode {
+  LintBlock
+  LintPair
 }
 
 ///|
@@ -93,20 +105,39 @@ fn rect_numbers(sheet : Sheet, rect : (Int32, Int32, Int32, Int32)) -> Int32 {
 }
 
 ///|
+/// True when the two rows immediately above `(c, r)` already form a shifted copy
+/// (`shift_formula(above2, 0, 1) == above`). A break is only called a fill break
+/// when such a run exists above it.
+fn fill_block_above(sheet : Sheet, c : Int32, r : Int32) -> Bool {
+  if r < 2 {
+    return false
+  }
+  let cols = sheet.cols
+  let above = sheet.texts[(r - 1) * cols + c]
+  let above2 = sheet.texts[(r - 2) * cols + c]
+  above2.length() > 0 &&
+  above2[0] == '=' &&
+  above.length() > 0 &&
+  above[0] == '=' &&
+  shift_formula(above2, 0, 1) == above
+}
+
+///|
 /// Formulas whose fill pattern broke, plus references that leave the sheet.
 ///
-/// The pattern rule is deliberately narrow: it compares a formula with the one
-/// directly above it, shifted down by one row (`shift_formula`, the same function
-/// the fill handle uses). Two neighbours that are not a shifted copy are reported,
-/// and that is exactly the row where a fill stopped early. A column of unrelated
-/// formulas reports every row, which is honest — it is the shape of the rule, not
-/// a guess about intent.
+/// The pattern rule compares a formula with the one directly above it, shifted
+/// down by one row (`shift_formula`, the same function the fill handle uses).
+/// In the default `LintBlock` mode the mismatch is only reported when the two
+/// rows above it already form a shifted run; that is the "copied block broke a
+/// row" case. A mixed column with unrelated formulas stays quiet instead of
+/// flagging every row. `LintPair` keeps the stricter adjacent-row comparison.
 fn lint_one(
   sheet : Sheet,
   c : Int32,
   r : Int32,
   text : String,
   out : Array[LintFinding],
+  mode : LintMode,
 ) -> Unit {
   // Same reason as explain: parse what the evaluator parsed. A formula that
   // uses a name would otherwise fail to parse and be skipped silently.
@@ -125,6 +156,7 @@ fn lint_one(
           out.push(LintFinding::{
             col: c,
             row: r,
+            rule: "off-sheet",
             msg: "引用了表外的 \{cell_name(p.0, p.1)}",
           })
         }
@@ -139,11 +171,18 @@ fn lint_one(
         if above.length() > 0 && above[0] == '=' {
           let expected = shift_formula(above, 0, 1)
           if expected != text {
-            out.push(LintFinding::{
-              col: c,
-              row: r,
-              msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
-            })
+            let report = match mode {
+              LintPair => true
+              LintBlock => fill_block_above(sheet, c, r)
+            }
+            if report {
+              out.push(LintFinding::{
+                col: c,
+                row: r,
+                rule: "fill-break",
+                msg: "与上一行不再成模式：把 \{cell_name(c, r - 1)} 往下拖应得 \{expected}",
+              })
+            }
           }
         }
       }
@@ -155,6 +194,7 @@ fn lint_one(
           out.push(LintFinding::{
             col: c,
             row: r,
+            rule: "name-shadow",
             msg: "名称 \{key}（\{rect_label(rect)}）里没有一个数字，用到它只会得到 0",
           })
         }
@@ -165,6 +205,15 @@ fn lint_one(
 
 ///|
 pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
+  lint_sheet_with_mode(sheet, LintBlock)
+}
+
+///|
+/// `lint_sheet` with an explicit fill-pattern mode (default is `LintBlock`).
+pub fn lint_sheet_with_mode(
+  sheet : Sheet,
+  mode : LintMode,
+) -> Array[LintFinding] {
   let out : Array[LintFinding] = []
   let texts = sheet.texts
   let cols = sheet.cols
@@ -175,7 +224,7 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
         return out
       }
       let r = i / cols
-      lint_one(sheet, i - r * cols, r, text, out)
+      lint_one(sheet, i - r * cols, r, text, out, mode)
     }
   }
   // A name nothing mentions is not wrong, but it is dead: it shows in the meta
@@ -198,6 +247,7 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
         out.push(LintFinding::{
           col: rect.0,
           row: rect.1,
+          rule: "name-unused",
           msg: "名称 \{key}（\{rect_label(rect)}）没有任何公式用到",
         })
       }
@@ -211,13 +261,24 @@ pub fn lint_sheet(sheet : Sheet) -> Array[LintFinding] {
 /// O(1) in the sheet — `lint_sheet` on the 100k-cell demo would parse every
 /// formula on every paint.
 pub fn lint_cell(sheet : Sheet, col : Int32, row : Int32) -> Array[LintFinding] {
+  lint_cell_with_mode(sheet, col, row, LintBlock)
+}
+
+///|
+/// `lint_cell` with an explicit fill-pattern mode.
+pub fn lint_cell_with_mode(
+  sheet : Sheet,
+  col : Int32,
+  row : Int32,
+  mode : LintMode,
+) -> Array[LintFinding] {
   let out : Array[LintFinding] = []
   if col < 0 || row < 0 || col >= sheet.cols || row >= sheet.rows {
     return out
   }
   let text = text_at_index(sheet, row * sheet.cols + col)
   if text.length() > 0 && text[0] == '=' {
-    lint_one(sheet, col, row, text, out)
+    lint_one(sheet, col, row, text, out, mode)
   }
   out
 }
@@ -259,7 +320,39 @@ test "a broken fill pattern is named with what the row above would have produced
   assert_eq(findings.length(), 1)
   assert_eq(findings[0].col, 1)
   assert_eq(findings[0].row, 2)
+  assert_eq(findings[0].rule, "fill-break")
   assert_true(findings[0].msg.contains("=A3*2"))
+}
+
+///|
+/// Two unrelated formula rows are a mixed column, not a broken copied block.
+test "two rows of different formulas are not a fill break" {
+  let sheet = new_sheet(3, 4)
+  ignore(set_cell(sheet, 0, 0, "1"))
+  ignore(set_cell(sheet, 0, 1, "=A1+1"))
+  ignore(set_cell(sheet, 0, 2, "=A1+9"))
+  assert_eq(lint_sheet(sheet).length(), 0)
+  // The legacy pair mode still compares only the previous row.
+  let pair = lint_sheet_with_mode(sheet, LintPair)
+  assert_eq(pair.length(), 1)
+  assert_eq(pair[0].row, 2)
+  assert_eq(pair[0].rule, "fill-break")
+}
+
+///|
+/// A run of three matching rows establishes a block; the fourth row breaks it.
+test "three matching rows then a break are reported once" {
+  let sheet = new_sheet(3, 5)
+  ignore(set_cell(sheet, 1, 0, "=A1*2"))
+  ignore(set_cell(sheet, 1, 1, "=A2*2"))
+  ignore(set_cell(sheet, 1, 2, "=A3*2"))
+  ignore(set_cell(sheet, 1, 3, "=A3*2"))
+  let findings = lint_sheet(sheet)
+  assert_eq(findings.length(), 1)
+  assert_eq(findings[0].col, 1)
+  assert_eq(findings[0].row, 3)
+  assert_eq(findings[0].rule, "fill-break")
+  assert_true(findings[0].msg.contains("=A4*2"))
 }
 
 ///|
@@ -268,6 +361,7 @@ test "a reference outside the sheet is reported once per cell" {
   ignore(set_cell(sheet, 0, 0, "=ZZZ1+A5"))
   let findings = lint_sheet(sheet)
   assert_eq(findings.length(), 1)
+  assert_eq(findings[0].rule, "off-sheet")
   assert_true(findings[0].msg.contains("表外"))
 }
 
@@ -290,6 +384,7 @@ test "a name over cells without numbers is called out" {
   ignore(set_cell(sheet, 1, 0, "=SUM(总)"))
   let findings = lint_sheet(sheet)
   assert_eq(findings.length(), 1)
+  assert_eq(findings[0].rule, "name-shadow")
   assert_true(findings[0].msg.contains("总"), msg=findings[0].msg)
   assert_true(findings[0].msg.contains("A1:A2"), msg=findings[0].msg)
   // Put a number in the rectangle and the finding goes away.
@@ -304,6 +399,7 @@ test "a name nothing uses is reported once, at its rectangle" {
   ignore(set_name(sheet, "没人用", 0, 0, 0, 0))
   let findings = lint_sheet(sheet)
   assert_eq(findings.length(), 1)
+  assert_eq(findings[0].rule, "name-unused")
   assert_true(
     findings[0].msg.contains("没有任何公式用到"),
     msg=findings[0].msg,

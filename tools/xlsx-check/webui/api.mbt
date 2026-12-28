@@ -59,8 +59,7 @@ fn split_specs(text : String) -> Array[String] {
 }
 
 ///|
-#export_name("xlsx_check")
-pub fn xlsx_check(
+fn xlsx_check_impl(
   data_b64 : String,
   file_name : String,
   sheet : String,
@@ -69,6 +68,8 @@ pub fn xlsx_check(
   want_trace : Bool,
   all_sheets : Bool,
   soft : Bool,
+  ignored_rules : Array[String],
+  lint_mode : String,
 ) -> String {
   let bytes = @base64.decode(data_b64[:]) catch {
     _ => return error_json("无法解码文件内容（base64 无效）")
@@ -90,7 +91,10 @@ pub fn xlsx_check(
   if soft {
     opts = opts.with_soft()
   }
-  let result = @core.check_bytes(bytes, file_name, opts) catch {
+  let lint = @core.LintOptions::default()
+    .with_mode(lint_mode)
+    .with_ignore(ignored_rules)
+  let result = @core.check_bytes_with_lint(bytes, file_name, opts, lint) catch {
     @core.Failure(msg) => return error_json(msg)
   }
   let sb = StringBuilder(
@@ -127,4 +131,54 @@ pub fn xlsx_check(
   }
   sb.write_string("]}")
   sb.to_string()
+}
+
+///|
+/// Original bridge signature: default block-mode lint, no ignored rules.
+#export_name("xlsx_check")
+pub fn xlsx_check(
+  data_b64 : String,
+  file_name : String,
+  sheet : String,
+  edit : String,
+  slice : String,
+  want_trace : Bool,
+  all_sheets : Bool,
+  soft : Bool,
+) -> String {
+  xlsx_check_impl(
+    data_b64,
+    file_name,
+    sheet,
+    edit,
+    slice,
+    want_trace,
+    all_sheets,
+    soft,
+    [],
+    "block",
+  )
+}
+
+///|
+/// Extended bridge used by the Node CLI: `ignore_spec` is U+001F separated.
+#export_name("xlsx_check_with_lint")
+pub fn xlsx_check_with_lint(
+  data_b64 : String,
+  file_name : String,
+  sheet : String,
+  edit : String,
+  slice : String,
+  want_trace : Bool,
+  all_sheets : Bool,
+  soft : Bool,
+  ignore_spec : String,
+  lint_mode : String,
+) -> String {
+  let ignored = split_specs(ignore_spec)
+  let mode = if lint_mode.length() == 0 { "block" } else { lint_mode }
+  xlsx_check_impl(
+    data_b64, file_name, sheet, edit, slice, want_trace, all_sheets, soft, ignored,
+    mode,
+  )
 }

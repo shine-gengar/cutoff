@@ -8,7 +8,7 @@
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { xlsx_check } from "../web/vendor/xlsx-check.mjs";
+import { xlsx_check_with_lint } from "../web/vendor/xlsx-check.mjs";
 
 const USAGE = `用法: node xlsx-check.mjs <模板.xlsx> [选项]
 
@@ -19,6 +19,8 @@ const USAGE = `用法: node xlsx-check.mjs <模板.xlsx> [选项]
   --trace            在报告中展开逐格 trace
   --out <目录>       写出 report.md、cells.csv、lint.csv、errors.csv、summary.json、
                      trace.csv（有编辑/trace 时）与 slice_<CELL>.csv
+  --lint-mode MODE   lint 填充模式：block（默认）或 pair（旧相邻行严格模式）
+  --ignore RULE      忽略 lint 规则：fill-break / off-sheet / name-shadow / name-unused（可重复）
   --soft             体检发现问题时也以 0 退出（默认：有问题 1，用法/读取失败 2）
   -h, --help         显示本帮助
 
@@ -42,15 +44,31 @@ let allSheets = false;
 let trace = false;
 let soft = false;
 let outDir = null;
+let lintMode = "block";
 let help = false;
 const edits = [];
 const slices = [];
+const ignored = [];
+function pushIgnored(spec) {
+  for (const part of String(spec).split(",")) {
+    const rule = part.trim();
+    if (rule) ignored.push(rule);
+  }
+}
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i];
   if (arg === "--help" || arg === "-h") help = true;
   else if (arg === "--all-sheets") allSheets = true;
   else if (arg === "--trace") trace = true;
   else if (arg === "--soft") soft = true;
+  else if (arg === "--lint-mode") {
+    if (i + 1 >= argv.length) fail("--lint-mode 需要 block 或 pair");
+    lintMode = argv[++i];
+  } else if (arg.startsWith("--lint-mode=")) lintMode = arg.slice(12);
+  else if (arg === "--ignore") {
+    if (i + 1 >= argv.length) fail("--ignore 需要一个规则名");
+    pushIgnored(argv[++i]);
+  } else if (arg.startsWith("--ignore=")) pushIgnored(arg.slice(9));
   else if (arg === "--sheet") {
     if (i + 1 >= argv.length) fail("--sheet 需要一个工作表名");
     sheet = argv[++i];
@@ -93,7 +111,7 @@ try {
 let res;
 try {
   res = JSON.parse(
-    xlsx_check(
+    xlsx_check_with_lint(
       bytes.toString("base64"),
       basename(input),
       sheet,
@@ -102,6 +120,8 @@ try {
       trace,
       allSheets,
       soft,
+      ignored.join("\u001f"),
+      lintMode,
     ),
   );
 } catch (e) {

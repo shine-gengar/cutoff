@@ -11,14 +11,17 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 **改了什么**
 
 - **安全与健壮性审计加固（无公开 API 变化）**：引擎 `write_json_string` 与 xlsx-check `json_escape` 转义全部 C0 控制字符（以及 U+2028/U+2029），含控制字符的单元格/工作表名不再破坏 JSON；xlsx-check 报告里的 Markdown 表格/代码围栏做统一转义（反引号、竖线、换行，围栏长度按内容自适应）；引擎 API、xlsx-check 核心三方共用 64 MB 输入上限并在展开公式前拒绝超过 262144 个存储单元格的工作簿；`--out` 写出器拒绝带路径分隔符/盘符冒号的文件名，Node CLI 校验切片单元格坐标；浏览器端 localStorage 恢复限制在引擎 262144 格上限内，名称摘要做 HTML 转义，xlsx 网页对超大文件在读取前报错并清洗下载文件名；`scripts/serve.mjs` 修复畸形 `%` 崩溃、前缀误判导致的目录越界与读取流错误崩溃；复合 Action 拒绝换行注入 `GITHUB_OUTPUT`；工作流补顶层 `permissions: contents: read` 并把第三方 action 固定到提交 SHA，bench-gate 的 SHA 改由环境变量传入；NOTICE 补齐 xlsx-check bundle 内第三方依赖（mbtexcel/ooxml/moonbitlang/x/Milky2018/xml）与三份 bundle 的说明，CI 增加 NOTICE/LICENSE 同步与 mbtexcel 归属检查。bundle 重打（cutoff/ui source hash `f068479aaf8805a1`；xlsx-check source hash `4235fd1a0592e25e`；未发布新版本）。
+- **体检规则收紧与导出约定统一（5 处反馈修复）**：`fill-break` 默认改为 block 模式（断行上方必须有 ≥2 行同形，混合列不再逐行误报），保留 `--lint-mode=pair` 切回旧相邻行比较；`LintFinding` / `LintRow` 增加 `rule` 字段（`fill-break` / `off-sheet` / `name-shadow` / `name-unused`），`lint.csv` 增 `rule` 列，`--ignore=RULE`（可重复、逗号分隔）可忽略规则；xlsx-check 增 `LintOptions`、`check_bytes_with_lint`、`check_issues_with_lint` 与 `xlsx_check_with_lint` 桥接（原 `xlsx_check` 保持 block 默认）；`sample.xlsx` 默认变成 6 项问题（`--lint-mode=pair` 恢复旧 9 项），文档/CI/网页/测试断言同步。`set_name` 遇到同名抛 `NameExists`，新增 `redefine_name` 显式覆盖。三份 CSV（`csv_from_sheet` / `slice_csv` / `trace_csv`）统一默认带表头（grid 用 `A,B,C…` 表头，slice/trace 用原列名），grid 默认裁到活跃矩形；新增 `CsvOptions`（`with_header` / `with_full`）与 CLI `--csv` / `--full` / `--no-header`，网页导入自动跳过 `A,B,C…` 表头；xlsx-check 的 slice CSV 补 `cell,text` 表头。`RecalcReport`、`ErrKind`、xlsx-check `Issue` / `IssueKind` 补 `Show`；`letters_of_col` 改为返回 `String?`（负列号 `None`，与 `col_of_letters` 一致），调用方（demo / webui）同步。测试 131 → 133（132 默认 + 1 nightly），bundle 重打（cutoff/ui source hash `3fc330423e8b1e60`；xlsx-check source hash `ea7c7ba4f069f8f8`；未发布新版本）。
 
 **为什么**
 
 - 验收前对边界与信任面做一次系统排查：本地服务器与导出文件名、JSON/Markdown 输出、超大/恶意 xlsx、浏览器存储与 DOM、CI 供应链逐个收口，避免把「演示能跑」当成「输入可信」。
+- 评审反馈指出的 5 处不一致：lint 文档说「成块复制的公式断行」实现却只比较相邻行（健康混合表也退 1）、同名命名区间静默覆盖、三份 CSV 的表头/裁剪各说各话、报告与错误枚举无法 `Show`、`letters_of_col(-1)` 返回未文档化的 `"#"`。
 
 **代价 / 边界**
 
 - 公开 API、退出码约定（0/1/2）与报告主体格式不变；新增 64 MB 与 262144 存储格上限、以及超大输入提前失败；改动仅在仓库内，未发布新版本或重传 Release 资产。
+- 行为变化（均已在 README / 工具 README / CHANGELOG 标注）：`csv_from_sheet`、`slice_csv` 默认从无表头/满表变为带表头/活跃矩形（旧格式用 `CsvOptions` 或 `--no-header` / `--full`）；`set_name` 重名从覆盖改为抛 `NameExists`（用 `redefine_name`）；`letters_of_col` 返回类型从 `String` 变为 `String?`（破坏性源码变更，但 0.3.x 未发布新版本，调用方已同步）；lint 默认 block 模式不再报告孤立的两行不同公式；`sample.xlsx` 默认问题数 9 → 6。xlsx-check 的 `lint.csv` 增第 3 列 `rule`、`slice_*.csv` 首行增 `cell,text` 表头，报告 lint 表增「规则」列；未在 mooncakes 发布新版本。
 
 ## [0.3.51] - 2026-12-27
 

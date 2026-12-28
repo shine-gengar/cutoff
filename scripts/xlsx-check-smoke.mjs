@@ -2,7 +2,7 @@
 //
 // Drives web/xlsx-check.html in headless Chrome: the real budget fixture must
 // report pass (0 issues), the deliberately unhealthy sample must report
-// 9 issues, the multi-sheet fixture must run with --all-sheets and aggregate
+// 6 issues, the multi-sheet fixture must run with --all-sheets and aggregate
 // 3 sheets, the file-input path must work, and the page must fit 430px.
 // Also checks the committed browser bundle has no Node built-in imports.
 //
@@ -123,7 +123,7 @@ try {
   await send("Page.navigate", { url: `http://127.0.0.1:${httpPort}/xlsx-check.html` });
   await waitFor(`document.readyState === "complete" && document.body.textContent.includes("xlsx 模板体检")`);
   const initial = await evaluate(`document.body.textContent`);
-  check("page loads with case study and sample", initial.includes("9 项问题") && initial.includes("budget-template.xlsx") && initial.includes("multisheet-template.xlsx"));
+  check("page loads with case study and sample", initial.includes("6 项问题") && initial.includes("budget-template.xlsx") && initial.includes("multisheet-template.xlsx"));
 
   await evaluate(`document.getElementById("run-budget").click()`);
   check(
@@ -139,8 +139,8 @@ try {
 
   await evaluate(`document.getElementById("run-sample").click()`);
   check(
-    "sample runs and reports 9 issues",
-    await waitFor(`document.getElementById("status").textContent.includes("issues=9")`),
+    "sample runs and reports 6 issues",
+    await waitFor(`document.getElementById("status").textContent.includes("issues=6")`),
     await evaluate(`document.getElementById("status").textContent`),
   );
   const sampleReport = await evaluate(`document.getElementById("report").textContent`);
@@ -155,7 +155,7 @@ try {
       !sampleReport.includes("已指定 `--soft`"),
     sampleReport.slice(0, 200),
   );
-  check("sample summary cards show fail / 9 issues / trace", sampleCards.includes("发现问题") && sampleCards.includes("9") && sampleCards.includes("10 行"), sampleCards);
+  check("sample summary cards show fail / 6 issues / trace", sampleCards.includes("发现问题") && sampleCards.includes("6") && sampleCards.includes("10 行"), sampleCards);
 
   await evaluate(`document.getElementById("run-multisheet").click()`);
   check(

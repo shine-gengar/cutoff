@@ -1,6 +1,6 @@
 # 0011 · 传播报告就是那次 sweep 的 trace，不是第二遍遍历
 
-- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议；0.3.11 让 `full` 报告不再被读成停点；0.3.12 让 trace 上限自报（`trace_rows` / `trace_truncated`）；0.3.13 把另一半因果补上：`error_source` 回答「这个错误从哪来」，环上时连带环路；0.3.39 把同值写回的 `root`（`changed=false`）也算停点，`stopped_by` / `cutoff_reason` 同一条件）
+- 状态：已采纳（0.3.8；0.3.9 加 `cutoff_reason` 与 `stopped_by`；0.3.10 把 `why`/`trace` 加进 JSON 协议；0.3.11 让 `full` 报告不再被读成停点；0.3.12 让 trace 上限自报（`trace_rows` / `trace_truncated`）；0.3.13 把另一半因果补上：`error_source` 回答「这个错误从哪来」，环上时连带环路；0.3.39 把同值写回的 `root`（`changed=false`）也算停点，`stopped_by` / `cutoff_reason` 同一条件；本轮统一三份 CSV 默认带表头、表格裁到活跃矩形，`CsvOptions` / `--no-header` / `--full` 保留旧格式）
 - 影响：`cutoff/trace_report.mbt`、`cutoff/reason.mbt`（新增）、`cmd/cutoff`（`--trace`）、`webui/`（「传播报告」与「为什么」面板、回放）
 
 ## 背景
@@ -21,7 +21,7 @@
 
 `cutoff_reason(sheet, report, col, row)` 把同一份数据变成结构化答案（停点、公式、值、隔几跳）：停点是 trace 里 `(input_changed 或 root) && changed=false` 的格子，沿 `trace_edges` 反向走最近的一个；不是第二套求值，也不猜。
 
-**带表头。** `csv_from_sheet` 与 `slice_csv` 都不带表头，因为它们导出的是**工作簿**，要能被重新载入；传播报告不是工作簿，它要能被一个没读过这份代码的人打开，所以第一行写列名。
+**默认带表头、按活矩形裁剪。** 三份 CSV 现在统一：`csv_from_sheet`、`slice_csv`、`trace_csv` 默认第一行都是列名；`csv_from_sheet` 默认只导出有内容的活跃矩形，并用 `A,B,C...` 作表头。需要旧式无表头或完整表形时用 `CsvOptions`（`with_header(false)` / `with_full(true)`），命令行对应 `--no-header` / `--full`。传播报告仍然可以独立打开阅读，且现在与另外两份文件共用同一套表头约定。
 
 **上限照旧是 `TRACE_CAP`（512）。** 导出的是页面画的那一份 trace，不是一次新的全表扫描；一张 10 万格的表做全量重算时，文件只有前 512 个被访问的格子——这与子图的上限一致，也写在文档里。
 
@@ -29,7 +29,7 @@
 
 - 没有「旧值」列：`RecalcReport` 不保留重算前的值，补它要给每次 sweep 多存一份数组。现在用 `changed` 回答「变没变」，用当前值回答「变成了什么」。
 - 只包含**被访问**的格子。没被这次 sweep 碰到的格子不在文件里，这是 trace 的定义，不是遗漏。
-- 文件不是可重载的 `cell,text` 子工作簿；要那个用途，用 `slice_csv`。
+- 文件不是可重载的 `cell,text` 子工作簿；要那个用途，用 `slice_csv`（默认带 `cell,text` 表头，`--no-header` 得到纯数据行）。
 
 ## 验证
 

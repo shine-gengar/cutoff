@@ -112,6 +112,9 @@ test "analyze reports lint, errors, slices and an explained edit" {
   }
   assert_false(e2_reported)
   assert_true(e3_msg.contains("=$A$1+B3"), msg=e3_msg)
+  // Block mode keeps only the genuine break (E3), not the two-row columns.
+  assert_eq(a.lint.length(), 1)
+  assert_eq(a.lint[0].rule, "fill-break")
   assert_eq(a.errors.length(), 5)
   assert_eq(a.parse_errors, 1)
   match find_cell_result(a, 2, 0) {
@@ -141,6 +144,9 @@ test "analyze reports lint, errors, slices and an explained edit" {
   assert_true(report.contains("依赖切片"))
   let cells_csv = render_cells_csv(a)
   assert_true(cells_csv.contains("K1,literal,123,\"=\"\"123\"\"\",123"))
+  let lint_csv = render_lint_csv(a)
+  assert_true(lint_csv.has_prefix("cell,message,rule\n"))
+  assert_true(lint_csv.contains(",fill-break"))
   let summary = render_summary_json(a)
   assert_true(summary.contains("\"status\": \"fail\""))
   assert_true(summary.contains("\"lint_findings\":"))
@@ -478,6 +484,55 @@ test "CheckOptions default/builders, Status enum and check_issues" {
   assert_false(plain.report.contains("已指定 `--soft`"))
   let issues = check_issues(bytes, "memory.xlsx", CheckOptions::default())
   assert_eq(issues.length(), full.issues.to_int())
+  // Issue and IssueKind implement Show for consumers' println/interpolation.
+  assert_eq("\{issues[0].kind}", "lint")
+  assert_true("\{issues[0]}".contains("E3"))
+  // LintOptions keeps block mode default and offers pair/ignore explicitly.
+  let lint_base = LintOptions::default()
+  assert_eq(lint_base.mode, "block")
+  assert_eq(lint_base.ignored_rules.length(), 0)
+  let lint_pair = lint_base.with_mode("pair")
+  assert_eq(lint_pair.mode, "pair")
+  assert_eq(lint_base.mode, "block")
+  let pair = check_bytes_with_lint(
+    bytes,
+    "memory.xlsx",
+    CheckOptions::default(),
+    lint_pair,
+  )
+  assert_true(pair.issues > full.issues)
+  let ignored = check_bytes_with_lint(
+    bytes,
+    "memory.xlsx",
+    CheckOptions::default(),
+    LintOptions::default().with_ignore(["fill-break"]),
+  )
+  assert_true(ignored.summary.contains("\"lint_findings\": 0"))
+  assert_eq(
+    check_issues_with_lint(
+      bytes,
+      "memory.xlsx",
+      CheckOptions::default(),
+      LintOptions::default().with_ignore(["fill-break"]),
+    )
+    .filter(i => i.kind is Lint)
+    .length(),
+    0,
+  )
+  let bad_mode = try {
+    ignore(
+      check_bytes_with_lint(
+        bytes,
+        "memory.xlsx",
+        CheckOptions::default(),
+        LintOptions::default().with_mode("nope"),
+      ),
+    )
+    false
+  } catch {
+    Failure(_) => true
+  }
+  assert_true(bad_mode)
   let kind_names : Array[String] = []
   let cells : Array[String] = []
   for issue in issues {

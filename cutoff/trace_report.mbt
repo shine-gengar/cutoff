@@ -46,11 +46,22 @@ pub fn trace_truncated(report : RecalcReport) -> Bool {
 /// `stopped_by` names the upstream cell that stopped the wave (itself, on a
 /// stop row), and is empty where nothing stopped.
 ///
-/// A trace is a report rather than a workbook, so unlike `csv_from_sheet` and
-/// `slice_csv` it carries a header line. The trace is capped at 512 entries
-/// (`TRACE_CAP`), which is the same list the page draws. `report` has to be one
-/// this sheet returned; it is read, never recomputed.
+/// Like the other engine CSV exports, the default carries a header line; use
+/// `trace_csv_with` with `CsvOptions::with_header(false)` to omit it. The trace
+/// is capped at 512 entries (`TRACE_CAP`), which is the same list the page
+/// draws. `report` has to be one this sheet returned; it is read, never
+/// recomputed.
 pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
+  trace_csv_with(sheet, report, CsvOptions::default())
+}
+
+///|
+/// Trace CSV with explicit header options.
+pub fn trace_csv_with(
+  sheet : Sheet,
+  report : RecalcReport,
+  opts : CsvOptions,
+) -> String {
   let trace = report.trace
   let n = trace.length()
   let order : Array[Int32] = Array::make(n, 0)
@@ -78,7 +89,9 @@ pub fn trace_csv(sheet : Sheet, report : RecalcReport) -> String {
   // Pre-sized for the common row shape (address, why, value, source, yes/no,
   // stop): the builder still grows if a sheet carries long texts.
   let sb = StringBuilder(capacity=64 + n * 40)
-  sb.write_string("cell,why,value,text,changed,stopped_by\n")
+  if opts.header {
+    sb.write_string("cell,why,value,text,changed,stopped_by\n")
+  }
   let stops = stoppers_with(trace_edges(sheet, report), report)
   let mut previous = -1
   let cols = sheet.cols
@@ -151,6 +164,12 @@ test "a trace names the cell where the wave stopped" {
     "B1,input_changed,1,=A1-A1+1,no,B1\n" +
     "C1,cutoff,2,=B1+1,no,B1\n",
   )
+  let no_header = trace_csv_with(
+    sheet,
+    report,
+    CsvOptions::default().with_header(false),
+  )
+  assert_true(no_header.has_prefix("A1,root,5,5,yes,"))
   // Three cells is well under the cap, and the report says so.
   assert_true(!trace_truncated(report))
   assert_eq(trace_rows(report), 3)

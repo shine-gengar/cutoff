@@ -155,6 +155,33 @@ test "names are checked before they land" {
     _ => fail("set_name accepted A1")
   }
   assert_eq(names_of(sheet).length(), 0)
+  // A duplicate definition is refused instead of silently moving the name; its
+  // users keep the old value until an explicit redefine_name.
+  let dup = new_sheet(4, 4)
+  ignore(set_cell(dup, 0, 0, "1"))
+  ignore(set_cell(dup, 0, 1, "2"))
+  ignore(set_cell(dup, 0, 2, "5"))
+  ignore(set_cell(dup, 0, 3, "6"))
+  set_name_ok(dup, "x", 0, 0, 0, 1)
+  ignore(set_cell(dup, 1, 0, "=SUM(x)"))
+  want_value_num(dup, 1, 0, 3.0)
+  let duplicate = try {
+    ignore(set_name(dup, "x", 0, 2, 0, 3))
+    None
+  } catch {
+    e => Some(e)
+  }
+  match duplicate {
+    Some(NameExists(n)) => assert_eq(n, "X")
+    _ => fail("duplicate name was silently accepted")
+  }
+  assert_eq(names_of(dup).length(), 1)
+  assert_eq(names_of(dup)[0].label(), "X = A1:A2")
+  want_value_num(dup, 1, 0, 3.0)
+  ignore(redefine_name(dup, "x", 0, 2, 0, 3))
+  assert_eq(names_of(dup)[0].label(), "X = A3:A4")
+  want_value_num(dup, 1, 0, 11.0)
+  assert_true("\{redefine_name(dup, "x", 0, 0, 0, 1)}".contains("visited"))
 }
 
 ///|

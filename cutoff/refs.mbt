@@ -29,11 +29,12 @@ pub fn col_of_letters(s : String) -> Int32? {
 }
 
 ///|
-/// Column index to letters: 0 is `A`, 25 is `Z`, 26 is `AA`.
-pub fn letters_of_col(col : Int32) -> String {
+/// Column index to letters: 0 is `A`, 25 is `Z`, 26 is `AA`; negative indices
+/// have no column name and return `None`, mirroring `col_of_letters`.
+pub fn letters_of_col(col : Int32) -> String? {
   let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
   if col < 0 {
-    return "#"
+    return None
   }
   let digits : Array[Char] = []
   let mut n = col + 1
@@ -48,7 +49,7 @@ pub fn letters_of_col(col : Int32) -> String {
     sb.write_char(digits[i])
     i = i - 1
   }
-  sb.to_string()
+  Some(sb.to_string())
 }
 
 ///|
@@ -233,5 +234,9 @@ test "cell addressing" {
   assert_eq(parse_cell_name("A"), None)
   assert_eq(cell_name(0, 0), "A1")
   assert_eq(cell_name(26, 9), "AA10")
-  assert_eq(letters_of_col(27), "AB")
+  assert_eq(letters_of_col(0), Some("A"))
+  assert_eq(letters_of_col(27), Some("AB"))
+  assert_eq(letters_of_col(-1), None)
+  assert_eq(col_of_letters("ABC"), Some(730))
+  assert_eq(letters_of_col(730), Some("ABC"))
 }

@@ -744,7 +744,8 @@ fn slice_csv_mapped(
     ordered.push(p.1 * fcols + p.0)
   }
   ordered.sort()
-  let sb = StringBuilder()
+  let sb = StringBuilder(capacity=32 + ordered.length() * 32)
+  sb.write_string("cell,text\n")
   for node in ordered {
     let c = node % fcols
     let r = node / fcols
