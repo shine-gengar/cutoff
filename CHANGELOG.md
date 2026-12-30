@@ -4,13 +4,15 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 每条写三件事：**改了什么**、**为什么**、**代价 / 边界**。更细的发布流程与冷启动笔记在 [`docs/publishing.md`](docs/publishing.md)，范围变化与明确不做的事在 [`docs/scope.md`](docs/scope.md)。
 
-> **版本说明（2026-12）**：`0.3.17`–`0.3.52` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`、0.3.50 新增 `set_a1` / `value_a1` / `trace_entries` 并让控制台的 `why` 使用 `TraceWhy` 枚举、0.3.52 把 lint fill-break 收紧为 block 模式并带规则标签/`--ignore`、三份 CSV 默认带表头且表格裁到活跃矩形、`set_name` 重名改抛 `NameExists`（新增 `redefine_name`）、`letters_of_col` 改为 `String?` 并补 `RecalcReport` / `ErrKind` `Show`）。除这些例外，自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
+> **版本说明（2026-12）**：`0.3.17`–`0.3.53` 是同一轮性能与验证迭代，绝大多数版本没有公开 API 变化（例外：0.3.25 新增 `trace_html`、0.3.27 新增 `set_cell_untraced` / `set_cells_untraced` / `recompute_all_untraced`、0.3.33 新增 `ranges_overlapping` 并移除恒 0 的 `SheetStats.tombstones`、0.3.39 移除并入 `seen` / `root_gen` 的 `Sheet.state` / `Sheet.changed_gen` 字段并给 `Value` 加 `impl Show`、0.3.50 新增 `set_a1` / `value_a1` / `trace_entries` 并让控制台的 `why` 使用 `TraceWhy` 枚举、0.3.52 把 lint fill-break 收紧为 block 模式并带规则标签/`--ignore`、三份 CSV 默认带表头且表格裁到活跃矩形、`set_name` 重名改抛 `NameExists`（新增 `redefine_name`）、`letters_of_col` 改为 `String?` 并补 `RecalcReport` / `ErrKind` `Show`）。除这些例外，自 `0.3.37` 起 `0.3.x` 公开 API 冻结：后续只做 bug / 性能 / 文档与非破坏性新增，不做破坏性变更；1.0 留待有外部使用后再定。按修订号递增是为了让每个可验证的小步都能单独回滚与发布，而不是项目未定型。
 
-## [Unreleased] - 2026-12
+## [0.3.53] - 2026-12-30
 
 **改了什么**
 
-- **代码结构整理（无行为变化）**：把 `cutoff/engine.mbt`（3,133 行）按职责拆成 6 个模块：`engine.mbt`（表模型/报告类型/访问器，592 行）、`range_index.mbt`（两级区间树/槽位/查询，828 行）、`install.mbt`（215 行）、`propagate.mbt`（570 行）、`queries.mbt`（347 行）、`sweep.mbt`（590 行）；把 `cutoff/functions.mbt`（1,651 行）拆出 `criteria.mbt`（746 行），`functions.mbt` 余 907 行；把 `webui/main.mbt`（1,833 行）拆成 `main.mbt`（455 行）、`actions.mbt`（641 行）、`input.mbt`（597 行）、`boot.mbt`（147 行），把 `webui/view.mbt`（1,119 行）拆成 `view.mbt`（640 行）与 `panels.mbt`（482 行）；顺手删掉 3 段空的/孤立的 `///|` 文档块。所有模块保持同包可见性，`pkg.generated.mbti` 零 diff；bundle 重打（cutoff/ui source hash `3eb2c4c68b7b66ce`）；测试 133 条数量不变。
+- **0.3.53 发布与仓库快照同步（2026-12-30）**：把下方结构整理正式发布到 mooncakes，发布包与仓库 HEAD 源码同步；`moon.mod` / `version()` 0.3.53；bundle 重打（cutoff/ui source hash `a8ee12f7f6c47abd`；发布包 87 个文件，压缩 350 KB / 解压 898 KB，`moon publish` 200 OK，解包后 `moon check` 通过）；CI 三平台新增 `scripts/check-moonc-version.mjs` 显式断言 `moonc ≥ 1.0.0-rc3`；`NOTICE` 补记 `moonbitlang/x` 在其 `moon.mod` 声明 Apache-2.0（仓库根用 `licenserc.toml` 而非 LICENSE）；README / README.en 的测试数措辞改为「132 过 / 1 跳过（共 133 条）」；`docs/adoption.md` 的 0.3.14 冷启动输出加注为历史记录。
+- **xlsx-check 0.1.9（同步 Cutoff 0.3.53 pin）**：`tools/xlsx-check/moon.mod` / `package.json` 升到 0.1.9 并 pin `shine-gengar/cutoff@0.3.53`，bundle 与单文件 Release 重打，发布记录见 `docs/publishing.md`。
+- **代码结构整理（无行为变化）**：把 `cutoff/engine.mbt`（3,133 行）按职责拆成 6 个模块：`engine.mbt`（表模型/报告类型/访问器，592 行）、`range_index.mbt`（两级区间树/槽位/查询，828 行）、`install.mbt`（215 行）、`propagate.mbt`（570 行）、`queries.mbt`（347 行）、`sweep.mbt`（590 行）；把 `cutoff/functions.mbt`（1,651 行）拆出 `criteria.mbt`（746 行），`functions.mbt` 余 907 行；把 `webui/main.mbt`（1,833 行）拆成 `main.mbt`（455 行）、`actions.mbt`（641 行）、`input.mbt`（597 行）、`boot.mbt`（147 行），把 `webui/view.mbt`（1,119 行）拆成 `view.mbt`（640 行）与 `panels.mbt`（482 行）；顺手删掉 3 段空的/孤立的 `///|` 文档块。所有模块保持同包可见性，`pkg.generated.mbti` 零 diff；bundle 重打（cutoff/ui source hash `a8ee12f7f6c47abd`）；测试 133 条数量不变。
 
 **为什么**
 
@@ -18,7 +20,7 @@ Cutoff 的所有发布记录。格式参考 Keep a Changelog；0.y.z 期间次�
 
 **代价 / 边界**
 
-- 纯内部重构：无公开 API、行为、错误语义、公式结果、测试数量或性能逻辑变化；未发布新版本（mooncakes 最新仍是 `cutoff@0.3.52` / `xlsx-check@0.1.8`），仓库 `web/vendor/*.mjs` 已按新源码重建并通过 source-hash 校验。
+- 纯内部重构：无公开 API、行为、错误语义、公式结果、测试数量或性能逻辑变化；已随 `cutoff@0.3.53` / `xlsx-check@0.1.9` 发布，仓库 `web/vendor/*.mjs` 已按新源码重建并通过 source-hash 校验。
 
 ## [0.3.52] - 2026-12-28
 

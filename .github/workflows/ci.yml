@@ -36,6 +36,9 @@ jobs:
       - name: toolchain versions
         run: moon version --all
 
+      - name: moonc meets the documented floor (>= 1.0.0-rc3)
+        run: node scripts/check-moonc-version.mjs
+
       - name: check (warnings are errors)
         run: moon check --deny-warn
 
@@ -154,9 +157,9 @@ jobs:
           grep -q "93.6%" web/judge.html
           grep -q "132 个测试" web/judge.html
           grep -q "47 条" web/judge.html
-          grep -q "343 KB" web/judge.html
-          grep -q "0.3.52" web/judge.html
-          grep -q "v0.3.52" web/judge.html
+          grep -q "350 KB" web/judge.html
+          grep -q "0.3.53" web/judge.html
+          grep -q "v0.3.53" web/judge.html
           grep -q "README.en.md" web/judge.html
           grep -q "mooncakes.io/docs/shine-gengar/cutoff" web/judge.html
           grep -q "demo-script.md" web/judge.html
@@ -175,7 +178,7 @@ jobs:
           grep -q "needs a clone" README.en.md
           grep -q "moon check --target native ./core" tools/xlsx-check/README.md
           grep -q "202 KB" web/judge.html
-          grep -q "xlsx-check@0.1.8" web/judge.html
+          grep -q "xlsx-check@0.1.9" web/judge.html
           grep -q 'supported_targets = "native+js+wasm"' tools/xlsx-check/core/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/moon.pkg
           grep -q 'supported_targets = "+js"' tools/xlsx-check/examples/consumer/moon.pkg
@@ -199,9 +202,9 @@ jobs:
           # The version greps stay on the last *published* version: the release
           # commit moves them together with the documents, so a PR that raises
           # moon.mod cannot turn this job red before anything is published.
-          grep -qF "## [0.3.52]" CHANGELOG.md
-          grep -q "0.3.52" docs/comparison.md
-          grep -q "0.3.52" docs/publishing.md
+          grep -qF "## [0.3.53]" CHANGELOG.md
+          grep -q "0.3.53" docs/comparison.md
+          grep -q "0.3.53" docs/publishing.md
           grep -q "set_a1" README.md
           grep -q "value_a1" README.md
           grep -q "trace_entries" README.md

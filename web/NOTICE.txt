@@ -16,7 +16,9 @@ includes the MoonBit core library, mbtexcel and ooxml
 (https://github.com/moonbitlang/x), and Milky2018/xml
 (https://github.com/moonbit-community/xml-mbt). Those dependencies ship no
 separate NOTICE file; the Apache-2.0 license text is distributed with this
-repository.
+repository. moonbitlang/x declares `license = "Apache-2.0"` in its `moon.mod`
+(its repository root uses `licenserc.toml` instead of a standalone LICENSE
+file).
 
 The bundles contain code developed at the International Digital Economy
 Academy, and the upstream NOTICE below is reproduced verbatim as required by

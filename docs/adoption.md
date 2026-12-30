@@ -14,7 +14,7 @@
 |---|---|
 | 环境 | Linux（GitHub Actions ubuntu-latest）· `moon 0.1.20261218` · `moonc v1.0.0-rc3+59b6157b9` · `moonrun 0.1.20261218` |
 | 命令 | `moon check --deny-warn`；`moon test --target wasm-gc` / `moon test --target js`；空目录 `moon add shine-gengar/cutoff` 后按默认目标、`--target wasm-gc`、`--target js` 三路运行 |
-| 结果 | `moon check --deny-warn` 0 告警；双后端 133 条测试（132 过 / 1 跳过）；三路 `consumer ok · cutoff 0.3.52` |
+| 结果 | `moon check --deny-warn` 0 告警；双后端 133 条测试（132 过 / 1 跳过）；三路 `consumer ok · cutoff 0.3.53` |
 
 ## 2026-12-13 · 第一轮外部冷启动（0.3.14）
 
@@ -30,6 +30,8 @@ consumer ok · cutoff 0.3.14
 ```
 
 同一轮它还跑了：`moon check --deny-warn` 零警告；`--target js` 输出同一行；`mooncakes.io` 文档页 HTTP 200。
+
+> 以上是 0.3.14 的第一轮历史记录（含 `consumer ok · cutoff 0.3.14`）；当前版本的验收输出以 README 与 `docs/publishing.md` 所记为准，不要把这段历史输出当作现版本的期望值。
 
 ### 它量出来的数字
 
